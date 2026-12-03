@@ -1,6 +1,6 @@
 import 'dart:io';
 
-/// Deploy a separate, empty Flutter shader page; never touch production D1.
+/// Deploy functional V7 staging; never touch production D1.
 Future<void> main(List<String> args) async {
   if (args.any((argument) => argument != '--build-only')) {
     stderr.writeln('Usage: dart run tool/debug.dart [--build-only]');
@@ -9,15 +9,15 @@ Future<void> main(List<String> args) async {
   }
 
   final buildOnly = args.contains('--build-only');
-  stdout.writeln('EVIL SPACE — ISOLATED PAPER PREVIEW');
+  stdout.writeln('EVIL SPACE — FUNCTIONAL V7 STAGING');
   await _run('flutter', ['pub', 'get']);
   await _run('flutter', [
     'build', 'web', '--release', '--wasm',
-    '--target=lib/main_debug.dart',
+    '--dart-define=EVIL_FRAMELESS=true',
     '--output=build/debug_web',
     '--no-pub',
   ]);
-  await _run('node', ['tool/prepare_debug_web.mjs']);
+  await _run('node', ['tool/prepare_v7_web.mjs']);
   await _run('node', ['--check', 'build/debug_web/flutter_bootstrap.js']);
 
   if (buildOnly) {
@@ -25,15 +25,7 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  final version = File('tool/wrangler_version.txt').readAsStringSync().trim();
-  if (!RegExp(r'^4\.\d+\.\d+$').hasMatch(version)) {
-    stderr.writeln('Invalid pinned Wrangler version: $version');
-    exitCode = 1;
-    return;
-  }
-  await _run('npx', [
-    '--yes', 'wrangler@$version', 'deploy', '--config', 'wrangler.debug.toml',
-  ]);
+  await _run('node', ['tool/staging_v7.mjs']);
   stdout.writeln('Preview deployed to https://test.evils.space/');
 }
 

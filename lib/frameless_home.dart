@@ -216,7 +216,7 @@ extension _FramelessHome on _DailyScreenState {
   ]);
   Widget _v7Header(bool narrow) => Column(children: [
     Row(children: [EvilCoworkingLogo(width: narrow ? 108 : 194, color: PublicPalette.ink), const Spacer(),
-      if (!narrow) ...[Text(_v7('NHA TRANG · COWORKING\n10:00 — 23:00', 'НЯЧАНГ · КОВОРКИНГ\n10:00 — 23:00', 'NHA TRANG · COWORKING\n10:00 — 23:00'), textAlign: TextAlign.right, style: _mono(11, color: PublicPalette.inkMuted)), const SizedBox(width: 20)],
+      if (!narrow) ...[Text(_v7('NHA TRANG · COWORKING\nMON–FRI · 10:00 — 23:00', 'НЯЧАНГ · КОВОРКИНГ\n10:00 — 23:00', 'NHA TRANG · COWORKING\n10:00 — 23:00'), textAlign: TextAlign.right, style: _mono(11, color: PublicPalette.inkMuted)), const SizedBox(width: 20)],
       for (final language in AppLanguage.values) TextButton(
         onPressed: () { _v7Haptic(); widget.localization.setLanguage(language); },
         style: TextButton.styleFrom(minimumSize: const Size(35, 44), padding: const EdgeInsets.symmetric(horizontal: 5)),
@@ -240,7 +240,7 @@ extension _FramelessHome on _DailyScreenState {
       child: LayoutBuilder(builder: (context, constraints) {
         final narrow = constraints.maxWidth < 820;
         final gutter = narrow ? 16.0 : 36.0;
-        final actionHeight = narrow ? 302.0 : 440.0;
+        final actionHeight = narrow ? 330.0 : 440.0;
         final artSize = narrow ? 185.0 : 345.0;
         final book = _V7Action(asset: 'book', label: _v7('Book', 'Забронировать', 'Đặt chỗ'),
           onTap: () => unawaited(_v7Book()), height: actionHeight, artSize: artSize);

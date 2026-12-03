@@ -12,6 +12,8 @@ For Google, authorize `https://test.evils.space` and `https://test.evils.space/a
 
 The booking selector retains existing today/tomorrow, weekday, availability and duplicate rules. Other tariffs are products in the existing menu purchase flow; the monthly+drink and monitor entitlements are not automatic access-control products. Prices are sourced from the backend, and the day/month checkout prices use the same base tariff configuration as the homepage. The monthly daily equivalent uses 22 weekdays. The old 50% homepage offer is removed; existing promo functionality is not deleted.
 
+The branch's `make debug` dispatches `debug.yml` on `staging/frameless-v7`. Pushes to this branch trigger the same workflow automatically. Do not run `make` (production).
+
 Manual local staging deployment from this branch (authenticated Wrangler, pinned Flutter):
 
 ```
