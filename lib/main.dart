@@ -4,6 +4,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:evil_space/app_router.dart';
 import 'package:evil_space/brand_surface.dart';
 import 'package:evil_space/persistent_localization.dart';
+import 'package:evil_space/v12_boot_intent.dart';
 
 void main() {
   usePathUrlStrategy();
@@ -27,6 +28,9 @@ class _EvilSpaceAppState extends State<EvilSpaceApp> {
     super.initState();
     _localization = PersistentLocalizationController.fromPlatform();
     _routerDelegate = EvilSpaceRouterDelegate(localization: _localization);
+    if (evilFrameless) WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) notifyV12FirstFrame();
+    });
     _theme = ThemeData(
       useMaterial3: true,
       fontFamily: evilFrameless ? 'Inter' : null,

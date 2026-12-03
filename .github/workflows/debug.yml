@@ -51,14 +51,17 @@ jobs:
       - name: Flutter regression tests
         run: flutter test --no-pub
       - name: V12 responsive and unfolding checks
-        run: flutter test --no-pub --dart-define=EVIL_FRAMELESS=true test/v12_unfolding_test.dart
+        run: flutter test --no-pub --dart-define=EVIL_FRAMELESS=true test/v12_unfolding_test.dart test/v12_menu_test.dart
       - name: Build V12 application
         run: |
-          flutter build web --release --dart-define=EVIL_FRAMELESS=true --output=build/debug_web --no-pub
+          flutter build web --release --no-web-resources-cdn --dart-define=EVIL_FRAMELESS=true --output=build/debug_web --no-pub
           node tool/prepare_v7_web.mjs
           test -f build/debug_web/main.dart.js
           grep -q 'evil-v12-build' build/debug_web/index.html
           node --check build/debug_web/flutter_bootstrap.js
+          grep -q 'evil-native-shell-ready' build/debug_web/index.html
+          grep -q 'evil-v12-app' build/debug_web/index.html
+          grep -q 'evil-v12-engine' build/debug_web/index.html
       - name: Deploy staging only
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -91,3 +94,7 @@ jobs:
           curl -fsS https://test.evils.space/api/public/menu | jq -e '.ok and (.menu.groups | length > 0)'
           test "$(curl -sS -o /tmp/wifi.json -w '%{http_code}' https://test.evils.space/api/public/account/wifi)" = 401
           jq -e '.ok == false and (has("password") | not) and (has("qrPayload") | not)' /tmp/wifi.json
+          app_hash="$(sed -n 's/.*name="evil-v12-app" content="\([0-9a-f]*\)".*/\1/p' /tmp/stage.html | head -1)"
+          test "${#app_hash}" = 20
+          curl -fsSI "https://test.evils.space/_v12/app/$app_hash/main.dart.js" | grep -qi 'cache-control:.*immutable'
+          curl -fsSI https://test.evils.space/ | grep -qi 'cache-control:.*no-store'

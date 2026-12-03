@@ -1,6 +1,20 @@
 import app from './app.js';
 import { securityGate } from './security.js';
 
+
+// Only content-addressed public artifacts are cached without revalidation.
+// Shells, authentication, Wi-Fi and every API stay private and uncached.
+export function stagingAssetCachePolicy(pathname,method,status) {
+  if(!['GET','HEAD'].includes(method)||![200,206,304].includes(status)||
+     pathname.startsWith('/api/'))return 'no-store, max-age=0';
+  if(/^\/_v12\/(?:app|engine)\/[0-9a-f]{20}\/[^/]/.test(pathname))
+    return 'public, max-age=31536000, immutable';
+  if(/^\/(?:assets\/|canvaskit\/|icons\/)/.test(pathname)||
+     /\.(?:js|mjs|wasm|ttf|otf|woff2|png|svg|webp|bin)$/i.test(pathname))
+    return 'public, max-age=0, must-revalidate';
+  return 'no-store, max-age=0';
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -18,9 +32,9 @@ export default {
     }
     const headers = new Headers(response.headers);
     headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-    // Staging is always fresh: never mix JS/Wasm chunks or images from two deploys.
-    headers.set('Cache-Control', 'no-store, max-age=0');
-    headers.set('CDN-Cache-Control', 'no-store');
+    const cache = stagingAssetCachePolicy(url.pathname, request.method, response.status);
+    headers.set('Cache-Control', cache);
+    headers.set('CDN-Cache-Control', cache.includes('immutable') ? cache : 'no-store');
     return new Response(request.method === 'HEAD' ? null : response.body,
       { status: response.status, statusText: response.statusText, headers });
   },

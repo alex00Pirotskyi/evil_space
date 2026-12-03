@@ -1,24 +1,90 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, writeFile, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { nativeBootShell } from './v12_boot.mjs';
+
 const root = 'build/debug_web';
-let html = await readFile(`${root}/index.html`, 'utf8');
-// Keep Google Identity Services and the original live-status bootstrap, but remove all production SEO metadata and the light boot screen.
-html = html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '')
-  .replace(/<link[^>]*rel="(?:canonical|alternate)"[^>]*>/gi, '')
-  .replace(/<meta\s+name="robots"[^>]*>/i, '<meta name="robots" content="noindex,nofollow,noarchive">')
-  .replace(/<meta\s+name="theme-color"[^>]*>/i, '<meta name="theme-color" content="#F0EEE9">')
-  .replace(/<\/head>/, '<style>html,body,#evil-space-boot{background:#F0EEE9!important;color:#2B2C30!important}#evil-space-boot *{color:#2B2C30!important}</style></head>')
-  .replace(/<script src="flutter_bootstrap.js" async><\/script>/, '<script src="v7_haptic.js"></script><script src="flutter_bootstrap.js" async></script>');
-if (!html.includes('noindex,nofollow,noarchive') || !html.includes('google_sign_in.js') || !html.includes('v7_haptic.js')) throw new Error('Staging shell contract failed');
-// Use a build-specific bootstrap URL; staging has no long-lived app shell cache.
+let html = await readFile(join(root,'index.html'), 'utf8');
 const buildId = process.env.GITHUB_SHA?.slice(0,12) ?? Date.now().toString(36);
-html = html.replace('src="flutter_bootstrap.js"', `src="flutter_bootstrap.js?v=${buildId}"`)
-  .replace('</head>', `<meta name="evil-v12-build" content="${buildId}"></head>`);
-await writeFile(`${root}/index.html`, html);
-await writeFile(`${root}/robots.txt`, 'User-agent: *\nDisallow: /\n');
-// Disable the staging service worker; keep application login cookies and local storage intact.
-const bootstrapPath = `${root}/flutter_bootstrap.js`;
-let bootstrap = await readFile(bootstrapPath, 'utf8');
-bootstrap = bootstrap.replace(/serviceWorkerSettings:\s*\{[^{}]*\}\s*,?/g, '');
-bootstrap = `if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister()))).catch(()=>{});\n` + bootstrap;
-await writeFile(bootstrapPath, bootstrap);
-await writeFile(`${root}/_headers`, '/*\n  Cache-Control: no-store, max-age=0\n  X-Robots-Tag: noindex, nofollow, noarchive\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n');
+
+async function filesUnder(directory, prefix='') {
+  const result=[];
+  for(const entry of await readdir(directory,{withFileTypes:true})){
+    const relative=prefix+entry.name;
+    if(entry.isDirectory()) result.push(...await filesUnder(join(directory,entry.name),relative+'/'));
+    else if(entry.isFile()) result.push(relative);
+  }
+  return result.sort();
+}
+async function digestFiles(directory,names) {
+  const hash=createHash('sha256');
+  for(const name of names){hash.update(name+'\0');hash.update(await readFile(join(directory,name)));}
+  return hash.digest('hex').slice(0,20);
+}
+const entrypoints=(await readdir(root)).filter(name=>name.startsWith('main.dart.')&&name.endsWith('.js')).sort();
+if(!entrypoints.includes('main.dart.js'))throw new Error('Missing compiled Flutter entrypoint');
+const appHash=await digestFiles(root,entrypoints);
+const appDir=join(root,'_v12','app',appHash);
+await mkdir(appDir,{recursive:true});
+for(const name of entrypoints)await cp(join(root,name),join(appDir,name));
+
+const engineRoot=join(root,'canvaskit');
+const engineFiles=await filesUnder(engineRoot);
+if(!engineFiles.some(name=>name.endsWith('.wasm')))throw new Error('Missing self-hosted CanvasKit');
+const engineHash=await digestFiles(engineRoot,engineFiles);
+const engineDir=join(root,'_v12','engine',engineHash);
+await mkdir(engineDir,{recursive:true});
+await cp(engineRoot,engineDir,{recursive:true});
+const config={
+  entrypointBaseUrl:'/_v12/app/'+appHash+'/',
+  canvasKitBaseUrl:'/_v12/engine/'+engineHash+'/',
+};
+
+const logoSource=await readFile('lib/brand_logo.dart','utf8');
+const logo=[...logoSource.matchAll(/path\.(moveTo|lineTo|close)\(([^)]*)\);/g)]
+  .map(([,kind,args])=>kind==='close'?'Z':(kind==='moveTo'?'M':'L')+
+    args.split(',').map(value=>String(Number(value.trim()))).join(' ')).join(' ');
+if(!logo.startsWith('M')||logo.includes('NaN')||logo.length<500)throw new Error('Logo geometry unavailable');
+
+html=html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g,'')
+  .replace(/<link[^>]*rel="(?:canonical|alternate)"[^>]*>/gi,'')
+  .replace(/<meta\s+name="robots"[^>]*>/i,'<meta name="robots" content="noindex,nofollow,noarchive">')
+  .replace(/<meta\s+name="theme-color"[^>]*>/i,'<meta name="theme-color" content="#F0EEE9">')
+  .replace(/<div id="evil-space-boot"[\s\S]*?(?=\s*<noscript>)/,()=>nativeBootShell(logo))
+  .replace('</head>','<meta name="evil-v12-build" content="'+buildId+'"><meta name="evil-v12-app" content="'+appHash+'"><meta name="evil-v12-engine" content="'+engineHash+'">'+
+    '<link rel="preload" as="script" href="'+config.entrypointBaseUrl+'main.dart.js">'+
+    '<style>html,body{background:#F0EEE9!important;color:#2B2C30!important}</style></head>');
+if(!html.includes('evil-native-shell-ready')||!html.includes('noindex,nofollow,noarchive'))throw new Error('V12 native first paint contract failed');
+
+const bootstrapPath=join(root,'flutter_bootstrap.js');
+let bootstrap=await readFile(bootstrapPath,'utf8');
+bootstrap=bootstrap.replace(/serviceWorkerSettings:\s*\{[^{}]*\}\s*,?/g,'');
+// The homepage doesn't need live availability. The normal production
+// bootstrap is untouched; remove only the staging status prefetch.
+const prefetchStart=bootstrap.indexOf('try {\n  sessionStorage.removeItem(bootstrapStatusKey);');
+const loaderStart=bootstrap.indexOf('_flutter.loader.load({\n  onEntrypointLoaded:',prefetchStart);
+if(prefetchStart<0||loaderStart<0)throw new Error('Unexpected bootstrap layout');
+bootstrap=bootstrap.slice(0,prefetchStart)+
+  'const evilV12Config = '+JSON.stringify(config)+';\n'+
+  bootstrap.slice(loaderStart).replace('_flutter.loader.load({\n  onEntrypointLoaded:',
+    '_flutter.loader.load({\n  config: evilV12Config,\n  onEntrypointLoaded:');
+bootstrap=bootstrap.replace('const appRunner = await engineInitializer.initializeEngine();',
+  'const appRunner = await engineInitializer.initializeEngine(evilV12Config);');
+const oldReveal=/\n      if \(bootElement\) \{\n        requestAnimationFrame\(\(\) => \{\n          requestAnimationFrame\(\(\) => bootElement\.remove\(\)\);\n        \}\);\n      \}/;
+if(!oldReveal.test(bootstrap))throw new Error('Unexpected boot reveal code');
+bootstrap=bootstrap.replace(oldReveal,'\n      // The Dart first-frame event dismisses the native shell.');
+bootstrap=bootstrap.replace("if (bootCopy) bootCopy.textContent = 'RELOAD TO TRY AGAIN';",
+  "if (bootCopy) { bootCopy.hidden = false; bootCopy.textContent = 'Reload to try again'; }");
+bootstrap="if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister()))).catch(()=>{});\n"+bootstrap;
+await writeFile(bootstrapPath,bootstrap);
+const haptic=await readFile(join(root,'v7_haptic.js'),'utf8');
+const inline=code=>code.replace(/<\/script/gi,'<\\/script');
+const external='<script src="flutter_bootstrap.js" async></script>';
+if(!html.includes(external))throw new Error('Unexpected external bootstrap tag');
+html=html.replace(external,()=>'<script>'+inline(haptic)+'</script>\n<!-- flutter_bootstrap.js inlined: no extra request -->\n<script>'+inline(bootstrap)+'</script>');
+await writeFile(join(root,'index.html'),html);
+await writeFile(join(root,'robots.txt'),'User-agent: *\nDisallow: /\n');
+await writeFile(join(root,'_headers'),'/*\n  Cache-Control: no-store, max-age=0\n  X-Robots-Tag: noindex, nofollow, noarchive\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n');
+console.log('V12 native shell: '+Buffer.byteLength(nativeBootShell(logo))+' bytes (uncompressed)');
+for(const name of entrypoints)console.log(name+': '+(await stat(join(root,name))).size+' bytes');
+console.log('Immutable app: '+appHash+'; immutable renderer: '+engineHash);

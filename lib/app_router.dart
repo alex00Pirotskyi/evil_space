@@ -14,7 +14,6 @@ import 'package:evil_space/public_telegram_connector.dart';
 import 'package:evil_space/prepared_view_layers.dart';
 import 'package:evil_space/menu_header.dart';
 import 'package:evil_space/brand_surface.dart';
-import 'package:evil_space/premium_paper_widget.dart';
 
 class EvilSpaceRouteParser extends RouteInformationParser<AppRoute> {
   const EvilSpaceRouteParser();
@@ -268,17 +267,23 @@ class _PublicViewsState extends State<_PublicViews>
   MenuCatalog? _catalog;
   MenuCatalog? _homeCatalog;
   final _v12MenuAction = GlobalKey();
-  Timer? _v7Retry;
   bool _v7Refreshing = false;
+  Future<MenuCatalog>? _v12CatalogRequest;
+
+  Future<MenuCatalog> _v12FetchCatalog() {
+    return _v12CatalogRequest ??= _api.menu().timeout(const Duration(seconds: 12)).then((catalog) {
+      if (catalog.groups.isEmpty) throw StateError('Empty live menu');
+      if (mounted) setState(() => _homeCatalog = catalog);
+      return catalog;
+    }).whenComplete(() => _v12CatalogRequest = null);
+  }
 
   Future<void> _refreshV7Menu() async {
     if (!evilFrameless || _v7Refreshing || !mounted) return;
-    if (!_ready) { await _prepare(); return; }
+    if (widget.route == AppRoute.menu && !_ready) { await _prepare(); return; }
     _v7Refreshing = true;
-    try {
-      final catalog = await _api.menu().timeout(const Duration(seconds: 12));
-      if (mounted && catalog.groups.isNotEmpty) setState(() => _homeCatalog = catalog);
-    } catch (_) { /* Retain the last verified catalog. */ }
+    try { await _v12FetchCatalog(); }
+    catch (_) { /* Keep the last verified prices and explicit retry. */ }
     finally { _v7Refreshing = false; }
   }
   bool _preparing = false;
@@ -312,10 +317,9 @@ class _PublicViewsState extends State<_PublicViews>
     });
     if (widget.route == AppRoute.qr) _homeRoute = AppRoute.qr;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_prepare());
-    });
-    if (evilFrameless) _v7Retry = Timer.periodic(const Duration(seconds: 12), (_) {
-      if (!_ready) unawaited(_prepare());
+      if (!mounted) return;
+      if (!evilFrameless || widget.route == AppRoute.menu) unawaited(_prepare());
+      else if (widget.route == AppRoute.book) unawaited(_refreshV7Menu());
     });
   }
 
@@ -324,11 +328,8 @@ class _PublicViewsState extends State<_PublicViews>
     setState(() { _preparing = true; _failed = false; });
     try {
       final Future<MenuCatalog> catalogFuture = evilFrameless
-        ? _api.menu().timeout(const Duration(seconds: 12)).then((catalog) {
-            if (catalog.groups.isEmpty) throw StateError('Empty live menu');
-            if (mounted) setState(() => _homeCatalog = catalog);
-            return catalog;
-          }) : _api.menu();
+        ? _homeCatalog != null ? Future.value(_homeCatalog!) : _v12FetchCatalog()
+        : _api.menu();
       final prepared = await Future.wait<Object>([
         evilFrameless ? menu_screen.loadLibrary().timeout(const Duration(seconds: 18)).then<Object>((_) => true) : menu_screen.loadLibrary().then<Object>((_) => true), catalogFuture,
       ]);
@@ -339,8 +340,7 @@ class _PublicViewsState extends State<_PublicViews>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() { _ready = true; _preparing = false; });
-        _v7Retry?.cancel();
-        _navigateView();
+        if (!evilFrameless) _navigateView();
       });
     } catch (_) {
       if (mounted) setState(() { _failed = true; _preparing = false; });
@@ -365,12 +365,18 @@ class _PublicViewsState extends State<_PublicViews>
       _homeRoute = widget.route;
       _initialReveal = false;
     }
-    if (oldWidget.route != widget.route) _navigateView();
+    if (oldWidget.route != widget.route) {
+      if (evilFrameless) {
+        if (widget.route == AppRoute.menu && !_ready) unawaited(_prepare());
+        else if (widget.route == AppRoute.book) unawaited(_refreshV7Menu());
+      } else {
+        _navigateView();
+      }
+    }
   }
 
   @override
   void dispose() {
-    _v7Retry?.cancel();
     _transition.dispose();
     super.dispose();
   }
@@ -431,7 +437,7 @@ class _PublicViewsState extends State<_PublicViews>
           localization: widget.localization,
           requestedItemId: _requestedItem, requestedSize: _requestedSize, requestSerial: _requestSerial,
           onBack: () => widget.onNavigate(AppRoute.home)));
-    return evilFrameless ? PremiumPaperWidget(child: layers) : ColoredBox(color: BrandPalette.paper, child: layers);
+    return ColoredBox(color: BrandPalette.paper, child: layers);
   }
 }
 

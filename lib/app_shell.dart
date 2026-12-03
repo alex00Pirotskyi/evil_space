@@ -9,6 +9,7 @@ import 'package:evil_space/app_route.dart';
 import 'package:evil_space/brand_logo.dart';
 import 'package:evil_space/brand_surface.dart';
 import 'package:evil_space/v12_transition.dart';
+import 'package:evil_space/v12_boot_intent.dart';
 import 'package:evil_space/coworking_model.dart';
 import 'package:evil_space/language_icon.dart';
 import 'package:evil_space/localization.dart';
@@ -117,6 +118,8 @@ class _DailyScreenState extends State<DailyScreen>
   bool _publicRefreshQueued = false;
   bool _appActive = true;
   int _statusPollTick = 0;
+  void Function()? _removeV12Intent;
+  bool get _needsPublicState => !evilFrameless || widget.currentRoute == AppRoute.book || _bookings.isNotEmpty;
 
   @override
   void initState() {
@@ -124,10 +127,26 @@ class _DailyScreenState extends State<DailyScreen>
     WidgetsBinding.instance.addObserver(this);
     widget.localization.addListener(_handleLocalizationChanged);
     _bookings = _deskApi.savedBookings();
-    unawaited(_loadContent());
-    unawaited(_loadPublicState());
+    if (!evilFrameless) unawaited(_loadContent());
+    if (_needsPublicState) unawaited(_loadPublicState());
+    if (evilFrameless) _removeV12Intent = listenV12BootIntent(_v12BootAction);
     _updatePolling();
     _scheduleQrScrollIfNeeded();
+  }
+
+  void _v12BootAction(String value) {
+    if (!mounted) return;
+    final parts = value.split('|');
+    if (parts.length != 2) return;
+    for (final language in AppLanguage.values) {
+      if (language.code == parts.first) widget.localization.setLanguage(language);
+    }
+    switch (parts.last) {
+      case 'book': widget.onNavigate(AppRoute.book); break;
+      case 'menu': widget.onNavigate(AppRoute.menu); break;
+      case 'account': unawaited(_v7Account()); break;
+      case 'wifi': unawaited(_v7WifiKey.currentState?._open() ?? Future<void>.value()); break;
+    }
   }
 
   @override
@@ -139,12 +158,16 @@ class _DailyScreenState extends State<DailyScreen>
     }
     if (oldWidget.currentRoute != widget.currentRoute) {
       _qrScrollScheduled = false;
+      if (evilFrameless) {
+        _updatePolling();
+        if (widget.currentRoute == AppRoute.book) unawaited(_loadPublicState());
+      }
       if (widget.currentRoute == AppRoute.book && _v12BookingScroll.hasClients) _v12BookingScroll.jumpTo(0);
       _scheduleQrScrollIfNeeded();
     }
     if (oldWidget.isActive != widget.isActive) {
       _updatePolling();
-      if (widget.isActive && _appActive) unawaited(_loadPublicState());
+      if (widget.isActive && _appActive && _needsPublicState) unawaited(_loadPublicState());
     }
   }
 
@@ -153,6 +176,7 @@ class _DailyScreenState extends State<DailyScreen>
     WidgetsBinding.instance.removeObserver(this);
     widget.localization.removeListener(_handleLocalizationChanged);
     _statusTimer?.cancel();
+    _removeV12Intent?.call();
     _scrollController.dispose();
     _v12BookingScroll.dispose();
     super.dispose();
@@ -163,7 +187,7 @@ class _DailyScreenState extends State<DailyScreen>
 
   void _updatePolling() {
     _statusTimer?.cancel();
-    _statusTimer = widget.isActive && _appActive
+    _statusTimer = widget.isActive && _appActive && _needsPublicState
         ? Timer.periodic(const Duration(seconds: 10), (_) => _pollPublicState())
         : null;
   }
@@ -182,7 +206,7 @@ class _DailyScreenState extends State<DailyScreen>
     if (active == _appActive) return;
     _appActive = active;
     _updatePolling();
-    if (active && widget.isActive) {
+    if (active && widget.isActive && _needsPublicState) {
       _statusPollTick = 0;
       unawaited(_loadPublicState());
     }

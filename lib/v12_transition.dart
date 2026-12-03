@@ -46,6 +46,7 @@ class _V12StageState extends State<V12Stage> with SingleTickerProviderStateMixin
   Rect? _start, _end;
   GlobalKey? _source, _target;
   bool _coffee = false, _returning = false;
+  bool _menuVisited = false;
   int _generation = 0;
 
   AppRoute _page(AppRoute route) => route == AppRoute.book || route == AppRoute.menu
@@ -116,10 +117,13 @@ class _V12StageState extends State<V12Stage> with SingleTickerProviderStateMixin
     final old = _from == page;
     final moving = _from != null;
     final showing = active || old;
+    if (page == AppRoute.menu && showing) _menuVisited = true;
+    // Do not mount unused screens on a cold visit. Keep the cart only after menu use.
+    if (!showing && (page != AppRoute.menu || !_menuVisited)) return const SizedBox.shrink();
     final ready = _end != null;
     final visibility = !moving ? 1.0 : old
       ? 1-_interval(t,.07,.34) : ready ? _interval(t,.21,1) : 0.0;
-    final shift = !moving ? 0.0 : old
+    final shift = !moving || !ready ? 0.0 : old
       ? (_returning ? 7.0 : -7.0)*(1-visibility)
       : (_returning ? -8.0 : 10.0)*(1-visibility);
     return Positioned.fill(key: ValueKey(page), child: Offstage(offstage: !showing,

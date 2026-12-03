@@ -33,6 +33,7 @@ class _LiveCheckoutSheet extends StatefulWidget {
     required this.onPresentation,
     required this.reveal,
     required this.qrSlotKey,
+    this.directQr = false,
     this.isActive = true,
     this.initialOrder,
     this.initialRemoveKey,
@@ -45,6 +46,7 @@ class _LiveCheckoutSheet extends StatefulWidget {
   final void Function(PaymentQrData?, String?, bool) onPresentation;
   final AnimationController reveal;
   final GlobalKey qrSlotKey;
+  final bool directQr;
   final bool isActive;
   final MenuOrderPayment? initialOrder;
   final String? initialRemoveKey;
@@ -144,6 +146,9 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     if (payload != null && _encodedQr?.payload != payload) {
       _encodedQr = PaymentQrData(payload);
     }
+    // V12 renders payment immediately; only the confirmed QR is encoded.
+    // No decorative matrix or presentation feedback is needed.
+    if (widget.directQr) return;
     final snapshot = (payload, _error, _status, _busy);
     if (_presentation == snapshot) return;
     _presentation = snapshot;
@@ -833,7 +838,11 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
             final safePadding = MediaQuery.paddingOf(context).vertical;
             final side = min(constraints.maxWidth,
               min(300.0, max(180.0, viewport.height - safePadding - 208)));
-            final margin = side * 4 / (qr.matrix.count + 8);
+            final margin = side * 4 / (qr.moduleCount + 8);
+            if (widget.directQr) return SizedBox(key:widget.qrSlotKey,width:side,height:side,
+              child:QrImageView.withQr(qr:qr.code,size:side,padding:EdgeInsets.all(margin),
+                backgroundColor:Colors.white,eyeStyle:const QrEyeStyle(color:Colors.black),
+                dataModuleStyle:const QrDataModuleStyle(color:Colors.black)));
             return Container(key: widget.qrSlotKey,
               width: side, height: side,
               child: FadeTransition(

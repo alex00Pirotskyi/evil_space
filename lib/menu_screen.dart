@@ -203,6 +203,7 @@ class _MenuScreenState extends State<MenuScreen>
   final _menuScroll = ScrollController();
   final Map<String, GlobalKey> _groupAnchors = {};
   String? _selectedCategoryId;
+  String? _v12SelectedGroup;
   final _checkoutKey = GlobalKey<_LiveCheckoutSheetState>();
   late final AnimationController _paymentTransition;
   final _qrSlotKey = GlobalKey();
@@ -341,16 +342,29 @@ class _MenuScreenState extends State<MenuScreen>
     }
 
     setState(() => _editingItem = true);
-    final configured = await _showMenuSheet<_ConfiguredItem>(
-      context,
-      builder: (_) => _ItemOptionsSheet(
-        item: item,
-        initialSize: initialSize,
-        languageCode: widget.localization.language.code,
-        addLabel: _copy('add_to_cart'),
-        cancelLabel: _copy('cancel'),
-      ),
+    Widget options(BuildContext _) => _ItemOptionsSheet(
+      item: item, initialSize: initialSize,
+      languageCode: widget.localization.language.code,
+      addLabel: _copy('add_to_cart'), cancelLabel: _copy('cancel'),
+      compactV12: widget.embeddedV12,
     );
+    final _ConfiguredItem? configured;
+    if (!widget.embeddedV12) {
+      configured = await _showMenuSheet<_ConfiguredItem>(context, builder: options);
+    } else if (MediaQuery.sizeOf(context).width < 820) {
+      configured = await showModalBottomSheet<_ConfiguredItem>(
+        context: context, isScrollControlled: true, useSafeArea: true,
+        backgroundColor: PublicPalette.paper, shape: const RoundedRectangleBorder(),
+        builder: (sheetContext) => SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .88,
+          child: options(sheetContext)));
+    } else {
+      configured = await showDialog<_ConfiguredItem>(context: context,
+        builder: (dialogContext) => Dialog(
+          backgroundColor: PublicPalette.paper, shape: const RoundedRectangleBorder(),
+          child: SizedBox(width: 520, height: min(680.0, MediaQuery.sizeOf(dialogContext).height * .88),
+            child: options(dialogContext))));
+    }
     if (!mounted) return;
     setState(() => _editingItem = false);
     if (configured == null) return;
@@ -403,6 +417,7 @@ class _MenuScreenState extends State<MenuScreen>
       _preparationError = null;
       _paymentRevealed = false;
     });
+    if (widget.embeddedV12) _paymentTransition.value = 1;
     try {
       final result = await completion.future;
       if (!mounted || result == null) return;
@@ -421,7 +436,7 @@ class _MenuScreenState extends State<MenuScreen>
     } finally {
       if (mounted) {
         try {
-          if (MediaQuery.disableAnimationsOf(context)) {
+          if (widget.embeddedV12 || MediaQuery.disableAnimationsOf(context)) {
             _paymentTransition.value = 0;
           } else {
             await _paymentTransition.reverse().orCancel;
@@ -469,6 +484,7 @@ class _MenuScreenState extends State<MenuScreen>
       paymentToken: _checkoutToken!,
       isActive: widget.isActive,
       qrSlotKey: _qrSlotKey,
+      directQr: widget.embeddedV12,
       reveal: _paymentTransition,
       onPresentation: _paymentPresentation,
       onClose: (result) {
@@ -481,11 +497,11 @@ class _MenuScreenState extends State<MenuScreen>
       body: PublicPaper(
         child: SafeArea(
           child: Column(children: [
-            if (!widget.embeddedV12 || _checkingOut) _header(),
+            if (!widget.embeddedV12) _header(),
             Expanded(child: Stack(fit: StackFit.expand, children: [
               PreparedViewLayers(controller: _paymentTransition, travelPixels: 0,
                 first: _menuView(menu), second: payment),
-              Positioned.fill(child: IgnorePointer(child: ExcludeSemantics(
+              if (!widget.embeddedV12) Positioned.fill(child: IgnorePointer(child: ExcludeSemantics(
                 child: QrTransition(fingerprint: _cartFingerprint,
                   paymentQr: _readyQr, reveal: _paymentTransition,
                   slotKey: _qrSlotKey, slotMotionPixels: preparedViewTravel)))),
@@ -501,53 +517,169 @@ class _MenuScreenState extends State<MenuScreen>
       ? _tabletMenu(menu, constraints.maxWidth)
       : _mobileMenu(menu));
 
+  String _v12Copy(String en, String ru, String vi) => switch(widget.localization.language) {
+    AppLanguage.en => en, AppLanguage.ru => ru, AppLanguage.vi => vi,
+  };
+
   Widget _v12MenuView(MenuCatalog? menu) => LayoutBuilder(builder: (context, limits) {
     final narrow = MediaQuery.sizeOf(context).width < 820;
-    final language = widget.localization.language;
-    String local(String en,String ru,String vi) => switch(language) {
-      AppLanguage.en=>en, AppLanguage.ru=>ru, AppLanguage.vi=>vi,
-    };
-    final groups = menu?.groups.where((group)=>group.items.any((item)=>item.enabled)).toList()
+    final language = widget.localization.language.code;
+    final enabledGroups = menu?.groups.where((g) => g.items.any((i) => i.enabled)).toList()
       ?? const <MenuGroup>[];
-    final cart = _cartBar();
-    final cartAction = widget.v12ActionKey == null ? cart : V12ActionSlot(actionKey:widget.v12ActionKey!,child:cart);
-    return RefreshIndicator(color:PublicPalette.ink,onRefresh:_checkingOut?() async {}:_load,
-      child:ListView(key:const ValueKey('menu-list'),controller:_menuScroll,
-        physics:const AlwaysScrollableScrollPhysics(),
-        padding:EdgeInsets.only(top:narrow?18:36,bottom:50),
-        children:[
-          Align(alignment:Alignment.centerLeft,child:TextButton.icon(
-            onPressed:_back,style:TextButton.styleFrom(padding:EdgeInsets.zero,
-              minimumSize:const Size(44,44),foregroundColor:PublicPalette.inkMuted,
-              alignment:Alignment.centerLeft,shape:const RoundedRectangleBorder()),
-            icon:const Icon(Icons.arrow_back,size:14),
-            label:Text(local('Home','Главная','Trang chủ'),style:_serif(13,color:PublicPalette.inkMuted)))),
-          SizedBox(height:narrow?16:30),
-          Text(local('Order coffee','Заказать кофе','Gọi cà phê'),style:_serif(narrow?38:62,height:1.1)
-            .copyWith(fontWeight:FontWeight.w600,letterSpacing:narrow?-2.1:-3.4)),
-          const SizedBox(height:12),
-          Text(local('Delivered to your desk','Доставка к вашему столу','Phục vụ tận bàn'),
-            style:_serif(narrow?14:16,color:PublicPalette.inkMuted,height:1.55)),
-          SizedBox(height:narrow?28:36),
-          cartAction,
-          const SizedBox(height:26),
-          if(_error!=null)_errorBox(_error!),
-          if(_preparationError!=null)...[
-            _errorBox(_preparationError!),
-            TextButton(key:const ValueKey('prepare-payment-retry'),
-              onPressed:()=>_checkoutKey.currentState?._syncPayment(),child:Text(_copy('retry'))),
-          ],
-          if(_loading&&menu==null)const Center(child:CircularProgressIndicator(color:PublicPalette.ink))
-          else if(groups.isEmpty)_empty()
-          else for(final group in groups.where((g)=>g.id!='coworking'))...[
-            _group(group),const SizedBox(height:24),
-          ],
-          // Passes remain available for customers who wish to purchase instead of reserving.
-          for(final group in groups.where((g)=>g.id=='coworking'))...[
-            _group(group),const SizedBox(height:24),
-          ],
-        ]));
+    final groups = [...enabledGroups.where((g)=>g.id!='coworking'),
+      ...enabledGroups.where((g)=>g.id=='coworking')];
+    final selected = groups.any((g)=>g.id==_v12SelectedGroup) ? _v12SelectedGroup : null;
+    final visible = selected==null ? groups : groups.where((g)=>g.id==selected).toList();
+    final columns = limits.maxWidth >= 760 ? 2 : 1;
+    final cart = _v12CartBar();
+    final cartAction = widget.v12ActionKey == null ? cart :
+      V12ActionSlot(actionKey:widget.v12ActionKey!,child:cart);
+
+    void select(String? id) {
+      if (id == selected) return;
+      v7Haptic();
+      setState(()=>_v12SelectedGroup=id);
+      if (_menuScroll.hasClients) _menuScroll.jumpTo(0);
+    }
+
+    Widget filter(String? id, String label) {
+      final active = id == selected;
+      return Semantics(selected:active,button:true,
+        child:TextButton(key:ValueKey('v12-category-${id??"all"}'),
+          onPressed:()=>select(id),
+          style:TextButton.styleFrom(
+            padding:const EdgeInsets.symmetric(horizontal:14,vertical:10),
+            minimumSize:const Size(44,44),
+            foregroundColor:active?PublicPalette.paper:PublicPalette.ink,
+            backgroundColor:active?PublicPalette.ink:PublicPalette.paper,
+            side:BorderSide(color:active?PublicPalette.ink:PublicPalette.rule),
+            shape:const RoundedRectangleBorder()),
+          child:Text(label,style:_serif(13,color:active?PublicPalette.paper:PublicPalette.ink)
+            .copyWith(fontWeight:FontWeight.w500))));
+    }
+
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      SizedBox(height:narrow?8:18),
+      Align(alignment:Alignment.centerLeft,child:TextButton.icon(
+        onPressed:_back,style:TextButton.styleFrom(padding:EdgeInsets.zero,
+          minimumSize:const Size(44,44),foregroundColor:PublicPalette.inkMuted,
+          alignment:Alignment.centerLeft,shape:const RoundedRectangleBorder()),
+        icon:const Icon(Icons.arrow_back,size:14),
+        label:Text(_v12Copy('Home','Главная','Trang chủ'),style:_serif(13,color:PublicPalette.inkMuted)))),
+      const SizedBox(height:4),
+      Text(_v12Copy('Order coffee','Заказать кофе','Gọi cà phê'),
+        style:_serif(narrow?32:48,height:1.12)
+          .copyWith(fontWeight:FontWeight.w600,letterSpacing:narrow?-1.5:-2.5)),
+      const SizedBox(height:6),
+      Text(_v12Copy('Delivered to your desk','Доставка к вашему столу','Phục vụ tận bàn'),
+        style:_serif(14,color:PublicPalette.inkMuted,height:1.4)),
+      const SizedBox(height:17),
+      if(groups.isNotEmpty) ...[
+        SingleChildScrollView(scrollDirection:Axis.horizontal,
+          child:Row(children:[
+            filter(null,_v12Copy('All','Все','Tất cả')),
+            for(final g in groups)...[const SizedBox(width:8),filter(g.id,g.name.resolve(language))],
+          ])),
+        const SizedBox(height:15),
+      ],
+      const Divider(height:1,color:PublicPalette.rule),
+      Expanded(child:RefreshIndicator(color:PublicPalette.ink,onRefresh:_load,
+        child:ListView.builder(
+          key:const ValueKey('menu-list'),controller:_menuScroll,
+          physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.only(bottom:16),
+          itemCount:visible.isEmpty?1:visible.length,
+          itemBuilder:(context,index) {
+            if(visible.isEmpty) return Padding(padding:const EdgeInsets.symmetric(vertical:20),
+              child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text(_error??(_loading?_v12Copy('Loading the live menu…','Загружаем меню…','Đang tải thực đơn…'):_copy('empty')),
+                  style:_serif(15,color:PublicPalette.inkMuted)),
+                if(!_loading)TextButton(onPressed:_load,child:Text(_copy('retry'))),
+              ]));
+            final group=visible[index];
+            final items=group.items.where((i)=>i.enabled).toList(growable:false);
+            return Padding(padding:EdgeInsets.only(top:index==0?20:26,bottom:8),
+              child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                Text(group.name.resolve(language),style:_serif(19)
+                  .copyWith(fontWeight:FontWeight.w600,letterSpacing:-.4)),
+                const SizedBox(height:10),
+                for(var k=0;k<items.length;k+=columns)
+                  if(columns==1)_v12Product(items[k]) else Row(
+                    crossAxisAlignment:CrossAxisAlignment.start,children:[
+                      Expanded(child:_v12Product(items[k])),const SizedBox(width:24),
+                      Expanded(child:k+1<items.length?_v12Product(items[k+1]):const SizedBox()),
+                    ]),
+              ]));
+          }))),
+      cartAction,
+      const SizedBox(height:12),
+    ]);
   });
+
+  Widget _v12Product(MenuItem item) {
+    final lang=widget.localization.language.code;
+    final quantity=_cart.where((line)=>line.item.id==item.id).fold<int>(0,(sum,line)=>sum+line.quantity);
+    final enabled=!_checkingOut&&!_editingItem;
+    final description=item.descriptionFor(lang);
+    return Container(
+      decoration:const BoxDecoration(border:Border(bottom:BorderSide(color:PublicPalette.rule))),
+      child:Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
+        Expanded(child:InkWell(key:ValueKey('menu-item-${item.id}'),
+          onTap:enabled?()=>_addItem(item):null,
+          child:Padding(padding:const EdgeInsets.symmetric(vertical:16),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(item.nameFor(lang),style:_serif(17,height:1.3)
+                .copyWith(fontWeight:FontWeight.w500,letterSpacing:-.25)),
+              if(description!=null)...[const SizedBox(height:5),
+                Text(description,style:_serif(12,height:1.45,color:PublicPalette.inkMuted))],
+              const SizedBox(height:6),
+              Text((item.hasVariablePrice?_copy('from')+' ':'')+_money(item.priceVnd),
+                style:_serif(13).copyWith(fontWeight:FontWeight.w500)),
+            ])))),
+        const SizedBox(width:8),
+        if(quantity>0)...[
+          IconButton(key:ValueKey('menu-remove-${item.id}'),tooltip:_copy('remove'),
+            onPressed:enabled?()=>_removeItem(item):null,
+            style:IconButton.styleFrom(minimumSize:const Size(44,44),
+              side:const BorderSide(color:PublicPalette.rule),shape:const RoundedRectangleBorder()),
+            icon:const Icon(Icons.remove,size:18)),
+          SizedBox(width:25,child:Text('$quantity',textAlign:TextAlign.center,
+            style:_serif(14).copyWith(fontWeight:FontWeight.w600))),
+        ],
+        IconButton(key:ValueKey('v12-add-${item.id}'),tooltip:_copy('add'),
+          onPressed:enabled?()=>_addItem(item):null,
+          style:IconButton.styleFrom(minimumSize:const Size(44,44),
+            foregroundColor:quantity>0?PublicPalette.paper:PublicPalette.ink,
+            backgroundColor:quantity>0?PublicPalette.ink:PublicPalette.paper,
+            side:const BorderSide(color:PublicPalette.ink),shape:const RoundedRectangleBorder()),
+          icon:const Icon(Icons.add,size:19)),
+      ]));
+  }
+
+  Widget _v12CartBar() {
+    final count=_cart.fold<int>(0,(sum,line)=>sum+line.quantity);
+    final active=_payTotal>0;
+    final color=active?PublicPalette.paper:PublicPalette.ink;
+    return SizedBox(height:62,width:double.infinity,child:TextButton(
+      key:const ValueKey('menu-pay'),onPressed:active&&!_checkingOut&&!_editingItem?()=>_checkout():null,
+      style:TextButton.styleFrom(
+        foregroundColor:color,disabledForegroundColor:PublicPalette.ink,
+        backgroundColor:active?PublicPalette.ink:PublicPalette.paper,
+        disabledBackgroundColor:PublicPalette.paper,
+        side:const BorderSide(color:PublicPalette.ink),
+        padding:const EdgeInsets.symmetric(horizontal:16),shape:const RoundedRectangleBorder()),
+      child:Row(children:[
+        Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,
+          crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(_v12Copy('Your order','Ваш заказ','Đơn hàng'),style:_serif(16,color:color)
+              .copyWith(fontWeight:FontWeight.w600)),
+            if(count>0)Text('$count · '+_v12Copy('Review & pay','Проверить и оплатить','Kiểm tra và thanh toán'),
+              maxLines:1,overflow:TextOverflow.ellipsis,style:_serif(11,color:color)),
+          ])),
+        const SizedBox(width:8),
+        Text(_money(_payTotal),style:_serif(15,color:color).copyWith(fontWeight:FontWeight.w600)),
+        const SizedBox(width:10),Icon(Icons.arrow_forward,color:color,size:18),
+      ])));
+  }
 
   Widget _mobileMenu(MenuCatalog? menu) => Column(children: [
     _cartBar(),
@@ -793,6 +925,7 @@ class _ItemOptionsSheet extends StatefulWidget {
     required this.addLabel,
     required this.cancelLabel,
     this.initialSize,
+    this.compactV12 = false,
   });
 
   final MenuItem item;
@@ -800,6 +933,7 @@ class _ItemOptionsSheet extends StatefulWidget {
   final String addLabel;
   final String cancelLabel;
   final String? initialSize;
+  final bool compactV12;
 
   @override
   State<_ItemOptionsSheet> createState() => _ItemOptionsSheetState();
@@ -880,6 +1014,7 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.compactV12) return _v12Options();
     return _MenuSheetBody(
       onDismiss: () => _finish(),
       dismissible: !_closing,
@@ -942,6 +1077,91 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
         ],
       )),
     );
+  }
+
+  Widget _v12Options() => Material(color:PublicPalette.paper,
+    child:AbsorbPointer(absorbing:_closing,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Padding(padding:const EdgeInsets.fromLTRB(24,18,12,12),child:Row(children:[
+        Expanded(child:Text(widget.item.nameFor(widget.languageCode),style:_serif(26,height:1.2)
+          .copyWith(fontWeight:FontWeight.w600,letterSpacing:-1))),
+        IconButton(tooltip:widget.cancelLabel,onPressed:()=>_finish(),icon:const Icon(Icons.close,size:21)),
+      ])),
+      const Divider(height:1,color:PublicPalette.rule),
+      Expanded(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          if(widget.item.descriptionFor(widget.languageCode) case final description?)...[
+            Text(description,style:_serif(14,color:PublicPalette.inkMuted,height:1.5)),
+            const SizedBox(height:24),
+          ],
+          for(final option in widget.item.options)...[
+            _v12Option(option),const SizedBox(height:24),
+          ],
+        ]))),
+      const Divider(height:1,color:PublicPalette.rule),
+      Padding(padding:const EdgeInsets.fromLTRB(24,16,24,20),
+        child:FilledButton(key:const ValueKey('v12-add-configured'),
+          onPressed:!_valid||_closing?null:()=>_finish(_ConfiguredItem(
+            options:_normalizedSelection(),unitPriceVnd:_unitPrice)),
+          style:FilledButton.styleFrom(backgroundColor:PublicPalette.ink,
+            foregroundColor:PublicPalette.paper,minimumSize:const Size.fromHeight(58),
+            shape:const RoundedRectangleBorder(),padding:const EdgeInsets.symmetric(horizontal:16)),
+          child:Row(children:[
+            Expanded(child:Text(widget.addLabel,style:_serif(14,color:PublicPalette.paper)
+              .copyWith(fontWeight:FontWeight.w600))),
+            Text(_money(_unitPrice),style:_serif(15,color:PublicPalette.paper)
+              .copyWith(fontWeight:FontWeight.w600)),
+          ]))),
+    ])));
+
+  Widget _v12Option(MenuOptionGroup option) {
+    final lang=widget.languageCode;
+    final current=_selected[option.id];
+    Widget choice(String id,String label,bool chosen,VoidCallback tap) =>
+      Semantics(selected:chosen,button:true,child:TextButton(
+        key:ValueKey('v12-option-${option.id}-$id'),onPressed:tap,
+        style:TextButton.styleFrom(
+          minimumSize:const Size(44,46),padding:const EdgeInsets.symmetric(horizontal:14,vertical:10),
+          shape:const RoundedRectangleBorder(),side:BorderSide(color:chosen?PublicPalette.ink:PublicPalette.rule),
+          foregroundColor:chosen?PublicPalette.paper:PublicPalette.ink,
+          backgroundColor:chosen?PublicPalette.ink:PublicPalette.paper),
+        child:Text(label,style:_serif(14,color:chosen?PublicPalette.paper:PublicPalette.ink)
+          .copyWith(fontWeight:FontWeight.w500))));
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(option.name.resolve(lang),style:_serif(16).copyWith(fontWeight:FontWeight.w600)),
+      const SizedBox(height:10),
+      if(option.isDots)
+        Row(children:[
+          IconButton(tooltip:'−',onPressed:(current as int? ?? option.defaultDots)>option.min
+            ?()=>setState(()=>_selected[option.id]=(current as int? ?? option.defaultDots)-1):null,
+            style:IconButton.styleFrom(side:const BorderSide(color:PublicPalette.rule),
+              shape:const RoundedRectangleBorder(),minimumSize:const Size(48,48)),
+            icon:const Icon(Icons.remove,size:19)),
+          SizedBox(width:58,child:Text('${current??option.defaultDots}',textAlign:TextAlign.center,
+            style:_serif(22).copyWith(fontWeight:FontWeight.w600))),
+          IconButton(tooltip:'+',onPressed:(current as int? ?? option.defaultDots)<option.max
+            ?()=>setState(()=>_selected[option.id]=(current as int? ?? option.defaultDots)+1):null,
+            style:IconButton.styleFrom(side:const BorderSide(color:PublicPalette.rule),
+              shape:const RoundedRectangleBorder(),minimumSize:const Size(48,48)),
+            icon:const Icon(Icons.add,size:19)),
+          if(option.pricePerStepVnd>0)...[const SizedBox(width:14),
+            Expanded(child:Text('+'+_money(option.pricePerStepVnd)+' / +1',style:_serif(12,color:PublicPalette.inkMuted)))],
+        ])
+      else Wrap(spacing:8,runSpacing:8,children:[
+        for(final value in option.values)
+          choice(value.id,value.name.resolve(lang)+(value.priceDeltaVnd==0?'':' · +'+_money(value.priceDeltaVnd)),
+            option.isSingle?current==value.id:current is List&&current.contains(value.id),(){
+              v7Haptic();
+              setState((){
+                if(option.isSingle){_selected[option.id]=value.id;}
+                else {
+                  final next=List<String>.from(current is List?current:const []);
+                  if(!next.remove(value.id))next.add(value.id);
+                  _selected[option.id]=next;
+                }
+              });
+            }),
+      ]),
+    ]);
   }
 
   Map<String, dynamic> _normalizedSelection() {

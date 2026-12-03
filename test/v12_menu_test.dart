@@ -1,0 +1,125 @@
+import 'package:evil_space/app_route.dart';
+import 'package:evil_space/app_router.dart';
+import 'package:evil_space/brand_surface.dart';
+import 'package:evil_space/localization.dart';
+import 'package:evil_space/menu_api.dart';
+import 'package:evil_space/menu_screen.dart';
+import 'package:evil_space/qr_transition.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import 'menu_live_checkout_test.dart' show CheckoutApi;
+import 'menu_options_flow_test.dart' show OptionsApi;
+
+class _CategorizedApi extends CheckoutApi {
+  int menuRequests=0;
+  @override
+  Future<MenuCatalog> menu() async {
+    menuRequests++;
+    return MenuCatalog.fromJson({'groups':[
+      {'id':'classic','name':'Classic coffee','items':[
+        {'id':'coffee','name':'Coffee','priceVnd':45000},
+      ]},
+      {'id':'drinks','name':'Cold drinks','items':[
+        {'id':'cola','name':'Cola','priceVnd':30000},
+      ]},
+    ]});
+  }
+}
+
+void setViewport(WidgetTester tester,double width) {
+  tester.view.devicePixelRatio=1;
+  tester.view.physicalSize=Size(width,844);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+void main() {
+  for(final width in [320.0,390.0,1440.0]) {
+    testWidgets('V12 categories, quantity, sticky cart and direct QR at $width',(tester) async {
+      setViewport(tester,width);
+      final api=_CategorizedApi();
+      final locale=LocalizationController();
+      await tester.pumpWidget(MaterialApp(home:MenuScreen(
+        api:api,localization:locale,onBack:(){},embeddedV12:true)));
+      await tester.pumpAndSettle();
+      expect(find.byType(QrTransition),findsNothing);
+      expect(find.byType(QrImageView),findsNothing);
+      expect(api.creates,isEmpty);
+      final pay=find.byKey(const ValueKey('menu-pay'));
+      final position=tester.getRect(pay);
+      await tester.ensureVisible(find.byKey(const ValueKey('v12-category-drinks')));
+      await tester.tap(find.byKey(const ValueKey('v12-category-drinks')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('menu-item-coffee')),findsNothing);
+      expect(find.byKey(const ValueKey('menu-item-cola')),findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('v12-add-cola')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('v12-add-cola')));
+      await tester.pump();
+      expect(find.text('60,000 VND'),findsOneWidget);
+      expect(tester.getRect(pay),position);
+      await tester.tap(find.byKey(const ValueKey('menu-remove-cola')));
+      await tester.pump();
+      expect(api.creates,isEmpty);
+      await tester.tap(pay);
+      await tester.pumpAndSettle();
+      expect(api.creates.length,1);
+      expect(find.byType(QrTransition),findsNothing);
+      expect(find.byType(QrImageView),findsOneWidget);
+      expect(find.text('EVIL ABC234'),findsOneWidget);
+      expect(tester.takeException(),isNull);
+      await tester.pumpWidget(const SizedBox());
+      locale.dispose();
+    });
+  }
+
+  testWidgets('V12 configuration keeps options and one live price',(tester) async {
+    setViewport(tester,390);
+    final locale=LocalizationController();
+    final api=OptionsApi();
+    await tester.pumpWidget(MaterialApp(home:MenuScreen(api:api,
+      localization:locale,onBack:(){},embeddedV12:true)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('v12-add-americano')));
+    await tester.pumpAndSettle();
+    final add=find.byKey(const ValueKey('v12-add-configured'));
+    expect(add,findsOneWidget);
+    expect(find.descendant(of:add,matching:find.text('40,000 VND')),findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('v12-option-milk-milk')));
+    await tester.pump();
+    expect(find.descendant(of:add,matching:find.text('45,000 VND')),findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of:find.byKey(const ValueKey('menu-pay')),
+      matching:find.text('45,000 VND')),findsOneWidget);
+    expect(api.ordered,isNull);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+    locale.dispose();
+  });
+
+  if(evilFrameless) {
+    testWidgets('V12 home defers live catalog and loads it only on demand',(tester) async {
+      setViewport(tester,390);
+      final locale=LocalizationController();
+      final api=_CategorizedApi();
+      final router=EvilSpaceRouterDelegate(localization:locale,menuApi:api);
+      await tester.pumpWidget(MaterialApp.router(routerDelegate:router,
+        routeInformationParser:const EvilSpaceRouteParser()));
+      await tester.pumpAndSettle();
+      expect(api.menuRequests,0);
+      expect(find.byType(MenuScreen,skipOffstage:false),findsNothing);
+      router.navigate(AppRoute.menu);
+      await tester.pumpAndSettle();
+      expect(api.menuRequests,1);
+      expect(find.byType(MenuScreen),findsOneWidget);
+      expect(find.byType(QrTransition,skipOffstage:false),findsNothing);
+      expect(tester.takeException(),isNull);
+      await tester.pumpWidget(const SizedBox());
+      router.dispose();
+      locale.dispose();
+    });
+  }
+}

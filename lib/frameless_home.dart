@@ -64,7 +64,7 @@ extension _FramelessHome on _DailyScreenState {
               bookLabel: _v7('Book a desk','Забронировать место','Đặt chỗ'),
               coffeeLabel: _v7('Order coffee','Заказать кофе','Gọi cà phê'),
               reserveLabel: _v7('Reserve for free','Забронировать бесплатно','Đặt chỗ miễn phí'),
-              payLabel: _v7('PAY: 0 VND','ОПЛАТИТЬ: 0 VND','THANH TOÁN: 0 VND'),
+              payLabel: _v7('Your order','Ваш заказ','Đơn hàng'),
             )),
           ])),
       ));
@@ -340,18 +340,34 @@ extension _FramelessHome on _DailyScreenState {
         ]),
       ]));
 
-  Widget _v12MenuPending(bool narrow)=>SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    SizedBox(height:narrow?18:36),_v12Back(),SizedBox(height:narrow?16:30),
-    _v12Heading(_v7('Order coffee','Заказать кофе','Gọi cà phê'),
-      _v7('Delivered to your desk','Доставка к вашему столу','Phục vụ tận bàn'),narrow),
-    SizedBox(height:narrow?28:36),
-    V12ActionSlot(actionKey:_v12CoffeeTarget,child:Container(height:56,
+  Widget _v12MenuPending(bool narrow)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    SizedBox(height:narrow?8:18),_v12Back(),const SizedBox(height:4),
+    Text(_v7('Order coffee','Заказать кофе','Gọi cà phê'),
+      style:_v12Type(narrow?32:48,height:1.12,spacing:narrow?-1.5:-2.5,weight:FontWeight.w600)),
+    const SizedBox(height:6),
+    Text(_v7('Delivered to your desk','Доставка к вашему столу','Phục vụ tận bàn'),
+      style:_v12Type(14,color:PublicPalette.inkMuted,height:1.4)),
+    const SizedBox(height:17),
+    const Divider(height:1,color:PublicPalette.rule),
+    Expanded(child:SingleChildScrollView(child:Padding(
+      padding:const EdgeInsets.symmetric(vertical:20),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(_v7('Loading the live menu…','Загружаем меню…','Đang tải thực đơn…'),
+          style:_v12Type(15,color:PublicPalette.inkMuted)),
+        const SizedBox(height:12),
+        TextButton(onPressed:widget.onRefreshMenu,child:Text(_v7('Refresh menu','Обновить меню','Tải lại thực đơn'),style:_v12Type(13))),
+      ])))),
+    V12ActionSlot(actionKey:_v12CoffeeTarget,child:Container(height:62,
+      padding:const EdgeInsets.symmetric(horizontal:16),
       decoration:BoxDecoration(border:Border.all(color:PublicPalette.ink)),
-      alignment:Alignment.center,child:Text(_v7('PAY: 0 VND','ОПЛАТИТЬ: 0 VND','THANH TOÁN: 0 VND'),
-        style:_v12Type(14,weight:FontWeight.w500)))),
-    const SizedBox(height:24),TextButton(onPressed:widget.onRefreshMenu,
-      child:Text(_v7('Load live menu ↻','Загрузить меню ↻','Tải thực đơn ↻'),style:_v12Type(14))),
-  ]));
+      child:Row(children:[
+        Expanded(child:Text(_v7('Your order','Ваш заказ','Đơn hàng'),style:_v12Type(16,weight:FontWeight.w600))),
+        Text('0 VND',style:_v12Type(15,weight:FontWeight.w600)),
+        const SizedBox(width:10),const Icon(Icons.arrow_forward,size:18),
+      ]))),
+    const SizedBox(height:12),
+  ]);
+
 }
 
 TextStyle _v12Type(double size,{Color color=PublicPalette.ink,FontWeight weight=FontWeight.w400,
@@ -410,11 +426,11 @@ class _V7Wifi extends StatefulWidget {
 }
 class _V7WifiState extends State<_V7Wifi> with WidgetsBindingObserver {
   final _api = CustomerAccountApi();
-  bool _signedIn = false;
+  bool? _signedIn;
   bool _busy = false;
   String _t(String en, String ru, String vi) => _v7Text(widget.localization, en, ru, vi);
   @override
-  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); unawaited(_refresh()); }
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); }
   @override
   void dispose() { WidgetsBinding.instance.removeObserver(this); super.dispose(); }
   @override
@@ -453,7 +469,6 @@ class _V7WifiState extends State<_V7Wifi> with WidgetsBindingObserver {
   }
   @override
   Widget build(BuildContext context)=>_V12Utility(title:'Wi-Fi',
-    subtitle:_busy?'…':_signedIn?_t('Connect','Подключиться','Kết nối')
-      :_t('Sign in to connect','Войдите для доступа','Đăng nhập để kết nối'),
+    subtitle:_busy?'…':_signedIn==false?_t('Sign in to connect','Войдите для доступа','Đăng nhập để kết nối'):_t('Connect','Подключиться','Kết nối'),
     onTap:()=>unawaited(_open()));
 }
