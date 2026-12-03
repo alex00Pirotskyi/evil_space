@@ -3,18 +3,19 @@ import 'package:flutter/material.dart';
 import 'package:evil_space/brand_surface.dart';
 
 class EvilCoworkingLogo extends StatelessWidget {
-  const EvilCoworkingLogo({super.key, this.width});
+  const EvilCoworkingLogo({super.key, this.width, this.color = BrandPalette.ink});
 
   static const double aspectRatio = 2.262548262548;
 
   final double? width;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     final logo = AspectRatio(
       aspectRatio: aspectRatio,
-      child: const RepaintBoundary(
-        child: CustomPaint(painter: _EvilCoworkingLogoPainter()),
+      child: RepaintBoundary(
+        child: CustomPaint(painter: _EvilCoworkingLogoPainter(color)),
       ),
     );
 
@@ -27,7 +28,8 @@ class EvilCoworkingLogo extends StatelessWidget {
 }
 
 class _EvilCoworkingLogoPainter extends CustomPainter {
-  const _EvilCoworkingLogoPainter();
+  const _EvilCoworkingLogoPainter(this.color);
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -356,12 +358,12 @@ class _EvilCoworkingLogoPainter extends CustomPainter {
       path,
       Paint()
         ..isAntiAlias = true
-        ..color = BrandPalette.ink,
+        ..color = color,
     );
 
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _EvilCoworkingLogoPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _EvilCoworkingLogoPainter oldDelegate) => oldDelegate.color != color;
 }

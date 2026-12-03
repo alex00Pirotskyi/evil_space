@@ -14,6 +14,7 @@ import 'package:evil_space/public_telegram_connector.dart';
 import 'package:evil_space/prepared_view_layers.dart';
 import 'package:evil_space/menu_header.dart';
 import 'package:evil_space/brand_surface.dart';
+import 'package:evil_space/premium_paper_widget.dart';
 
 class EvilSpaceRouteParser extends RouteInformationParser<AppRoute> {
   const EvilSpaceRouteParser();
@@ -178,6 +179,7 @@ class _PublicWithMenuButtonState extends State<_PublicWithMenuButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (evilFrameless) return widget.child;
     return Stack(
       children: [
         Positioned.fill(child: widget.child),
@@ -270,6 +272,15 @@ class _PublicViewsState extends State<_PublicViews>
   late final bool _directMenu;
   bool _initialReveal = false;
   AppRoute _homeRoute = AppRoute.home;
+  String? _requestedItem;
+  String? _requestedSize;
+  int _requestSerial = 0;
+
+  void _selectMenuItem(String id, String? size) {
+    setState(() { _requestedItem = id; _requestedSize = size; _requestSerial++; });
+    if (_failed) unawaited(_prepare());
+    widget.onNavigate(AppRoute.menu);
+  }
 
   @override
   void initState() {
@@ -351,24 +362,27 @@ class _PublicViewsState extends State<_PublicViews>
   @override
   Widget build(BuildContext context) {
     final pending = widget.route == AppRoute.menu && !_ready;
-    return ColoredBox(color: const Color(0xFFF2F0E8),
-      child: PreparedViewLayers(controller: _transition,
+    final layers = PreparedViewLayers(controller: _transition,
         first: _PublicWithMenuButton(localization: widget.localization,
           onOpenMenu: _menuAction, preparing: pending && !_failed,
           failed: _failed,
-          child: _initialReveal && widget.route == AppRoute.menu
+          child: (_initialReveal || evilFrameless) && pending
             ? _MenuPreparationShell(localization: widget.localization,
                 failed: _failed, onRetry: _menuAction,
                 onBack: () => widget.onNavigate(AppRoute.home))
             : PublicTelegramConnector(localization: widget.localization,
             child: DailyScreen(currentRoute: _homeRoute,
               isActive: widget.route != AppRoute.menu || !_ready,
-              localization: widget.localization, onNavigate: widget.onNavigate))),
+              localization: widget.localization,
+              v7Catalog: _catalog, onMenuItem: _selectMenuItem,
+              onNavigate: (route) { if (evilFrameless && route == AppRoute.menu) { _menuAction(); } else { widget.onNavigate(route); } }))),
         second: _catalog == null ? null : menu_screen.MenuScreen(
           key: const ValueKey('prepared-menu'), api: _api, initialMenu: _catalog,
           isActive: widget.route == AppRoute.menu && _ready,
           localization: widget.localization,
-          onBack: () => widget.onNavigate(AppRoute.home))));
+          requestedItemId: _requestedItem, requestedSize: _requestedSize, requestSerial: _requestSerial,
+          onBack: () => widget.onNavigate(AppRoute.home)));
+    return evilFrameless ? PremiumPaperWidget(child: layers) : ColoredBox(color: BrandPalette.paper, child: layers);
   }
 }
 
@@ -381,18 +395,18 @@ class _MenuPreparationShell extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onBack;
   @override
-  Widget build(BuildContext context) => Material(color: BrandPalette.paper,
+  Widget build(BuildContext context) => Material(color: evilFrameless ? Colors.transparent : BrandPalette.paper,
     child: ListenableBuilder(listenable: localization,
     builder: (context, _) => SafeArea(child: Column(children: [
       MenuHeader(localization: localization, onBack: onBack),
       SizedBox(height: 56, width: double.infinity,
-        child: ColoredBox(color: BrandPalette.paperDeep,
+        child: ColoredBox(color: PublicPalette.paperDeep,
           child: Center(child: Text('${switch (localization.language) {
             AppLanguage.en => 'PAY', AppLanguage.ru => 'ОПЛАТИТЬ',
             AppLanguage.vi => 'THANH TOÁN',
           }}: 0 VND', style: const TextStyle(fontFamily: 'Courier New',
             fontSize: 14, fontWeight: FontWeight.w700,
-            letterSpacing: 0.7, color: BrandPalette.inkMuted))))),
+            letterSpacing: 0.7, color: PublicPalette.inkMuted))))),
       if (failed) TextButton(onPressed: onRetry,
         child: Text(switch (localization.language) {
           AppLanguage.ru => 'ПОВТОРИТЬ', AppLanguage.vi => 'THỬ LẠI',

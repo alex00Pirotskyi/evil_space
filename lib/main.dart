@@ -29,27 +29,30 @@ class _EvilSpaceAppState extends State<EvilSpaceApp> {
     _routerDelegate = EvilSpaceRouterDelegate(localization: _localization);
     _theme = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
-      scaffoldBackgroundColor: BrandPalette.paper,
-      colorScheme: const ColorScheme.light(
-        surface: BrandPalette.paper,
-        onSurface: BrandPalette.ink,
-        primary: BrandPalette.ink,
-        onPrimary: BrandPalette.paperLift,
-        outline: BrandPalette.ink,
-        outlineVariant: BrandPalette.rule,
+      brightness: evilFrameless ? Brightness.dark : Brightness.light,
+      scaffoldBackgroundColor: PublicPalette.paper,
+      colorScheme: const ColorScheme(
+        brightness: evilFrameless ? Brightness.dark : Brightness.light,
+        error: Color(0xFFB65D59), onError: Colors.white,
+        secondary: PublicPalette.ink, onSecondary: PublicPalette.paperLift,
+        surface: PublicPalette.paper,
+        onSurface: PublicPalette.ink,
+        primary: PublicPalette.ink,
+        onPrimary: PublicPalette.paperLift,
+        outline: PublicPalette.ink,
+        outlineVariant: PublicPalette.rule,
       ),
       splashFactory: NoSplash.splashFactory,
-      focusColor: BrandPalette.inkFaint,
+      focusColor: PublicPalette.inkFaint,
       highlightColor: Colors.transparent,
       textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: BrandPalette.ink,
+        cursorColor: PublicPalette.ink,
         selectionColor: Color(0x55AAA79D),
-        selectionHandleColor: BrandPalette.ink,
+        selectionHandleColor: PublicPalette.ink,
       ),
       snackBarTheme: const SnackBarThemeData(
-        backgroundColor: BrandPalette.ink,
-        contentTextStyle: TextStyle(color: BrandPalette.paperLift),
+        backgroundColor: PublicPalette.ink,
+        contentTextStyle: TextStyle(color: PublicPalette.paperLift),
       ),
     );
   }
