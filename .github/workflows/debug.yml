@@ -24,7 +24,29 @@ jobs:
         run: flutter pub get
       - name: Analyze
         run: flutter analyze --no-pub --no-fatal-infos
+      - name: Cache pinned Wrangler npm downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: wrangler-npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tool/wrangler_version.txt') }}
+      - name: Install pinned Wrangler CLI
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < tool/wrangler_version.txt)"
+          [[ "$version" =~ ^4\.[0-9]+\.[0-9]+$ ]]
+          prefix="$RUNNER_TEMP/evil-wrangler"
+          mkdir -p "$prefix"
+          npm install --prefix "$prefix" --no-audit --no-fund --save-exact --fetch-retries=2 --fetch-timeout=60000 "wrangler@$version"
+          cli="$prefix/node_modules/wrangler/bin/wrangler.js"
+          test -f "$cli"
+          node -e 'if (require(process.argv[1]).version !== process.argv[2]) throw new Error("Unexpected Wrangler version")' "$prefix/node_modules/wrangler/package.json" "$version"
+          node "$cli" --version
+          echo "WRANGLER_CLI_PATH=$cli" >> "$GITHUB_ENV"
       - name: Worker regression and Wi-Fi tests
+        env:
+          WRANGLER_SEND_METRICS: 'false'
         run: node --test worker/*_test.mjs
       - name: Flutter regression tests
         run: flutter test --no-pub

@@ -6,10 +6,14 @@ import { spawnSync } from 'node:child_process';
 const version = readFileSync('tool/wrangler_version.txt', 'utf8').trim();
 if (!/^4\.\d+\.\d+$/.test(version)) throw new Error('Invalid pinned Wrangler version');
 const wrangler = (args, { capture = false, input } = {}) => {
-  const result = spawnSync('npx', ['--yes', `wrangler@${version}`, ...args], {
+  const cli = process.env.WRANGLER_CLI_PATH;
+  const result = spawnSync(cli ? process.execPath : 'npx',
+    cli ? [cli, ...args] : ['--yes', `wrangler@${version}`, ...args], {
     encoding: 'utf8', input, stdio: [input === undefined ? 'inherit' : 'pipe', capture ? 'pipe' : 'inherit', 'inherit'],
-    shell: process.platform === 'win32',
+    shell: !cli && process.platform === 'win32',
+    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
   });
+  if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`Wrangler ${args[0]} ${args[1] ?? ''} failed (${result.status})`);
   return result.stdout;
 };
