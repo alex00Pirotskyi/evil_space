@@ -560,7 +560,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       onHorizontalDragEnd: (details) {
         if (_swipeDistance > 65 || (details.primaryVelocity ?? 0) > 350) _close();
       },
-      child: Material(color: PublicPalette.paper,
+      child: Material(color: evilFrameless ? Colors.transparent : PublicPalette.paper,
         child: Column(children: [
           SizedBox(height: 56, width: double.infinity,
             child: DecoratedBox(decoration: const BoxDecoration(
@@ -607,7 +607,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('${_copy('pay_now').toUpperCase()} ${_money(_total)}',
-              textAlign: TextAlign.center, style: _mono(13)),
+              textAlign: TextAlign.center, style: evilFrameless ? _serif(24) : _mono(13)),
             const SizedBox(height: 40),
             if (_cashSelected) _cashView() else _qrView(),
           ],
@@ -623,7 +623,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       children: [
         if (_paymentReady) ...[
           Text('${_copy('pay_now').toUpperCase()} ${_money(_total)}',
-            textAlign: TextAlign.center, style: _mono(13)),
+            textAlign: TextAlign.center, style: evilFrameless ? _serif(24) : _mono(13)),
           const SizedBox(height: 40),
           if (_cashSelected) _cashView() else _qrView(),
           const SizedBox(height: 24),
@@ -633,11 +633,11 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
   }
 
   List<Widget> _checkoutDetails() => [
-          Text(_copy('your_cart').toUpperCase(), style: _mono(12)),
+          Text(evilFrameless ? _copy('your_cart') : _copy('your_cart').toUpperCase(), style: evilFrameless ? _serif(26) : _mono(12)),
           const SizedBox(height: 12),
           for (var i = 0; i < _lines.length; i++) _cartLine(i),
           if (!_paid && !_inactive && _lines.isNotEmpty) ...[
-            const Divider(color: PublicPalette.ink, height: 28),
+            const Divider(color: evilFrameless ? PublicPalette.rule : PublicPalette.ink, height: 28),
             Text(_copy('your_promos').toUpperCase(), style: _mono(10)),
             _promoTile(null, _copy('without_promo')),
             if (_selectedGrantId != null &&
@@ -658,7 +658,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
                 style: _mono(8.5, color: PublicPalette.inkMuted),
               ),
           ],
-          const Divider(color: PublicPalette.ink),
+          const Divider(color: evilFrameless ? PublicPalette.rule : PublicPalette.ink),
           _priceRow(_copy('subtotal'), _subtotal),
           if (_discount > 0)
             _priceRow(_order?.promoName ?? _copy('promo'), -_discount),

@@ -508,9 +508,9 @@ class _MenuScreenState extends State<MenuScreen>
         key: const ValueKey('menu-list'),
         controller: _menuScroll,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 22, 18, 56),
+        padding: EdgeInsets.fromLTRB(evilFrameless ? 16 : 18, 24, evilFrameless ? 16 : 18, 56),
         children: [
-          Text(_copy('title'), style: _serif(44)),
+          Text(_copy('title'), style: _serif(evilFrameless ? 30 : 44)),
           const SizedBox(height: 6),
           Text(_copy('subtitle'), style: _serif(16,
             color: PublicPalette.inkMuted, height: 1.35)),
@@ -553,11 +553,11 @@ class _MenuScreenState extends State<MenuScreen>
         Container(
           padding: const EdgeInsets.only(bottom: 8),
           decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: PublicPalette.ink)),
+            border: Border(bottom: BorderSide(color: evilFrameless ? PublicPalette.rule : PublicPalette.ink)),
           ),
           child: Text(
             group.name.resolve(widget.localization.language.code).toUpperCase(),
-            style: _mono(12),
+            style: _mono(evilFrameless ? 11 : 12, color: evilFrameless ? const Color(0xFFC8B39C) : PublicPalette.ink),
           ),
         ),
         for (final item in items) _item(item),
@@ -625,7 +625,19 @@ class _MenuScreenState extends State<MenuScreen>
         child: Container(constraints: const BoxConstraints(minHeight: 72),
           width: double.infinity,
           padding: EdgeInsets.fromLTRB(quantity > 0 ? 12 : 0, 18, 8, 18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: evilFrameless ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${item.nameFor(language)}${quantity > 0 ? ' × $quantity' : ''}', style: _serif(19, height: 1.2)),
+              if (item.descriptionFor(language) case final description?) ...[
+                const SizedBox(height: 5),
+                Text(description, style: _serif(13, color: PublicPalette.inkMuted, height: 1.35)),
+              ],
+            ])),
+            const SizedBox(width: 10),
+            SizedBox(width: 88, child: Text(item.hasVariablePrice
+              ? '${_copy('from')} ${_money(item.priceVnd)}' : _money(item.priceVnd),
+              textAlign: TextAlign.right, style: _serif(13, color: const Color(0xFFC8B39C)))),
+          ]) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${item.nameFor(language)}${quantity > 0 ? ' × $quantity' : ''}', style: _serif(25)),
             if (item.descriptionFor(language) case final description?) ...[
               const SizedBox(height: 5),
@@ -638,13 +650,14 @@ class _MenuScreenState extends State<MenuScreen>
           ]))));
     final surface = Material(
       key: ValueKey('menu-item-surface-${item.id}'),
-      color: quantity > 0 ? const Color(0x0F1C1C1A) : Colors.transparent,
+      color: quantity > 0 ? (evilFrameless ? const Color(0x09FFFFFF) : const Color(0x0F1C1C1A)) : Colors.transparent,
       animationDuration: const Duration(milliseconds: 150),
       borderRadius: BorderRadius.zero,
       clipBehavior: Clip.antiAlias,
       child: add,
     );
-    return Padding(
+    return Container(
+      decoration: evilFrameless ? const BoxDecoration(border: Border(bottom: BorderSide(color: PublicPalette.rule))) : null,
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: IntrinsicHeight(
         child: Row(
@@ -1318,7 +1331,7 @@ TextStyle _mono(
   fontFamily: evilFrameless ? 'Lora' : 'Courier New',
   fontFamilyFallback: const ['monospace'],
   fontSize: size,
-  fontWeight: FontWeight.w700,
+  fontWeight: evilFrameless ? FontWeight.w400 : FontWeight.w700,
   letterSpacing: 0.7,
   color: color,
   height: height,

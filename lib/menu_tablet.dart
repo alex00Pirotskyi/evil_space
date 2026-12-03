@@ -27,7 +27,7 @@ extension _TabletMenuLayout on _MenuScreenState {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 72),
               children: [
-                Text(_copy('title'), style: _serif(42)),
+                Text(_copy('title'), style: _serif(evilFrameless ? 38 : 42)),
                 const SizedBox(height: 6),
                 Text(_copy('subtitle'), style: _serif(16,
                   color: PublicPalette.inkMuted, height: 1.35)),
@@ -92,11 +92,11 @@ extension _TabletMenuLayout on _MenuScreenState {
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     minimumSize: const Size(72, 48),
                     foregroundColor: active == group.id
-                      ? PublicPalette.paperLift : PublicPalette.ink,
-                    backgroundColor: active == group.id
+                      ? (evilFrameless ? const Color(0xFFC8B39C) : PublicPalette.paperLift) : PublicPalette.ink,
+                    backgroundColor: active == group.id && !evilFrameless
                       ? PublicPalette.ink : Colors.transparent,
                     shape: const RoundedRectangleBorder(),
-                    side: BorderSide(color: active == group.id
+                    side: evilFrameless ? BorderSide.none : BorderSide(color: active == group.id
                       ? PublicPalette.ink : PublicPalette.rule),
                   ).copyWith(overlayColor: _menuInkOverlay),
                   child: Text(group.name.resolve(widget.localization.language.code)
@@ -118,7 +118,7 @@ extension _TabletMenuLayout on _MenuScreenState {
         key: key,
         padding: const EdgeInsets.only(bottom: 10),
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: PublicPalette.ink))),
+          border: Border(bottom: BorderSide(color: evilFrameless ? PublicPalette.rule : PublicPalette.ink))),
         child: Text(group.name.resolve(widget.localization.language.code)
           .toUpperCase(), style: _mono(12)),
       ),
@@ -158,13 +158,13 @@ extension _TabletMenuLayout on _MenuScreenState {
           onTap: enabled ? () => _addItem(item) : null,
           overlayColor: _menuInkOverlay,
           child: Container(
-            decoration: BoxDecoration(border: Border.all(
+            decoration: BoxDecoration(border: evilFrameless ? const Border(bottom: BorderSide(color: PublicPalette.rule)) : Border.all(
               color: quantity > 0 ? PublicPalette.ink : PublicPalette.rule)),
-            padding: const EdgeInsets.fromLTRB(16, 15, 14, 11),
+            padding: EdgeInsets.fromLTRB(evilFrameless ? 0 : 16, 15, evilFrameless ? 8 : 14, 11),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(item.nameFor(language),
                 maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: _serif(23, height: 1.05)),
+                style: _serif(evilFrameless ? 20 : 23, height: 1.15)),
               if (description != null) ...[
                 const SizedBox(height: 8),
                 Text(description,
@@ -197,9 +197,9 @@ extension _TabletMenuLayout on _MenuScreenState {
                 const SizedBox(width: 4),
                 Container(
                   width: 48, height: 48,
-                  decoration: const BoxDecoration(color: PublicPalette.ink),
+                  decoration: const BoxDecoration(color: evilFrameless ? Colors.transparent : PublicPalette.ink),
                   alignment: Alignment.center,
-                  child: const Icon(Icons.add, color: PublicPalette.paperLift,
+                  child: const Icon(Icons.add, color: evilFrameless ? Color(0xFFC8B39C) : PublicPalette.paperLift,
                     size: 22),
                 ),
               ]),

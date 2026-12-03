@@ -451,7 +451,7 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
           height: 38,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            border: Border.all(color: PublicPalette.ink),
+            border: evilFrameless ? null : Border.all(color: PublicPalette.ink),
           ),
           child: Icon(
             customer == null ? Icons.person_outline : Icons.person,
@@ -728,7 +728,7 @@ TextStyle _mono(double size, {Color color = PublicPalette.ink}) => TextStyle(
       fontFamily: evilFrameless ? 'Lora' : 'Courier New',
       fontFamilyFallback: const ['monospace'],
       fontSize: size,
-      fontWeight: FontWeight.w700,
+      fontWeight: evilFrameless ? FontWeight.w400 : FontWeight.w700,
       letterSpacing: 0.6,
       color: color,
     );

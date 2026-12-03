@@ -1,4 +1,4 @@
-name: V7 functional staging - test.evils.space
+name: V8 editorial staging - test.evils.space
 on:
   push:
     branches: [staging/frameless-v7]
@@ -28,14 +28,14 @@ jobs:
         run: node --test worker/*_test.mjs
       - name: Flutter regression tests
         run: flutter test --no-pub
-      - name: V7 responsive widget checks
-        run: flutter test --no-pub --dart-define=EVIL_FRAMELESS=true test/v7_mobile_test.dart
-      - name: Build V7 application
+      - name: V8 editorial responsive checks
+        run: flutter test --no-pub --dart-define=EVIL_FRAMELESS=true test/v8_editorial_test.dart
+      - name: Build V8 application
         run: |
           flutter build web --release --dart-define=EVIL_FRAMELESS=true --output=build/debug_web --no-pub
           node tool/prepare_v7_web.mjs
           test -f build/debug_web/main.dart.js
-          grep -q 'evil-v7-build' build/debug_web/index.html
+          grep -q 'evil-v8-build' build/debug_web/index.html
           node --check build/debug_web/flutter_bootstrap.js
       - name: Deploy staging only
         env:
@@ -59,7 +59,7 @@ jobs:
         run: |
           curl -fsS --retry 3 https://test.evils.space/ -o /tmp/stage.html
           grep -q 'noindex,nofollow,noarchive' /tmp/stage.html
-          grep -q "name=\"evil-v7-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/stage.html
+          grep -q "name=\"evil-v8-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/stage.html
           ! grep -q 'Evil Space — Paper Study' /tmp/stage.html
           curl -fsS https://test.evils.space/menu -o /tmp/menu.html
           grep -q 'flutter_bootstrap.js' /tmp/menu.html

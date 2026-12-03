@@ -16,11 +16,10 @@ import 'package:evil_space/public_desk.dart';
 import 'package:evil_space/customer_account.dart';
 import 'package:evil_space/menu_api.dart';
 import 'package:evil_space/v7_haptic.dart';
-import 'package:evil_space/v7_artwork.dart';
-import 'package:evil_space/v7_review_artwork.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 part 'frameless_home.dart';
+part 'editorial_components.dart';
 
 typedef AppRouteCallback = void Function(AppRoute route);
 
