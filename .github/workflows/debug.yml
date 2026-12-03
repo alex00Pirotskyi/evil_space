@@ -28,9 +28,11 @@ jobs:
         run: node --test worker/*_test.mjs
       - name: Flutter regression tests
         run: flutter test --no-pub
+      - name: V7 responsive widget checks
+        run: flutter test --no-pub --dart-define=EVIL_FRAMELESS=true test/v7_mobile_test.dart
       - name: Build V7 application
         run: |
-          flutter build web --release --wasm --dart-define=EVIL_FRAMELESS=true --output=build/debug_web --no-pub
+          flutter build web --release --dart-define=EVIL_FRAMELESS=true --output=build/debug_web --no-pub
           node tool/prepare_v7_web.mjs
       - name: Deploy staging only
         env:

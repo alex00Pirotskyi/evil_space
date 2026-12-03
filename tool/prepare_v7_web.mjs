@@ -9,6 +9,15 @@ html = html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, 
   .replace(/<\/head>/, '<style>html,body,#evil-space-boot{background:#181818!important;color:#eeeae0!important}#evil-space-boot *{color:#eeeae0!important}</style></head>')
   .replace(/<script src="flutter_bootstrap.js" async><\/script>/, '<script src="v7_haptic.js"></script><script src="flutter_bootstrap.js" async></script>');
 if (!html.includes('noindex,nofollow,noarchive') || !html.includes('google_sign_in.js') || !html.includes('v7_haptic.js')) throw new Error('Staging shell contract failed');
+// Use a build-specific bootstrap URL; staging has no long-lived app shell cache.
+const buildId = process.env.GITHUB_SHA?.slice(0,12) ?? Date.now().toString(36);
+html = html.replace('src="flutter_bootstrap.js"', `src="flutter_bootstrap.js?v=${buildId}"`);
 await writeFile(`${root}/index.html`, html);
 await writeFile(`${root}/robots.txt`, 'User-agent: *\nDisallow: /\n');
-// Keep the existing bootstrap, Google GIS and web asset handling. All staging responses carry noindex in the Worker.
+// Disable the staging service worker; keep application login cookies and local storage intact.
+const bootstrapPath = `${root}/flutter_bootstrap.js`;
+let bootstrap = await readFile(bootstrapPath, 'utf8');
+bootstrap = bootstrap.replace(/serviceWorkerSettings:\s*\{[^{}]*\}\s*,?/g, '');
+bootstrap = `if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister()))).catch(()=>{});\n` + bootstrap;
+await writeFile(bootstrapPath, bootstrap);
+await writeFile(`${root}/_headers`, '/*\n  Cache-Control: no-store, max-age=0\n  X-Robots-Tag: noindex, nofollow, noarchive\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n');

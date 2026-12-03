@@ -12,7 +12,7 @@ Future<void> main(List<String> args) async {
   stdout.writeln('EVIL SPACE — FUNCTIONAL V7 STAGING');
   await _run('flutter', ['pub', 'get']);
   await _run('flutter', [
-    'build', 'web', '--release', '--wasm',
+    'build', 'web', '--release',
     '--dart-define=EVIL_FRAMELESS=true',
     '--output=build/debug_web',
     '--no-pub',

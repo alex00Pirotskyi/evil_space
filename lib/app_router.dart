@@ -266,6 +266,20 @@ class _PublicViewsState extends State<_PublicViews>
   late final AnimationController _transition;
   late final MenuApi _api;
   MenuCatalog? _catalog;
+  MenuCatalog? _homeCatalog;
+  Timer? _v7Retry;
+  bool _v7Refreshing = false;
+
+  Future<void> _refreshV7Menu() async {
+    if (!evilFrameless || _v7Refreshing || !mounted) return;
+    if (!_ready) { await _prepare(); return; }
+    _v7Refreshing = true;
+    try {
+      final catalog = await _api.menu().timeout(const Duration(seconds: 12));
+      if (mounted && catalog.groups.isNotEmpty) setState(() => _homeCatalog = catalog);
+    } catch (_) { /* Retain the last verified catalog. */ }
+    finally { _v7Refreshing = false; }
+  }
   bool _preparing = false;
   bool _failed = false;
   bool _ready = false;
@@ -299,14 +313,23 @@ class _PublicViewsState extends State<_PublicViews>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_prepare());
     });
+    if (evilFrameless) _v7Retry = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (!_ready) unawaited(_prepare());
+    });
   }
 
   Future<void> _prepare() async {
     if (_preparing || _ready) return;
     setState(() { _preparing = true; _failed = false; });
     try {
+      final Future<MenuCatalog> catalogFuture = evilFrameless
+        ? _api.menu().timeout(const Duration(seconds: 12)).then((catalog) {
+            if (catalog.groups.isEmpty) throw StateError('Empty live menu');
+            if (mounted) setState(() => _homeCatalog = catalog);
+            return catalog;
+          }) : _api.menu();
       final prepared = await Future.wait<Object>([
-        menu_screen.loadLibrary().then<Object>((_) => true), _api.menu(),
+        evilFrameless ? menu_screen.loadLibrary().timeout(const Duration(seconds: 18)).then<Object>((_) => true) : menu_screen.loadLibrary().then<Object>((_) => true), catalogFuture,
       ]);
       final catalog = prepared[1] as MenuCatalog;
       if (!mounted) return;
@@ -315,6 +338,7 @@ class _PublicViewsState extends State<_PublicViews>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() { _ready = true; _preparing = false; });
+        _v7Retry?.cancel();
         _navigateView();
       });
     } catch (_) {
@@ -345,6 +369,7 @@ class _PublicViewsState extends State<_PublicViews>
 
   @override
   void dispose() {
+    _v7Retry?.cancel();
     _transition.dispose();
     super.dispose();
   }
@@ -374,7 +399,8 @@ class _PublicViewsState extends State<_PublicViews>
             child: DailyScreen(currentRoute: _homeRoute,
               isActive: widget.route != AppRoute.menu || !_ready,
               localization: widget.localization,
-              v7Catalog: _catalog, onMenuItem: _selectMenuItem,
+              v7Catalog: _homeCatalog ?? _catalog, onMenuItem: _selectMenuItem,
+              onRefreshMenu: () => unawaited(_refreshV7Menu()),
               onNavigate: (route) { if (evilFrameless && route == AppRoute.menu) { _menuAction(); } else { widget.onNavigate(route); } }))),
         second: _catalog == null ? null : menu_screen.MenuScreen(
           key: const ValueKey('prepared-menu'), api: _api, initialMenu: _catalog,
@@ -407,6 +433,7 @@ class _MenuPreparationShell extends StatelessWidget {
           }}: 0 VND', style: const TextStyle(fontFamily: 'Courier New',
             fontSize: 14, fontWeight: FontWeight.w700,
             letterSpacing: 0.7, color: PublicPalette.inkMuted))))),
+      if (!failed && evilFrameless) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: PublicPalette.ink))),
       if (failed) TextButton(onPressed: onRetry,
         child: Text(switch (localization.language) {
           AppLanguage.ru => 'ПОВТОРИТЬ', AppLanguage.vi => 'THỬ LẠI',

@@ -18,9 +18,9 @@ export default {
     }
     const headers = new Headers(response.headers);
     headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
-    if (url.pathname.startsWith('/api/public/account') || url.pathname === '/' || /^(\/menu|\/admin|\/qr)/.test(url.pathname)) {
-      headers.set('Cache-Control', 'no-store');
-    }
+    // Staging is always fresh: never mix JS/Wasm chunks or images from two deploys.
+    headers.set('Cache-Control', 'no-store, max-age=0');
+    headers.set('CDN-Cache-Control', 'no-store');
     return new Response(request.method === 'HEAD' ? null : response.body,
       { status: response.status, statusText: response.statusText, headers });
   },

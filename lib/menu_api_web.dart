@@ -279,6 +279,7 @@ class MenuApi {
             method: method,
             headers: headers,
             credentials: 'same-origin',
+            cache: 'no-store',
             body: body == null ? null : jsonEncode(body).toJS,
           ),
         )

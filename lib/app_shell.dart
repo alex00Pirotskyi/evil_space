@@ -126,7 +126,7 @@ class _DailyScreenState extends State<DailyScreen>
   void _pollPublicState() {
     if (!_appActive || !widget.isActive) return;
     _statusPollTick += 1;
-    if (_hasPendingBooking || _statusPollTick % 3 == 0) {
+    if (_hasPendingBooking || (evilFrameless && _liveStatus == null) || _statusPollTick % 3 == 0) {
       unawaited(_loadPublicState());
     }
   }
