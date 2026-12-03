@@ -34,13 +34,12 @@ class _V7Action extends StatelessWidget {
         highlightColor: const Color(0x08FFFFFF),
         hoverColor: const Color(0x08FFFFFF),
         child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Image.asset('assets/content/v7_$asset.png', width: artSize, height: artSize,
-            fit: BoxFit.contain, excludeFromSemantics: true),
-          const SizedBox(height: 12),
-          Text(label, textAlign: TextAlign.center, style: _serif(30)),
+          v7Artwork(asset, width: artSize, height: artSize),
+          const SizedBox(height: 8),
+          Text(label, textAlign: TextAlign.center, style: _serif(height < 300 ? 23 : 30)),
           if (subtitle != null) ...[
             const SizedBox(height: 5), Text(subtitle!, textAlign: TextAlign.center,
-              style: _serif(14, color: PublicPalette.inkMuted)),
+              style: _serif(height < 300 ? 12 : 14, color: PublicPalette.inkMuted)),
           ],
         ])),
       ))));
@@ -77,6 +76,12 @@ extension _FramelessHome on _DailyScreenState {
     if (mounted) unawaited(_v7WifiKey.currentState?._refresh() ?? Future<void>.value());
   }
   Future<void> _v7Book() async {
+    if (_liveStatus == null) await _loadPublicState();
+    if (!mounted) return;
+    if (_liveStatus == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_v7('Could not load availability. Tap Book to retry.', 'Не удалось загрузить наличие мест. Повторите попытку.', 'Không tải được chỗ trống. Hãy thử lại.'))));
+      return;
+    }
     final status = _liveStatus ?? _content.status;
     final today = status.todayDate.isEmpty ? _serviceDateForOffset(0) : status.todayDate;
     final tomorrow = status.tomorrowDate.isEmpty ? _serviceDateForOffset(1) : status.tomorrowDate;
@@ -119,28 +124,32 @@ extension _FramelessHome on _DailyScreenState {
       String? badge, VoidCallback? onTap}) => Material(color: Colors.transparent,
     child: InkWell(onTap: onTap == null ? null : () { _v7Haptic(); onTap(); },
       hoverColor: const Color(0x08FFFFFF), splashColor: Colors.transparent,
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (badge != null) ...[Text(badge, style: _mono(10, color: _v7Green)), const SizedBox(height: 12)],
+          if (badge != null) ...[Text(badge, style: _mono(10, color: _v7Green)), const SizedBox(height: 7)],
           Row(children: [Expanded(child: Text(name, style: _serif(15, color: PublicPalette.inkMuted))),
             if (onTap != null) const Icon(Icons.north_east, size: 14, color: _v7Accent)]),
           const SizedBox(height: 7), FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-            child: Text(amount, style: _serif(46))),
+            child: Text.rich(TextSpan(children: [
+              TextSpan(text: amount.endsWith('k') ? amount.substring(0, amount.length-1) : amount,
+                style: _serif(MediaQuery.sizeOf(context).width < 820 ? 40 : 52)),
+              if (amount.endsWith('k')) TextSpan(text: 'k', style: _serif(20, color: _v7Accent)),
+            ]))),
           Text(detail, style: _serif(12, color: PublicPalette.inkMuted)),
           if (extra != null) ...[const SizedBox(height: 5), Text(extra, style: _serif(13, color: _v7Accent))],
         ]))));
   Widget _v7Rates() {
-    final day = _liveStatus?.baseDayPassPrice;
-    final month = _liveStatus?.baseMonthPassPrice;
+    final day = _liveStatus?.baseDayPassPrice ?? 150000;
+    final month = _liveStatus?.baseMonthPassPrice ?? 2500000;
     final short = _v7Item('coworking-four-hours');
     final drinks = _v7Item('coworking-month-drink');
     final monitor = _v7Item('monitor-rental');
-    String perDay(int? price) => price == null ? '—' : '${price ~/ 22000}k';
+    String perDay(int price) => '${price ~/ 22000}k';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _v7Heading(_v7('Desk passes', 'Тарифы', 'Gói làm việc')),
-      const SizedBox(height: 18),
+      const SizedBox(height: 12),
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: _v7Rate(_v7('4 hours', '4 часа', '4 giờ'), _v7K(short?.priceVnd), 'VND',
+        Expanded(child: _v7Rate(_v7('4 hours', '4 часа', '4 giờ'), _v7K(short?.priceVnd ?? 100000), 'VND',
           onTap: short == null ? null : () => _v7Menu(short.id))),
         Expanded(child: _v7Rate(_v7('Day pass', 'День', 'Vé ngày'), _v7K(day),
           _v7('Drink included', 'Напиток включён', 'Bao gồm đồ uống'), onTap: () => unawaited(_v7Book()))),
@@ -152,18 +161,22 @@ extension _FramelessHome on _DailyScreenState {
           badge: _v7('BEST VALUE', 'ВЫГОДНО', 'TIẾT KIỆM'),
           onTap: _v7Item('coworking-month') == null ? null : () => _v7Menu('coworking-month'))),
         Expanded(child: _v7Rate(_v7('Month + drink', 'Месяц + напиток', 'Tháng + đồ uống'),
-          perDay(drinks?.priceVnd), _v7('/ day', '/ день', '/ ngày'), extra: _v7Monthly(drinks?.priceVnd),
+          perDay(drinks?.priceVnd ?? 3000000), _v7('/ day', '/ день', '/ ngày'), extra: _v7Monthly(drinks?.priceVnd ?? 3000000),
           badge: _v7('A DRINK EVERY DAY', 'НАПИТОК КАЖДЫЙ ДЕНЬ', 'ĐỒ UỐNG MỖI NGÀY'),
           onTap: drinks == null ? null : () => _v7Menu(drinks.id))),
       ]),
-      const SizedBox(height: 15),
+      const SizedBox(height: 8),
       TextButton(onPressed: monitor == null ? null : () { _v7Haptic(); _v7Menu(monitor.id); },
-        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15)),
+        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10)),
         child: Row(children: [Expanded(child: Text(_v7('Monitor rental', 'Аренда монитора', 'Thuê màn hình'), style: _serif(15))),
-          Text('${_v7K(monitor?.priceVnd)} ${_v7('/ day', '/ день', '/ ngày')}', style: _serif(15))])),
+          Text('${_v7K(monitor?.priceVnd ?? 50000)} ${_v7('/ day', '/ день', '/ ngày')}', style: _serif(15))])),
+      if (_liveStatus == null || widget.v7Catalog == null)
+        TextButton(onPressed: () { unawaited(_loadPublicState()); widget.onRefreshMenu?.call(); },
+          child: Text(_v7('Reference rates · refresh live prices ↻', 'Базовые тарифы · обновить цены ↻', 'Giá tham khảo · tải giá hiện tại ↻'),
+            textAlign: TextAlign.center, style: _serif(11, color: PublicPalette.inkMuted))),
     ]);
   }
-  Widget _v7Heading(String title) => Row(children: [Expanded(child: Text(title, style: _serif(37))),
+  Widget _v7Heading(String title) => Row(children: [Expanded(child: Text(title, style: _serif(MediaQuery.sizeOf(context).width < 820 ? 30 : 37))),
     Text('VND', style: _mono(10, color: PublicPalette.inkMuted))]);
   Widget _v7MenuRow(String id, List<String> sizes) {
     final item = _v7Item(id);
@@ -215,7 +228,7 @@ extension _FramelessHome on _DailyScreenState {
     ],
   ]);
   Widget _v7Header(bool narrow) => Column(children: [
-    Row(children: [EvilCoworkingLogo(width: narrow ? 108 : 194, color: PublicPalette.ink), const Spacer(),
+    Row(children: [EvilCoworkingLogo(width: narrow ? 112 : 194, color: PublicPalette.ink), const Spacer(),
       if (!narrow) ...[Text(_v7('NHA TRANG · COWORKING\nMON–FRI · 10:00 — 23:00', 'НЯЧАНГ · КОВОРКИНГ\n10:00 — 23:00', 'NHA TRANG · COWORKING\n10:00 — 23:00'), textAlign: TextAlign.right, style: _mono(11, color: PublicPalette.inkMuted)), const SizedBox(width: 20)],
       for (final language in AppLanguage.values) TextButton(
         onPressed: () { _v7Haptic(); widget.localization.setLanguage(language); },
@@ -223,41 +236,47 @@ extension _FramelessHome on _DailyScreenState {
         child: Text(language == AppLanguage.vi ? 'VN' : language.code.toUpperCase(), style: _mono(10, color: language == widget.localization.language ? _v7Accent : PublicPalette.inkMuted))),
       IconButton(onPressed: () { _v7Haptic(); unawaited(_v7Account()); },
         tooltip: _v7('Account', 'Личный кабинет', 'Tài khoản'),
-        icon: Image.asset('assets/content/v7_account.png', width: 44, height: 44, excludeFromSemantics: true)),
+        icon: v7Artwork('account', width: 38, height: 38)),
     ]),
     if (narrow) Padding(padding: const EdgeInsets.only(top: 9), child: Text(_v7('NHA TRANG · 10:00 — 23:00', 'НЯЧАНГ · 10:00 — 23:00', 'NHA TRANG · 10:00 — 23:00'), style: _mono(10, color: PublicPalette.inkMuted))),
-    const SizedBox(height: 20), const Divider(height: 1, color: PublicPalette.rule),
+    const SizedBox(height: 13), const Divider(height: 1, color: PublicPalette.rule),
   ]);
-  Widget _v7Contacts() => Wrap(alignment: WrapAlignment.spaceBetween, spacing: 16, runSpacing: 6, children: [
-    for (final contact in [('Instagram', _DailyScreenState._instagramUrl, 'instagram'), ('Telegram', _DailyScreenState._telegramUrl, 'telegram'),
+  Widget _v7Contacts() => Row(children: [
+    for (final contact in [('Instagram', _DailyScreenState._instagramUrl, 'instagram'),
+      ('Telegram', _DailyScreenState._telegramUrl, 'telegram'),
       ('Zalo', _DailyScreenState._zaloUrl, 'zalo'), ('WhatsApp', 'https://wa.me/84565056748', 'whatsapp')])
-      TextButton.icon(onPressed: () { _v7Haptic(); unawaited(_launch(contact.$2)); },
-        icon: Image.asset('assets/content/v7_${contact.$3}.png', width: 26, height: 26, excludeFromSemantics: true),
-        label: Text(contact.$1, style: _serif(13))),
+      Expanded(child: TextButton(
+        onPressed: () { _v7Haptic(); unawaited(_launch(contact.$2)); },
+        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          v7Artwork(contact.$3, width: 30, height: 30),
+          const SizedBox(height: 5),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(contact.$1, style: _serif(11))),
+        ]))),
   ]);
   Widget _buildFrameless(BuildContext context) => Scaffold(backgroundColor: Colors.transparent,
     body: SafeArea(child: SingleChildScrollView(controller: _scrollController,
       child: LayoutBuilder(builder: (context, constraints) {
         final narrow = constraints.maxWidth < 820;
         final gutter = narrow ? 16.0 : 36.0;
-        final actionHeight = narrow ? 330.0 : 440.0;
-        final artSize = narrow ? 185.0 : 345.0;
+        final actionHeight = narrow ? 210.0 : 440.0;
+        final artSize = narrow ? 142.0 : 345.0;
         final book = _V7Action(asset: 'book', label: _v7('Book', 'Забронировать', 'Đặt chỗ'),
           onTap: () => unawaited(_v7Book()), height: actionHeight, artSize: artSize);
         final coffee = _V7Action(asset: 'coffee', label: _v7('Order to your desk', 'Заказать к столу', 'Gọi đồ tại bàn'),
           subtitle: _v7('Choose drinks from the menu', 'Выберите напитки из меню', 'Chọn đồ uống từ thực đơn'),
-          onTap: () => _v7Menu(), height: actionHeight, artSize: artSize);
+          onTap: () => _v7Menu(), height: narrow ? 225 : actionHeight, artSize: artSize);
         final wifi = _V7Wifi(key: _v7WifiKey, localization: widget.localization, onAccount: _v7Account);
         final review = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(_v7('Leave a review!', 'Оставьте отзыв!', 'Để lại đánh giá!'), style: _serif(24)),
           const SizedBox(height: 10), Text(_v7('Tell us about your experience at Evil Coworking.', 'Расскажите о вашем опыте в Evil Coworking.', 'Chia sẻ trải nghiệm tại Evil Coworking.'), style: _serif(13, color: PublicPalette.inkMuted)),
-          const SizedBox(height: 8), TextButton(onPressed: () { _v7Haptic(); unawaited(_launch(_DailyScreenState._mapsUrl)); }, child: const Text('Google Maps ↗')),
+          const SizedBox(height: 8), TextButton.icon(onPressed: () { _v7Haptic(); unawaited(_launch(_DailyScreenState._mapsUrl)); }, icon: const Icon(Icons.north_east, size: 15), label: const Text('Google Maps')),
         ]);
         return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1150),
-          child: Padding(padding: EdgeInsets.fromLTRB(gutter, 24, gutter, 30),
+          child: Padding(padding: EdgeInsets.fromLTRB(gutter, narrow ? 16 : 24, gutter, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _v7Header(narrow), const SizedBox(height: 32),
-              if (narrow) ...[_v7Rates(), book, coffee] else ...[
+              _v7Header(narrow), SizedBox(height: narrow ? 22 : 32),
+              if (narrow) ...[_v7Rates(), book, const Divider(height: 16, color: PublicPalette.rule), coffee] else ...[
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: _v7Rates()), const SizedBox(width: 66), Expanded(child: _v7Drinks())]),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: book), const SizedBox(width: 66), Expanded(child: coffee)]),
               ],
@@ -271,7 +290,7 @@ extension _FramelessHome on _DailyScreenState {
                 const SizedBox(width: 18), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_v7('Find us', 'Как нас найти', 'Địa chỉ'), style: _serif(24)), const SizedBox(height: 6),
                   Text('60 Cao Văn Bé\nVĩnh Phước · Nha Trang\nKhánh Hòa, Vietnam', style: _serif(14, color: PublicPalette.inkMuted)),
-                  TextButton(onPressed: () { _v7Haptic(); unawaited(_launch(_DailyScreenState._directionsUrl)); }, child: Text(_v7('Directions ↗', 'Маршрут ↗', 'Chỉ đường ↗'))),
+                  TextButton.icon(onPressed: () { _v7Haptic(); unawaited(_launch(_DailyScreenState._directionsUrl)); }, icon: const Icon(Icons.north_east, size: 15), label: Text(_v7('Directions', 'Маршрут', 'Chỉ đường'))),
                 ]))])),
               const Divider(height: 25, color: PublicPalette.rule), _v7Contacts(),
               const Divider(height: 25, color: PublicPalette.rule), Text('EVIL COWORKING · NHA TRANG', style: _mono(9, color: PublicPalette.inkMuted)),
@@ -331,5 +350,5 @@ class _V7WifiState extends State<_V7Wifi> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => _V7Action(asset: 'wifi', label: 'Wi-Fi',
     subtitle: _busy ? '…' : _signedIn ? _t('Connect', 'Подключиться', 'Kết nối') : _t('Sign in to see Wi-Fi details', 'Войдите, чтобы получить доступ к Wi-Fi', 'Đăng nhập để xem thông tin Wi-Fi'),
-    height: 205, artSize: 100, onTap: () => unawaited(_open()));
+    height: 155, artSize: 82, onTap: () => unawaited(_open()));
 }

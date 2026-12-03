@@ -286,7 +286,7 @@ ButtonStyle _darkButton() => FilledButton.styleFrom(
     );
 
 TextStyle _mono(double size, {Color color = PublicPalette.ink}) => TextStyle(
-      fontFamily: 'Courier New',
+      fontFamily: evilFrameless ? 'Lora' : 'Courier New',
       fontFamilyFallback: const ['monospace'],
       fontSize: size,
       fontWeight: FontWeight.w700,
@@ -295,7 +295,7 @@ TextStyle _mono(double size, {Color color = PublicPalette.ink}) => TextStyle(
     );
 
 TextStyle _serif(double size, {Color color = PublicPalette.ink}) => TextStyle(
-      fontFamily: 'Georgia',
+      fontFamily: evilFrameless ? 'Lora' : 'Georgia',
       fontSize: size,
       color: color,
     );

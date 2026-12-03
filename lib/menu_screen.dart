@@ -1304,7 +1304,7 @@ TextStyle _serif(
   Color color = PublicPalette.ink,
   double? height,
 }) => TextStyle(
-  fontFamily: 'Georgia',
+  fontFamily: evilFrameless ? 'Lora' : 'Georgia',
   fontSize: size,
   color: color,
   height: height,
@@ -1315,7 +1315,7 @@ TextStyle _mono(
   Color color = PublicPalette.ink,
   double? height,
 }) => TextStyle(
-  fontFamily: 'Courier New',
+  fontFamily: evilFrameless ? 'Lora' : 'Courier New',
   fontFamilyFallback: const ['monospace'],
   fontSize: size,
   fontWeight: FontWeight.w700,

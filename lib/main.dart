@@ -29,6 +29,7 @@ class _EvilSpaceAppState extends State<EvilSpaceApp> {
     _routerDelegate = EvilSpaceRouterDelegate(localization: _localization);
     _theme = ThemeData(
       useMaterial3: true,
+      fontFamily: evilFrameless ? 'Lora' : null,
       brightness: evilFrameless ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: PublicPalette.paper,
       colorScheme: const ColorScheme(

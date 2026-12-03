@@ -16,6 +16,7 @@ import 'package:evil_space/public_desk.dart';
 import 'package:evil_space/customer_account.dart';
 import 'package:evil_space/menu_api.dart';
 import 'package:evil_space/v7_haptic.dart';
+import 'package:evil_space/v7_artwork.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 part 'frameless_home.dart';
@@ -31,6 +32,7 @@ class DailyScreen extends StatefulWidget {
     this.isActive = true,
     this.v7Catalog,
     this.onMenuItem,
+    this.onRefreshMenu,
   });
 
   final AppRoute currentRoute;
@@ -39,6 +41,7 @@ class DailyScreen extends StatefulWidget {
   final bool isActive;
   final MenuCatalog? v7Catalog;
   final void Function(String, String?)? onMenuItem;
+  final VoidCallback? onRefreshMenu;
 
   @override
   State<DailyScreen> createState() => _DailyScreenState();
@@ -1584,7 +1587,7 @@ TextStyle _serif(
 }) {
   return TextStyle(
     color: color,
-    fontFamily: 'Georgia',
+    fontFamily: evilFrameless ? 'Lora' : 'Georgia',
     fontFamilyFallback: const ['Times New Roman', 'serif'],
     fontSize: size,
     fontWeight: FontWeight.w400,
@@ -1601,7 +1604,7 @@ TextStyle _mono(
 }) {
   return TextStyle(
     color: color,
-    fontFamily: 'Courier New',
+    fontFamily: evilFrameless ? 'Lora' : 'Courier New',
     fontFamilyFallback: const ['monospace'],
     fontSize: size,
     fontWeight: FontWeight.w700,
