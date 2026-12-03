@@ -9,6 +9,11 @@ Future<void> main(List<String> args) async {
   }
 
   final buildOnly = args.contains('--build-only');
+  if (!buildOnly) {
+    stderr.writeln('Legacy preview deployment disabled. Run make debug to deploy V7 staging.');
+    exitCode = 64;
+    return;
+  }
   stdout.writeln('EVIL SPACE — ISOLATED PAPER PREVIEW');
   await _run('flutter', ['pub', 'get']);
   await _run('flutter', [

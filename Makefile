@@ -8,15 +8,15 @@ deploy:
 deploy-local:
 	dart run tool/release.dart
 
-# Deploy the design study to the isolated test.evils.space Worker.
+# Deploy the functional V7 staging branch to test.evils.space.
 debug:
 	bash tool/trigger_github_debug.sh
 
-# Deploy local, possibly unpushed changes to test.evils.space.
+# Deploy V7 staging; never publish the legacy preview from main.
 debug-local:
-	dart run tool/debug.dart
+	bash tool/trigger_github_debug.sh
 
-# Build the staging site but do not publish it.
+# Build the local historical design study without publishing it.
 debug-build:
 	dart run tool/debug.dart --build-only
 
