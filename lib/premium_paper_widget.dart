@@ -1,6 +1,7 @@
 import 'dart:ui' show FragmentProgram, FragmentShader;
 
 import 'package:flutter/material.dart';
+import 'gold_inlay.dart';
 
 /// Isolated design study. Does not load production routes or services.
 class PremiumPaperWidget extends StatefulWidget {
@@ -49,7 +50,9 @@ class _PremiumPaperWidgetState extends State<PremiumPaperWidget> {
         child: Stack(fit: StackFit.expand, children: [
           if (_shader != null) RepaintBoundary(child: CustomPaint(
             painter: _PaperShaderPainter(_shader!, _lightPosition))),
-          if (widget.child != null) widget.child!,
+          if (widget.child != null) GoldInlayLight(
+            step: GoldInlayLight.stepFor(_lightPosition, MediaQuery.sizeOf(context)),
+            child: widget.child!),
         ]),
       ),
     );

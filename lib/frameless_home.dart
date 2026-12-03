@@ -12,8 +12,6 @@ String _v7K(int? amount) => amount == null || amount <= 0
 String _v7Monthly(int? amount) => amount == null || amount <= 0
     ? '—' : '${(amount / 1000000).toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '')}M';
 
-const _v7Green = Color(0xFFA9B38E);
-
 void _v7Haptic() { v7Haptic(); }
 
 extension _FramelessHome on _DailyScreenState {
@@ -39,7 +37,7 @@ extension _FramelessHome on _DailyScreenState {
         child: SingleChildScrollView(padding: const EdgeInsets.all(22),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [Expanded(child: Text(_v7('Account', 'Личный кабинет', 'Tài khoản'),
-              style: _serif(28))), IconButton(onPressed: () => Navigator.of(dialogContext).pop(),
+              style: GoldInlay.engraved(dialogContext, _serif(28)))), IconButton(onPressed: () => Navigator.of(dialogContext).pop(),
               icon: const Icon(Icons.close), tooltip: _v7('Close', 'Закрыть', 'Đóng'))]),
             const SizedBox(height: 16), PublicAccountBar(localization: widget.localization),
           ])))));
@@ -58,7 +56,7 @@ extension _FramelessHome on _DailyScreenState {
     final date = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
       backgroundColor: PublicPalette.paperLift,
       shape: const RoundedRectangleBorder(), scrollable: true,
-      title: Text(_v7('Book a desk', 'Забронировать место', 'Đặt chỗ'), style: _serif(28)),
+      title: Text(_v7('Book a desk', 'Забронировать место', 'Đặt chỗ'), style: GoldInlay.engraved(dialogContext, _serif(28))),
       content: SizedBox(width: 400, child: Column(mainAxisSize: MainAxisSize.min, children: [
         for (final entry in [(today, _v7('Today', 'Сегодня', 'Hôm nay'), status.todayPrice),
             (tomorrow, _v7('Tomorrow', 'Завтра', 'Ngày mai'), status.tomorrowPrice)])
@@ -100,9 +98,9 @@ extension _FramelessHome on _DailyScreenState {
     String perDay(int price) => '${price ~/ 22000}k';
     String monthly(int price) => '${_v7Monthly(price)} ${_v7('/ month', '/ месяц', '/ tháng')}';
     final monitorPrice = '${_v7K(monitor?.priceVnd ?? 50000)} ${_v7('/ day', '/ день', '/ ngày')}';
-    return Column(key:const ValueKey('v8-rates'),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    return Column(key:const ValueKey('v9-rates'),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       if(narrow)...[
-        Text(_v7('Desk passes','Тарифы','Gói làm việc'),textAlign:TextAlign.center,style:_serif(30)),
+        Text(_v7('Desk passes','Тарифы','Gói làm việc'),textAlign:TextAlign.center,style:GoldInlay.engraved(context,_serif(30))),
         const SizedBox(height:4),
         Text('VND',textAlign:TextAlign.center,style:_editorialKicker(10,color:PublicPalette.inkMuted)),
       ] else _v7Heading(_v7('Desk passes','Тарифы','Gói làm việc')),
@@ -128,7 +126,7 @@ extension _FramelessHome on _DailyScreenState {
         child:Column(mainAxisSize:MainAxisSize.min,children:[
           Text(_v7('Monitor rental','Аренда монитора','Thuê màn hình'),textAlign:TextAlign.center,style:_editorialBody(14)),
           const SizedBox(height:4),
-          Text(monitorPrice,textAlign:TextAlign.center,style:_serif(18)),
+          Text(monitorPrice,textAlign:TextAlign.center,style:GoldInlay.engraved(context,_serif(18))),
         ])),
       if(_liveStatus==null||widget.v7Catalog==null)
         TextButton(onPressed:(){unawaited(_loadPublicState());widget.onRefreshMenu?.call();},
@@ -136,7 +134,7 @@ extension _FramelessHome on _DailyScreenState {
             textAlign:TextAlign.center,style:_editorialBody(11))),
     ]);
   }
-  Widget _v7Heading(String title) => Row(children: [Expanded(child: Text(title, style: _serif(MediaQuery.sizeOf(context).width < 820 ? 30 : 38))),
+  Widget _v7Heading(String title) => Row(children: [Expanded(child: Text(title, style: GoldInlay.engraved(context, _serif(MediaQuery.sizeOf(context).width < 820 ? 30 : 38)))),
     Text('VND', style: _editorialKicker(10, color: PublicPalette.inkMuted))]);
   Widget _v7MenuRow(String id, List<String> sizes) {
     final item = _v7Item(id);
@@ -156,7 +154,7 @@ extension _FramelessHome on _DailyScreenState {
       }
       return SizedBox(width: 66, child: TextButton(
         onPressed: value == null ? null : () { _v7Haptic(); _v7Menu(item.id, choice); },
-        child: Text(_v7K(value), style: _serif(16, color: value == null ? PublicPalette.inkMuted : PublicPalette.ink))));
+        child: Text(_v7K(value), style: _serif(16, color: value == null ? PublicPalette.inkMuted : GoldInlay.small))));
     }
     final desc = item.descriptionFor(language);
     return Container(decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: PublicPalette.rule))),
@@ -190,7 +188,7 @@ extension _FramelessHome on _DailyScreenState {
   Widget _v7Header(bool narrow) => Column(children: [
     Row(children:[
       Expanded(child:Align(alignment:Alignment.centerLeft,
-        child:EvilCoworkingLogo(width:narrow?112:194,color:PublicPalette.ink))),
+        child:EvilCoworkingLogo(width:narrow?112:194,color:GoldInlay.gold,engraved:true))),
       if(!narrow)...[
         Flexible(child:Text(_v7('NHA TRANG · COWORKING\nMON–FRI · 10:00 — 23:00','НЯЧАНГ · КОВОРКИНГ\n10:00 — 23:00','NHA TRANG · COWORKING\n10:00 — 23:00'),
           textAlign:TextAlign.right,style:_editorialKicker(10,color:PublicPalette.inkMuted))),
@@ -208,7 +206,7 @@ extension _FramelessHome on _DailyScreenState {
     if(narrow)Padding(padding:const EdgeInsets.only(top:8),
       child:Text(_v7('NHA TRANG · 10:00 — 23:00','НЯЧАНГ · 10:00 — 23:00','NHA TRANG · 10:00 — 23:00'),
         textAlign:TextAlign.center,style:_editorialKicker(10,color:PublicPalette.inkMuted))),
-    const SizedBox(height:16),const Divider(height:1,color:PublicPalette.rule),
+    const SizedBox(height:16),const GoldInlayRule(height:2),
   ]);
   Widget _v7Contacts() => Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:480),
     child:Row(children:[
@@ -219,7 +217,7 @@ extension _FramelessHome on _DailyScreenState {
           style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:2,vertical:10),
             shape:const RoundedRectangleBorder()),
           child:Column(mainAxisSize:MainAxisSize.min,children:[
-            _EditorialIcon(contact.$3,size:22,color:PublicPalette.inkMuted),
+            _EditorialIcon(contact.$3,size:22,color:GoldInlay.small),
             const SizedBox(height:8),
             Text(contact.$1,textAlign:TextAlign.center,style:_editorialBody(10)),
           ]))),
@@ -248,10 +246,10 @@ extension _FramelessHome on _DailyScreenState {
         final reviews=_EditorialUtilityAction(id:'review',icon:'review',narrow:narrow,
           title:_v7('Reviews','Отзывы','Đánh giá'),subtitle:'Google Maps',
           onTap:()=>unawaited(_launch(_DailyScreenState._mapsUrl)));
-        Widget rule()=>Divider(height:sectionGap,color:PublicPalette.rule);
+        Widget rule()=>GoldInlayRule(height:sectionGap);
         return Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1150),
           child:Padding(padding:EdgeInsets.fromLTRB(gutter,narrow?16:24,gutter,24),
-            child:Column(key:const ValueKey('v8-editorial-home'),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            child:Column(key:const ValueKey('v9-inlay-home'),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               _v7Header(narrow),SizedBox(height:sectionGap),
               if(narrow)_v7Rates(narrow:true)
               else Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -307,7 +305,7 @@ class _V7WifiState extends State<_V7Wifi> with WidgetsBindingObserver {
       setState(() => _signedIn = true);
       await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
         backgroundColor: PublicPalette.paperLift, shape: const RoundedRectangleBorder(),
-        title: Text('Wi-Fi', style: _serif(28)),
+        title: Text('Wi-Fi', style: GoldInlay.engraved(dialogContext, _serif(28))),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           QrImageView(data: details.qrPayload, size: 180, backgroundColor: Colors.white,
             eyeStyle: const QrEyeStyle(color: Colors.black), dataModuleStyle: const QrDataModuleStyle(color: Colors.black)),

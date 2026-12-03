@@ -1,21 +1,23 @@
 import 'package:flutter/material.dart';
 
 import 'package:evil_space/brand_surface.dart';
+import 'package:evil_space/gold_inlay.dart';
 
 class EvilCoworkingLogo extends StatelessWidget {
-  const EvilCoworkingLogo({super.key, this.width, this.color = BrandPalette.ink});
+  const EvilCoworkingLogo({super.key, this.width, this.color = BrandPalette.ink, this.engraved = false});
 
   static const double aspectRatio = 2.262548262548;
 
   final double? width;
   final Color color;
+  final bool engraved;
 
   @override
   Widget build(BuildContext context) {
     final logo = AspectRatio(
       aspectRatio: aspectRatio,
       child: RepaintBoundary(
-        child: CustomPaint(painter: _EvilCoworkingLogoPainter(color)),
+        child: CustomPaint(painter: _EvilCoworkingLogoPainter(engraved ? GoldInlay.colorOf(context, base: color) : color, engraved)),
       ),
     );
 
@@ -28,8 +30,9 @@ class EvilCoworkingLogo extends StatelessWidget {
 }
 
 class _EvilCoworkingLogoPainter extends CustomPainter {
-  const _EvilCoworkingLogoPainter(this.color);
+  const _EvilCoworkingLogoPainter(this.color, this.engraved);
   final Color color;
+  final bool engraved;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -354,16 +357,26 @@ class _EvilCoworkingLogoPainter extends CustomPainter {
     path.lineTo(137.0, 23.0);
     path.close();
 
-    canvas.drawPath(
-      path,
-      Paint()
-        ..isAntiAlias = true
-        ..color = color,
-    );
+    if (engraved) {
+      // Preserve the exact logo geometry. Only its material changes.
+      canvas.drawPath(path.shift(Offset(0, -.55 / scaleY)),
+        Paint()..color = GoldInlay.recess);
+      canvas.drawPath(path.shift(Offset(0, .65 / scaleY)),
+        Paint()..color = GoldInlay.lowerLip);
+      final goldFill = LinearGradient(
+        begin: Alignment.topCenter, end: Alignment.bottomCenter,
+        colors: [Color.lerp(color, GoldInlay.highlight, .09)!,
+          color, Color.lerp(color, GoldInlay.aged, .07)!],
+        stops: const [0, .55, 1],
+      ).createShader(path.getBounds());
+      canvas.drawPath(path, Paint()..shader = goldFill);
+    } else {
+      canvas.drawPath(path, Paint()..isAntiAlias = true..color = color);
+    }
 
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _EvilCoworkingLogoPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(covariant _EvilCoworkingLogoPainter oldDelegate) => oldDelegate.color != color || oldDelegate.engraved != engraved;
 }

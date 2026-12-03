@@ -607,7 +607,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('${_copy('pay_now').toUpperCase()} ${_money(_total)}',
-              textAlign: TextAlign.center, style: evilFrameless ? _serif(24) : _mono(13)),
+              textAlign: TextAlign.center, style: evilFrameless ? GoldInlay.engraved(context, _serif(24)) : _mono(13)),
             const SizedBox(height: 40),
             if (_cashSelected) _cashView() else _qrView(),
           ],
@@ -623,7 +623,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       children: [
         if (_paymentReady) ...[
           Text('${_copy('pay_now').toUpperCase()} ${_money(_total)}',
-            textAlign: TextAlign.center, style: evilFrameless ? _serif(24) : _mono(13)),
+            textAlign: TextAlign.center, style: evilFrameless ? GoldInlay.engraved(context, _serif(24)) : _mono(13)),
           const SizedBox(height: 40),
           if (_cashSelected) _cashView() else _qrView(),
           const SizedBox(height: 24),
@@ -633,7 +633,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
   }
 
   List<Widget> _checkoutDetails() => [
-          Text(evilFrameless ? _copy('your_cart') : _copy('your_cart').toUpperCase(), style: evilFrameless ? _serif(26) : _mono(12)),
+          Text(evilFrameless ? _copy('your_cart') : _copy('your_cart').toUpperCase(), style: evilFrameless ? GoldInlay.engraved(context, _serif(26)) : _mono(12)),
           const SizedBox(height: 12),
           for (var i = 0; i < _lines.length; i++) _cartLine(i),
           if (!_paid && !_inactive && _lines.isNotEmpty) ...[

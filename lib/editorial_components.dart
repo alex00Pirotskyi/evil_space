@@ -1,22 +1,22 @@
 part of 'app_shell.dart';
 
-// V8 public design system. Presentation only; all business callbacks stay in
+// V9 antique-gold editorial design system. Presentation only; all business callbacks stay in
 // frameless_home.dart. Vector strokes share a 24x24 canvas and 1.65px weight.
 const _editorialGap = 16.0;
-const _editorialAccent = Color(0xFFC8B39C);
+const _editorialAccent = GoldInlay.small;
 TextStyle _editorialKicker(double size, {Color color = _editorialAccent}) =>
     _serif(size, color: color, height: 1.25).copyWith(letterSpacing: .65);
 TextStyle _editorialBody(double size) =>
     _serif(size, color: PublicPalette.inkMuted, height: 1.3);
 
 class _EditorialIcon extends StatelessWidget {
-  const _EditorialIcon(this.name, {this.size = 24, this.color = PublicPalette.ink});
+  const _EditorialIcon(this.name, {this.size = 24, this.color = GoldInlay.small});
   final String name;
   final double size;
   final Color color;
   @override
   Widget build(BuildContext context) => SizedBox.square(dimension: size,
-    child: CustomPaint(painter: _EditorialIconPainter(name, color)));
+    child: CustomPaint(painter: _EditorialIconPainter(name, GoldInlay.colorOf(context, base: color))));
 }
 
 class _EditorialIconPainter extends CustomPainter {
@@ -135,10 +135,10 @@ class _EditorialRatePair extends StatelessWidget {
     final gap=_editorialGap;
     final width=(limits.maxWidth-gap)/2-8;
     final labelStyle=_editorialBody(narrow ? 14 : 16);
-    final badgeStyle=_editorialKicker(10,color:_v7Green);
+    final badgeStyle=_editorialKicker(10,color:GoldInlay.small);
     final detailStyle=_editorialBody(narrow ? 12 : 14);
     final extraStyle=_serif(narrow ? 13 : 15,color:_editorialAccent,height:1.2);
-    final priceStyle=_serif(narrow ? 42 : 56,height:1.1);
+    final priceStyle=GoldInlay.engraved(context, _serif(narrow ? 42 : 56,height:1.1));
     final badgeHeight=left.badge.isEmpty&&right.badge.isEmpty ? 0.0 :
       _editorialTextHeight(context,[left.badge,right.badge],badgeStyle,width,18);
     final labelHeight=_editorialTextHeight(context,[left.name,right.name],labelStyle,width,24);
@@ -180,12 +180,12 @@ class _EditorialPrimaryPair extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(builder:(context,limits) {
     final width=(limits.maxWidth-gap)/2;
     final kick=_editorialKicker(narrow?10:11);
-    final titleStyle=_serif(narrow?22:30,height:1.15);
+    final titleStyle=GoldInlay.engraved(context, _serif(narrow?22:30,height:1.15));
     final sub=_editorialBody(narrow?12:14);
     final kh=_editorialTextHeight(context,[left.kicker,right.kicker],kick,width,16);
     final th=_editorialTextHeight(context,[left.title,right.title],titleStyle,width,narrow?28:38);
     final sh=_editorialTextHeight(context,[left.subtitle,right.subtitle],sub,width,18);
-    Widget cell(_EditorialPrimaryData d)=>Semantics(key:ValueKey('v8-action-${d.id}'),
+    Widget cell(_EditorialPrimaryData d)=>Semantics(key:ValueKey('v9-action-${d.id}'),
       button:true,child:Material(color:Colors.transparent,child:InkWell(
         onTap:(){_v7Haptic();d.onTap();},splashColor:Colors.transparent,
         hoverColor:const Color(0x09FFFFFF),
@@ -212,7 +212,7 @@ class _EditorialUtilityAction extends StatelessWidget {
   final bool narrow;
   final String? trailing;
   @override
-  Widget build(BuildContext context)=>Semantics(key:ValueKey('v8-action-$id'),button:true,
+  Widget build(BuildContext context)=>Semantics(key:ValueKey('v9-action-$id'),button:true,
     child:Material(color:Colors.transparent,child:InkWell(
       onTap:(){_v7Haptic();onTap();},hoverColor:const Color(0x09FFFFFF),splashColor:Colors.transparent,
       child:ConstrainedBox(constraints:BoxConstraints(minHeight:narrow?96:112),

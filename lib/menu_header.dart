@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'brand_logo.dart';
 import 'brand_surface.dart';
+import 'gold_inlay.dart';
 import 'language_icon.dart';
 import 'localization.dart';
 
@@ -39,7 +40,7 @@ class MenuHeader extends StatelessWidget {
           border: Border(bottom: BorderSide(color: PublicPalette.rule))),
         child: Row(children: [
           const Expanded(child: Align(alignment: Alignment.centerLeft,
-            child: EvilCoworkingLogo(width: 108, color: PublicPalette.ink))),
+            child: EvilCoworkingLogo(width: 108, color: evilFrameless ? GoldInlay.gold : PublicPalette.ink, engraved: evilFrameless))),
           if (!evilFrameless) ...[const LanguageIcon(), const SizedBox(width: 6)],
           for (final language in AppLanguage.values)
             TextButton(onPressed: () => localization.setLanguage(language),
@@ -52,7 +53,7 @@ class MenuHeader extends StatelessWidget {
                   ? const BorderSide(color: PublicPalette.ink) : BorderSide.none)
                   .copyWith(overlayColor: _headerOverlay),
               child: Text(evilFrameless && language == AppLanguage.vi ? 'VN' : language.code.toUpperCase(),
-                style: _type(evilFrameless ? 10 : 9).copyWith(color: evilFrameless && localization.language == language ? const Color(0xFFC8B39C) : PublicPalette.ink))),
+                style: _type(evilFrameless ? 10 : 9).copyWith(color: evilFrameless && localization.language == language ? GoldInlay.small : PublicPalette.ink))),
           const SizedBox(width: 8),
           if (MediaQuery.sizeOf(context).width < 480)
             IconButton(tooltip: label, onPressed: onBack,

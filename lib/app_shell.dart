@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:evil_space/app_route.dart';
 import 'package:evil_space/brand_logo.dart';
 import 'package:evil_space/brand_surface.dart';
+import 'package:evil_space/gold_inlay.dart';
 import 'package:evil_space/coworking_model.dart';
 import 'package:evil_space/language_icon.dart';
 import 'package:evil_space/localization.dart';

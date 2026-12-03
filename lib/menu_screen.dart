@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'brand_surface.dart';
+import 'gold_inlay.dart';
 import 'v7_haptic.dart';
 import 'localization.dart';
 import 'menu_api.dart';
@@ -510,7 +511,7 @@ class _MenuScreenState extends State<MenuScreen>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(evilFrameless ? 16 : 18, 24, evilFrameless ? 16 : 18, 56),
         children: [
-          Text(_copy('title'), style: _serif(evilFrameless ? 30 : 44)),
+          Text(_copy('title'), style: evilFrameless ? GoldInlay.engraved(context, _serif(30)) : _serif(44)),
           const SizedBox(height: 6),
           Text(_copy('subtitle'), style: _serif(16,
             color: PublicPalette.inkMuted, height: 1.35)),
@@ -557,7 +558,7 @@ class _MenuScreenState extends State<MenuScreen>
           ),
           child: Text(
             group.name.resolve(widget.localization.language.code).toUpperCase(),
-            style: _mono(evilFrameless ? 11 : 12, color: evilFrameless ? const Color(0xFFC8B39C) : PublicPalette.ink),
+            style: _mono(evilFrameless ? 11 : 12, color: evilFrameless ? GoldInlay.small : PublicPalette.ink),
           ),
         ),
         for (final item in items) _item(item),
@@ -636,7 +637,7 @@ class _MenuScreenState extends State<MenuScreen>
             const SizedBox(width: 10),
             SizedBox(width: 88, child: Text(item.hasVariablePrice
               ? '${_copy('from')} ${_money(item.priceVnd)}' : _money(item.priceVnd),
-              textAlign: TextAlign.right, style: _serif(13, color: const Color(0xFFC8B39C)))),
+              textAlign: TextAlign.right, style: _serif(13, color: GoldInlay.small))),
           ]) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${item.nameFor(language)}${quantity > 0 ? ' × $quantity' : ''}', style: _serif(25)),
             if (item.descriptionFor(language) case final description?) ...[

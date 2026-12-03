@@ -27,7 +27,7 @@ extension _TabletMenuLayout on _MenuScreenState {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 72),
               children: [
-                Text(_copy('title'), style: _serif(evilFrameless ? 38 : 42)),
+                Text(_copy('title'), style: evilFrameless ? GoldInlay.engraved(context, _serif(38)) : _serif(42)),
                 const SizedBox(height: 6),
                 Text(_copy('subtitle'), style: _serif(16,
                   color: PublicPalette.inkMuted, height: 1.35)),
@@ -92,7 +92,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     minimumSize: const Size(72, 48),
                     foregroundColor: active == group.id
-                      ? (evilFrameless ? const Color(0xFFC8B39C) : PublicPalette.paperLift) : PublicPalette.ink,
+                      ? (evilFrameless ? GoldInlay.small : PublicPalette.paperLift) : PublicPalette.ink,
                     backgroundColor: active == group.id && !evilFrameless
                       ? PublicPalette.ink : Colors.transparent,
                     shape: const RoundedRectangleBorder(),
@@ -199,7 +199,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                   width: 48, height: 48,
                   decoration: const BoxDecoration(color: evilFrameless ? Colors.transparent : PublicPalette.ink),
                   alignment: Alignment.center,
-                  child: const Icon(Icons.add, color: evilFrameless ? Color(0xFFC8B39C) : PublicPalette.paperLift,
+                  child: const Icon(Icons.add, color: evilFrameless ? GoldInlay.small : PublicPalette.paperLift,
                     size: 22),
                 ),
               ]),
