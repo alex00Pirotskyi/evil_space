@@ -19,7 +19,7 @@ extension _TabletMenuLayout on _MenuScreenState {
             CurveTween(curve: preparedViewCurve))),
           travelPixels: 26,
           child: RefreshIndicator(
-            color: BrandPalette.ink,
+            color: PublicPalette.ink,
             onRefresh: _checkingOut ? () async {} : _load,
             child: ListView(
               key: const ValueKey('menu-grid-list'),
@@ -30,7 +30,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                 Text(_copy('title'), style: _serif(42)),
                 const SizedBox(height: 6),
                 Text(_copy('subtitle'), style: _serif(16,
-                  color: BrandPalette.inkMuted, height: 1.35)),
+                  color: PublicPalette.inkMuted, height: 1.35)),
                 const SizedBox(height: 26),
                 if (_error != null) _errorBox(_error!),
                 if (_preparationError != null) ...[
@@ -41,7 +41,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                 ],
                 if (_loading && menu == null)
                   const Padding(padding: EdgeInsets.symmetric(vertical: 48),
-                    child: Center(child: CircularProgressIndicator(color: BrandPalette.ink)))
+                    child: Center(child: CircularProgressIndicator(color: PublicPalette.ink)))
                 else if (groups.isEmpty) _empty()
                 else for (final group in groups) ...[
                   _tabletGroup(group, columns),
@@ -63,7 +63,7 @@ extension _TabletMenuLayout on _MenuScreenState {
       key: const ValueKey('menu-category-bar'),
       height: 66,
       decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: BrandPalette.rule))),
+        border: Border(bottom: BorderSide(color: PublicPalette.rule))),
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(dragDevices: {
           ...ScrollConfiguration.of(context).dragDevices,
@@ -92,12 +92,12 @@ extension _TabletMenuLayout on _MenuScreenState {
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     minimumSize: const Size(72, 48),
                     foregroundColor: active == group.id
-                      ? BrandPalette.paperLift : BrandPalette.ink,
+                      ? PublicPalette.paperLift : PublicPalette.ink,
                     backgroundColor: active == group.id
-                      ? BrandPalette.ink : Colors.transparent,
+                      ? PublicPalette.ink : Colors.transparent,
                     shape: const RoundedRectangleBorder(),
                     side: BorderSide(color: active == group.id
-                      ? BrandPalette.ink : BrandPalette.rule),
+                      ? PublicPalette.ink : PublicPalette.rule),
                   ).copyWith(overlayColor: _menuInkOverlay),
                   child: Text(group.name.resolve(widget.localization.language.code)
                     .toUpperCase(), style: _mono(10)),
@@ -118,7 +118,7 @@ extension _TabletMenuLayout on _MenuScreenState {
         key: key,
         padding: const EdgeInsets.only(bottom: 10),
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: BrandPalette.ink))),
+          border: Border(bottom: BorderSide(color: PublicPalette.ink))),
         child: Text(group.name.resolve(widget.localization.language.code)
           .toUpperCase(), style: _mono(12)),
       ),
@@ -148,7 +148,7 @@ extension _TabletMenuLayout on _MenuScreenState {
     final description = item.descriptionFor(language);
     return Material(
       key: ValueKey('menu-grid-card-${item.id}'),
-      color: quantity > 0 ? BrandPalette.paperDeep : BrandPalette.paperLift,
+      color: quantity > 0 ? PublicPalette.paperDeep : (evilFrameless ? Colors.transparent : PublicPalette.paperLift),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true, selected: quantity > 0, enabled: enabled,
@@ -159,7 +159,7 @@ extension _TabletMenuLayout on _MenuScreenState {
           overlayColor: _menuInkOverlay,
           child: Container(
             decoration: BoxDecoration(border: Border.all(
-              color: quantity > 0 ? BrandPalette.ink : BrandPalette.rule)),
+              color: quantity > 0 ? PublicPalette.ink : PublicPalette.rule)),
             padding: const EdgeInsets.fromLTRB(16, 15, 14, 11),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(item.nameFor(language),
@@ -170,7 +170,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                 Text(description,
                   maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: _serif(14, height: 1.25,
-                    color: BrandPalette.inkMuted)),
+                    color: PublicPalette.inkMuted)),
               ],
               const Spacer(),
               Row(children: [
@@ -188,7 +188,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                     icon: const Icon(Icons.remove, size: 20),
                     style: IconButton.styleFrom(
                       minimumSize: const Size(48, 48),
-                      backgroundColor: BrandPalette.paperLift,
+                      backgroundColor: PublicPalette.paperLift,
                       shape: const RoundedRectangleBorder()),
                   ),
                   Padding(padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -197,9 +197,9 @@ extension _TabletMenuLayout on _MenuScreenState {
                 const SizedBox(width: 4),
                 Container(
                   width: 48, height: 48,
-                  decoration: const BoxDecoration(color: BrandPalette.ink),
+                  decoration: const BoxDecoration(color: PublicPalette.ink),
                   alignment: Alignment.center,
-                  child: const Icon(Icons.add, color: BrandPalette.paperLift,
+                  child: const Icon(Icons.add, color: PublicPalette.paperLift,
                     size: 22),
                 ),
               ]),
@@ -217,8 +217,8 @@ extension _TabletMenuLayout on _MenuScreenState {
       key: const ValueKey('menu-cart-sidebar'),
       width: width,
       decoration: const BoxDecoration(
-        color: BrandPalette.paperLift,
-        border: Border(left: BorderSide(color: BrandPalette.ink))),
+        color: PublicPalette.paperLift,
+        border: Border(left: BorderSide(color: PublicPalette.ink))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
@@ -226,10 +226,10 @@ extension _TabletMenuLayout on _MenuScreenState {
             Expanded(child: Text(_copy('your_cart').toUpperCase(),
               style: _mono(12))),
             Text('${_cart.fold<int>(0, (sum, line) => sum + line.quantity)}',
-              style: _mono(12, color: BrandPalette.inkMuted)),
+              style: _mono(12, color: PublicPalette.inkMuted)),
           ]),
         ),
-        const Divider(color: BrandPalette.rule, height: 1),
+        const Divider(color: PublicPalette.rule, height: 1),
         Expanded(child: _cart.isEmpty
           ? Center(child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -237,14 +237,14 @@ extension _TabletMenuLayout on _MenuScreenState {
                 'ru' => 'Выберите напиток из меню',
                 'vi' => 'Chọn món từ thực đơn',
                 _ => 'Choose something from the menu',
-              }, style: _serif(19, color: BrandPalette.inkMuted),
+              }, style: _serif(19, color: PublicPalette.inkMuted),
                  textAlign: TextAlign.center)))
           : ListView.separated(
               key: const ValueKey('menu-cart-lines'),
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               itemCount: _cart.length,
               separatorBuilder: (_, _) =>
-                const Divider(color: BrandPalette.rule, height: 20),
+                const Divider(color: PublicPalette.rule, height: 20),
               itemBuilder: (_, index) {
                 final line = _cart[index];
                 return Column(crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,7 +260,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                         icon: const Icon(Icons.remove, size: 18),
                         style: IconButton.styleFrom(
                           minimumSize: const Size(48, 48),
-                          side: const BorderSide(color: BrandPalette.rule),
+                          side: const BorderSide(color: PublicPalette.rule),
                           shape: const RoundedRectangleBorder())),
                       SizedBox(width: 28, child: Text('${line.quantity}',
                         style: _mono(12), textAlign: TextAlign.center)),
@@ -272,7 +272,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                         icon: const Icon(Icons.add, size: 18),
                         style: IconButton.styleFrom(
                           minimumSize: const Size(48, 48),
-                          side: const BorderSide(color: BrandPalette.rule),
+                          side: const BorderSide(color: PublicPalette.rule),
                           shape: const RoundedRectangleBorder())),
                       const SizedBox(width: 5),
                       Expanded(child: Text(_money(line.total),
@@ -282,7 +282,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                   ]);
               },
             )),
-        const Divider(color: BrandPalette.ink, height: 1),
+        const Divider(color: PublicPalette.ink, height: 1),
         Padding(padding: const EdgeInsets.fromLTRB(22, 20, 22, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
@@ -296,15 +296,15 @@ extension _TabletMenuLayout on _MenuScreenState {
               onPressed: enabled && _payTotal > 0 ? () => _checkout() : null,
               style: TextButton.styleFrom(
                 backgroundColor: _payTotal > 0
-                  ? BrandPalette.ink : BrandPalette.paperDeep,
-                foregroundColor: BrandPalette.paperLift,
-                disabledForegroundColor: BrandPalette.inkMuted,
+                  ? PublicPalette.ink : PublicPalette.paperDeep,
+                foregroundColor: PublicPalette.paperLift,
+                disabledForegroundColor: PublicPalette.inkMuted,
                 shape: const RoundedRectangleBorder())
                 .copyWith(overlayColor: _menuPaperOverlay),
               child: Text('${_copy('pay')}: ${_money(_payTotal)}',
                 style: _mono(13,
                   color: _payTotal > 0
-                    ? BrandPalette.paperLift : BrandPalette.inkMuted)),
+                    ? PublicPalette.paperLift : PublicPalette.inkMuted)),
             )),
           ])),
       ]),

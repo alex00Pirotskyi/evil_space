@@ -23,7 +23,7 @@ class MenuHeader extends StatelessWidget {
 
   TextStyle _type(double size) => TextStyle(fontFamily: 'Courier New',
     fontFamilyFallback: const ['monospace'], fontSize: size,
-    fontWeight: FontWeight.w700, letterSpacing: 0.7, color: BrandPalette.ink);
+    fontWeight: FontWeight.w700, letterSpacing: 0.7, color: PublicPalette.ink);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: localization,
@@ -36,21 +36,21 @@ class MenuHeader extends StatelessWidget {
       return Container(key: const ValueKey('menu-app-bar'), height: 68,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: BrandPalette.ink))),
+          border: Border(bottom: BorderSide(color: PublicPalette.ink))),
         child: Row(children: [
           const Expanded(child: Align(alignment: Alignment.centerLeft,
-            child: EvilCoworkingLogo(width: 108))),
+            child: EvilCoworkingLogo(width: 108, color: PublicPalette.ink))),
           const LanguageIcon(),
           const SizedBox(width: 6),
           for (final language in AppLanguage.values)
             TextButton(onPressed: () => localization.setLanguage(language),
-              style: TextButton.styleFrom(foregroundColor: BrandPalette.ink,
+              style: TextButton.styleFrom(foregroundColor: PublicPalette.ink,
                 minimumSize: const Size(44, 44),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 shape: const RoundedRectangleBorder(),
                 side: localization.language == language
-                  ? const BorderSide(color: BrandPalette.ink) : BorderSide.none)
+                  ? const BorderSide(color: PublicPalette.ink) : BorderSide.none)
                   .copyWith(overlayColor: _headerOverlay),
               child: Text(language.code.toUpperCase(), style: _type(9))),
           const SizedBox(width: 8),

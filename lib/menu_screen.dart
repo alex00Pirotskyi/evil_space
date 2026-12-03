@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'brand_surface.dart';
+import 'v7_haptic.dart';
 import 'localization.dart';
 import 'menu_api.dart';
 import 'menu_header.dart';
@@ -18,9 +19,9 @@ part 'menu_tablet.dart';
 
 const _menuInkOverlay = WidgetStateProperty<Color>.fromMap({
   WidgetState.disabled: Colors.transparent,
-  WidgetState.pressed: Color(0x2E1C1C1A),
-  WidgetState.hovered: Color(0x1F1C1C1A),
-  WidgetState.focused: Color(0x2E1C1C1A),
+  WidgetState.pressed: evilFrameless ? Color(0x16FFFFFF) : Color(0x2E1C1C1A),
+  WidgetState.hovered: evilFrameless ? Color(0x0FFFFFFF) : Color(0x1F1C1C1A),
+  WidgetState.focused: evilFrameless ? Color(0x16FFFFFF) : Color(0x2E1C1C1A),
   WidgetState.any: Colors.transparent,
 });
 
@@ -100,7 +101,7 @@ class _MenuSheetBodyState extends State<_MenuSheetBody> {
         offset: Offset(widget.dismissible ? max(0.0, _distance) : 0, 0),
         child: Material(
           key: const ValueKey('menu-curtain-surface'),
-          color: BrandPalette.paper,
+          color: PublicPalette.paper,
           elevation: 12,
           clipBehavior: Clip.hardEdge,
           child: AnimatedContainer(
@@ -108,11 +109,11 @@ class _MenuSheetBodyState extends State<_MenuSheetBody> {
           width: width,
           duration: const Duration(milliseconds: 180),
           decoration: const BoxDecoration(
-            border: Border(left: BorderSide(color: BrandPalette.rule))),
+            border: Border(left: BorderSide(color: PublicPalette.rule))),
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SizedBox(key: const ValueKey('menu-curtain-handle'), width: 24,
               child: Center(child: Container(width: 4, height: 42,
-                decoration: BoxDecoration(color: BrandPalette.inkMuted,
+                decoration: BoxDecoration(color: PublicPalette.inkMuted,
                   borderRadius: BorderRadius.circular(2))))),
             Expanded(child: ScrollConfiguration(
               behavior: ScrollConfiguration.of(context).copyWith(dragDevices: {
@@ -142,10 +143,10 @@ class _MenuRemoveAction extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
       minimumSize: const Size(44, 64),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      backgroundColor: BrandPalette.ink,
-      disabledBackgroundColor: BrandPalette.paperDeep,
-      foregroundColor: BrandPalette.paperLift,
-      disabledForegroundColor: BrandPalette.inkFaint,
+      backgroundColor: PublicPalette.ink,
+      disabledBackgroundColor: PublicPalette.paperDeep,
+      foregroundColor: PublicPalette.paperLift,
+      disabledForegroundColor: PublicPalette.inkFaint,
       shape: const RoundedRectangleBorder(),
     ).copyWith(overlayColor: _menuPaperOverlay),
     child: Column(
@@ -154,7 +155,7 @@ class _MenuRemoveAction extends StatelessWidget {
         const Icon(Icons.delete_outline, size: 24),
         const SizedBox(height: 5),
         Text(label, style: _mono(8.5,
-          color: onPressed == null ? BrandPalette.inkFaint : BrandPalette.paperLift)),
+          color: onPressed == null ? PublicPalette.inkFaint : PublicPalette.paperLift)),
       ],
     ),
   );
@@ -168,12 +169,18 @@ class MenuScreen extends StatefulWidget {
     this.api,
     this.initialMenu,
     this.isActive = true,
+    this.requestedItemId,
+    this.requestedSize,
+    this.requestSerial = 0,
   });
 
   final LocalizationController localization;
   final VoidCallback onBack;
   final MenuApi? api;
   final MenuCatalog? initialMenu;
+  final String? requestedItemId;
+  final String? requestedSize;
+  final int requestSerial;
   final bool isActive;
 
   @override
@@ -207,6 +214,22 @@ class _MenuScreenState extends State<MenuScreen>
   bool _loading = true;
   bool _checkingOut = false;
   bool _editingItem = false;
+  int _consumedRequest = 0;
+
+  void _consumeHomeSelection() {
+    if (!evilFrameless || !widget.isActive || widget.requestSerial <= _consumedRequest || _menu == null) return;
+    final id = widget.requestedItemId;
+    final size = widget.requestedSize;
+    _consumedRequest = widget.requestSerial;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.isActive) return;
+      for (final group in _menu!.groups) {
+        for (final item in group.items) {
+          if (item.id == id && item.enabled) { unawaited(_addItem(item, initialSize: size)); return; }
+        }
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -218,11 +241,13 @@ class _MenuScreenState extends State<MenuScreen>
     _menu = widget.initialMenu;
     _loading = _menu == null;
     if (_loading) unawaited(_load());
+    _consumeHomeSelection();
   }
 
   @override
   void didUpdateWidget(covariant MenuScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _consumeHomeSelection();
     if (oldWidget.localization != widget.localization) {
       oldWidget.localization.removeListener(_languageChanged);
       widget.localization.addListener(_languageChanged);
@@ -271,6 +296,7 @@ class _MenuScreenState extends State<MenuScreen>
         _menu = menu;
         _loading = false;
       });
+      _consumeHomeSelection();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -281,8 +307,9 @@ class _MenuScreenState extends State<MenuScreen>
     }
   }
 
-  Future<void> _addItem(MenuItem item) async {
+  Future<void> _addItem(MenuItem item, {String? initialSize}) async {
     if (_checkingOut || _editingItem) return;
+    if (evilFrameless) v7Haptic();
     if (!item.hasOptions) {
       final existing = _cart.indexWhere(
         (line) => line.item.id == item.id && line.options.isEmpty,
@@ -312,6 +339,7 @@ class _MenuScreenState extends State<MenuScreen>
       context,
       builder: (_) => _ItemOptionsSheet(
         item: item,
+        initialSize: initialSize,
         languageCode: widget.localization.language.code,
         addLabel: _copy('add_to_cart'),
         cancelLabel: _copy('cancel'),
@@ -443,8 +471,8 @@ class _MenuScreenState extends State<MenuScreen>
       },
     );
     return Scaffold(
-      backgroundColor: BrandPalette.paper,
-      body: BrandPaper(
+      backgroundColor: evilFrameless ? Colors.transparent : PublicPalette.paper,
+      body: PublicPaper(
         child: SafeArea(
           child: Column(children: [
             _header(),
@@ -474,7 +502,7 @@ class _MenuScreenState extends State<MenuScreen>
         CurveTween(curve: preparedViewCurve))),
       travelPixels: 26,
       child: RefreshIndicator(
-      color: BrandPalette.ink,
+      color: PublicPalette.ink,
       onRefresh: _checkingOut ? () async {} : _load,
       child: ListView(
         key: const ValueKey('menu-list'),
@@ -485,7 +513,7 @@ class _MenuScreenState extends State<MenuScreen>
           Text(_copy('title'), style: _serif(44)),
           const SizedBox(height: 6),
           Text(_copy('subtitle'), style: _serif(16,
-            color: BrandPalette.inkMuted, height: 1.35)),
+            color: PublicPalette.inkMuted, height: 1.35)),
           const SizedBox(height: 22),
           if (_error != null) _errorBox(_error!),
           if (_preparationError != null) ...[
@@ -496,7 +524,7 @@ class _MenuScreenState extends State<MenuScreen>
           ],
           if (_loading && menu == null)
             const Padding(padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: CircularProgressIndicator(color: BrandPalette.ink)))
+              child: Center(child: CircularProgressIndicator(color: PublicPalette.ink)))
           else if (menu == null || menu.groups.isEmpty) _empty()
           else for (final group in menu.groups) ...[
             _group(group), const SizedBox(height: 24),
@@ -525,7 +553,7 @@ class _MenuScreenState extends State<MenuScreen>
         Container(
           padding: const EdgeInsets.only(bottom: 8),
           decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: BrandPalette.ink)),
+            border: Border(bottom: BorderSide(color: PublicPalette.ink)),
           ),
           child: Text(
             group.name.resolve(widget.localization.language.code).toUpperCase(),
@@ -557,7 +585,7 @@ class _MenuScreenState extends State<MenuScreen>
           const SizedBox(height: 16),
           for (final line in variants) TextButton(
             key: ValueKey('menu-remove-variant-${line.key}'),
-            style: TextButton.styleFrom(foregroundColor: BrandPalette.ink,
+            style: TextButton.styleFrom(foregroundColor: PublicPalette.ink,
               padding: const EdgeInsets.symmetric(vertical: 18)).copyWith(overlayColor: _menuInkOverlay),
             onPressed: () => finish(context, line.key),
             child: Text('${line.label(widget.localization.language.code)} × ${line.quantity}',
@@ -601,7 +629,7 @@ class _MenuScreenState extends State<MenuScreen>
             Text('${item.nameFor(language)}${quantity > 0 ? ' × $quantity' : ''}', style: _serif(25)),
             if (item.descriptionFor(language) case final description?) ...[
               const SizedBox(height: 5),
-              Text(description, style: _serif(15, color: BrandPalette.inkMuted, height: 1.3)),
+              Text(description, style: _serif(15, color: PublicPalette.inkMuted, height: 1.3)),
             ],
             const SizedBox(height: 8),
             Text(item.hasVariablePrice
@@ -639,7 +667,7 @@ class _MenuScreenState extends State<MenuScreen>
     child: TweenAnimationBuilder<Color?>(
       duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero
         : const Duration(milliseconds: 350),
-      tween: ColorTween(end: _payTotal > 0 ? BrandPalette.ink : BrandPalette.paperDeep),
+      tween: ColorTween(end: _payTotal > 0 ? PublicPalette.ink : PublicPalette.paperDeep),
       builder: (context, color, child) => Material(color: color, child: child),
       child: GestureDetector(key: const ValueKey('menu-pay-bar'),
         behavior: HitTestBehavior.opaque,
@@ -654,8 +682,8 @@ class _MenuScreenState extends State<MenuScreen>
           onPressed: _checkingOut || _editingItem || _payTotal <= 0
             ? null : () => _checkout(),
           style: TextButton.styleFrom(
-            foregroundColor: BrandPalette.paperLift,
-            disabledForegroundColor: _payTotal > 0 ? BrandPalette.paperLift : BrandPalette.inkMuted,
+            foregroundColor: PublicPalette.paperLift,
+            disabledForegroundColor: _payTotal > 0 ? PublicPalette.paperLift : PublicPalette.inkMuted,
             padding: EdgeInsets.zero, shape: const RoundedRectangleBorder())
             .copyWith(overlayColor: _menuPaperOverlay),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -663,23 +691,23 @@ class _MenuScreenState extends State<MenuScreen>
                 ? Duration.zero : const Duration(milliseconds: 350),
               child: Text('${_copy('pay')}: ${_money(_payTotal)}', key: ValueKey(_payTotal),
                 style: _mono(14, color: _payTotal > 0
-                  ? BrandPalette.paperLift : BrandPalette.inkMuted))),
+                  ? PublicPalette.paperLift : PublicPalette.inkMuted))),
             if (_checkingOut && !_paymentRevealed && _preparationError == null) ...[
               const SizedBox(width: 8),
-              Text('…', style: _mono(14, color: BrandPalette.paperLift)),
+              Text('…', style: _mono(14, color: PublicPalette.paperLift)),
             ],
           ])))));
 
   Widget _empty() => Container(
     padding: const EdgeInsets.all(24),
-    decoration: BoxDecoration(border: Border.all(color: BrandPalette.ink)),
+    decoration: BoxDecoration(border: Border.all(color: PublicPalette.ink)),
     child: Text(_copy('empty'), style: _serif(20)),
   );
 
   Widget _errorBox(String message) => Container(
     margin: const EdgeInsets.only(bottom: 18),
     padding: const EdgeInsets.all(13),
-    decoration: BoxDecoration(border: Border.all(color: BrandPalette.ink)),
+    decoration: BoxDecoration(border: Border.all(color: PublicPalette.ink)),
     child: Text(message, style: _mono(10.5, height: 1.35)),
   );
 }
@@ -697,12 +725,14 @@ class _ItemOptionsSheet extends StatefulWidget {
     required this.languageCode,
     required this.addLabel,
     required this.cancelLabel,
+    this.initialSize,
   });
 
   final MenuItem item;
   final String languageCode;
   final String addLabel;
   final String cancelLabel;
+  final String? initialSize;
 
   @override
   State<_ItemOptionsSheet> createState() => _ItemOptionsSheetState();
@@ -723,7 +753,9 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
     super.initState();
     _selected = <String, dynamic>{};
     for (final option in widget.item.options) {
-      if (option.isDots) {
+      if (option.id == 'size' && option.isSingle && option.values.any((v) => v.id == widget.initialSize)) {
+        _selected[option.id] = widget.initialSize;
+      } else if (option.isDots) {
         _selected[option.id] = option.defaultDots;
       } else if (option.isSingle && option.defaultChoice != null) {
         _selected[option.id] = option.defaultChoice;
@@ -804,8 +836,8 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
                 child: OutlinedButton(
                   onPressed: () => _finish(),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: BrandPalette.ink,
-                    side: const BorderSide(color: BrandPalette.ink),
+                    foregroundColor: PublicPalette.ink,
+                    side: const BorderSide(color: PublicPalette.ink),
                     minimumSize: const Size.fromHeight(48),
                     shape: const RoundedRectangleBorder(),
                   ).copyWith(overlayColor: _menuInkOverlay),
@@ -827,14 +859,14 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
                           ),
                         ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: BrandPalette.ink,
-                    foregroundColor: BrandPalette.paperLift,
+                    backgroundColor: PublicPalette.ink,
+                    foregroundColor: PublicPalette.paperLift,
                     minimumSize: const Size.fromHeight(48),
                     shape: const RoundedRectangleBorder(),
                   ).copyWith(overlayColor: _menuPaperOverlay),
                   child: Text(
                     widget.addLabel.toUpperCase(),
-                    style: _mono(9, color: BrandPalette.paperLift),
+                    style: _mono(9, color: PublicPalette.paperLift),
                   ),
                 ),
               ),
@@ -882,7 +914,7 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
                 const SizedBox(width: 8),
                 Text(
                   '· +${_money(option.pricePerStepVnd)} / +1',
-                  style: _mono(8.5, color: BrandPalette.inkMuted),
+                  style: _mono(8.5, color: PublicPalette.inkMuted),
                 ),
               ],
             ],
@@ -891,17 +923,17 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackHeight: 5,
-              activeTrackColor: BrandPalette.ink,
-              inactiveTrackColor: BrandPalette.rule,
-              thumbColor: BrandPalette.ink,
-              overlayColor: BrandPalette.ink.withOpacity(0.08),
+              activeTrackColor: PublicPalette.ink,
+              inactiveTrackColor: PublicPalette.rule,
+              thumbColor: PublicPalette.ink,
+              overlayColor: PublicPalette.ink.withOpacity(0.08),
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 11),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 24),
               tickMarkShape: const RoundSliderTickMarkShape(
                 tickMarkRadius: 2.5,
               ),
-              activeTickMarkColor: BrandPalette.paper,
-              inactiveTickMarkColor: BrandPalette.ink,
+              activeTickMarkColor: PublicPalette.paper,
+              inactiveTickMarkColor: PublicPalette.ink,
               showValueIndicator: ShowValueIndicator.never,
             ),
             child: Slider(
@@ -928,7 +960,7 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
                           : value == option.max
                           ? TextAlign.right
                           : TextAlign.center,
-                      style: _mono(9, color: BrandPalette.inkMuted),
+                      style: _mono(9, color: PublicPalette.inkMuted),
                     ),
                   ),
               ],
@@ -1269,7 +1301,7 @@ String _money(int value) {
 
 TextStyle _serif(
   double size, {
-  Color color = BrandPalette.ink,
+  Color color = PublicPalette.ink,
   double? height,
 }) => TextStyle(
   fontFamily: 'Georgia',
@@ -1280,7 +1312,7 @@ TextStyle _serif(
 
 TextStyle _mono(
   double size, {
-  Color color = BrandPalette.ink,
+  Color color = PublicPalette.ink,
   double? height,
 }) => TextStyle(
   fontFamily: 'Courier New',

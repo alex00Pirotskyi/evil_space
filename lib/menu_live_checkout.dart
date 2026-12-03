@@ -560,15 +560,15 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       onHorizontalDragEnd: (details) {
         if (_swipeDistance > 65 || (details.primaryVelocity ?? 0) > 350) _close();
       },
-      child: Material(color: BrandPalette.paper,
+      child: Material(color: PublicPalette.paper,
         child: Column(children: [
           SizedBox(height: 56, width: double.infinity,
             child: DecoratedBox(decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: BrandPalette.rule))),
+              border: Border(bottom: BorderSide(color: PublicPalette.rule))),
               child: TextButton.icon(
                 key: const ValueKey('checkout-menu'),
                 onPressed: _busy || _closing || _lines.isEmpty && _error != null ? null : _close,
-                style: TextButton.styleFrom(foregroundColor: BrandPalette.ink,
+                style: TextButton.styleFrom(foregroundColor: PublicPalette.ink,
                   shape: const RoundedRectangleBorder()).copyWith(overlayColor: _menuInkOverlay),
                 icon: const Icon(Icons.arrow_back, size: 18),
                 label: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -637,7 +637,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
           const SizedBox(height: 12),
           for (var i = 0; i < _lines.length; i++) _cartLine(i),
           if (!_paid && !_inactive && _lines.isNotEmpty) ...[
-            const Divider(color: BrandPalette.ink, height: 28),
+            const Divider(color: PublicPalette.ink, height: 28),
             Text(_copy('your_promos').toUpperCase(), style: _mono(10)),
             _promoTile(null, _copy('without_promo')),
             if (_selectedGrantId != null &&
@@ -655,10 +655,10 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
             if (_loadingPromos)
               Text(
                 _copy('loading_promos'),
-                style: _mono(8.5, color: BrandPalette.inkMuted),
+                style: _mono(8.5, color: PublicPalette.inkMuted),
               ),
           ],
-          const Divider(color: BrandPalette.ink),
+          const Divider(color: PublicPalette.ink),
           _priceRow(_copy('subtotal'), _subtotal),
           if (_discount > 0)
             _priceRow(_order?.promoName ?? _copy('promo'), -_discount),
@@ -695,7 +695,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
             _button(_copy('refresh_payment'), _newPayment),
           ] else if (!_paymentReady && _error == null) ...[
             const SizedBox(height: 26),
-            const Center(child: Icon(Icons.more_horiz, color: BrandPalette.inkMuted)),
+            const Center(child: Icon(Icons.more_horiz, color: PublicPalette.inkMuted)),
             const SizedBox(height: 12),
             Text(
               _copy(
@@ -803,8 +803,8 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
   }) => OutlinedButton(
     onPressed: action,
     style: OutlinedButton.styleFrom(
-      foregroundColor: BrandPalette.ink,
-      side: const BorderSide(color: BrandPalette.ink),
+      foregroundColor: PublicPalette.ink,
+      side: const BorderSide(color: PublicPalette.ink),
       minimumSize: const Size.fromHeight(48),
       shape: const RoundedRectangleBorder(),
     ).copyWith(overlayColor: _menuInkOverlay),
@@ -846,9 +846,9 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
                   tween: Tween(begin: 0, end: 1),
                   builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
                   child: QrImageView.withQr(qr: qr.code, size: side,
-                    padding: EdgeInsets.all(margin), backgroundColor: Colors.transparent,
-                    eyeStyle: const QrEyeStyle(color: BrandPalette.ink),
-                    dataModuleStyle: const QrDataModuleStyle(color: BrandPalette.ink)),
+                    padding: EdgeInsets.all(margin), backgroundColor: evilFrameless ? Colors.white : Colors.transparent,
+                    eyeStyle: const QrEyeStyle(color: evilFrameless ? Colors.black : PublicPalette.ink),
+                    dataModuleStyle: const QrDataModuleStyle(color: evilFrameless ? Colors.black : PublicPalette.ink)),
                 ),
               ));
           }),
@@ -861,7 +861,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       const SizedBox(height: 10),
       Text(
         _copy('waiting_bank'),
-        style: _serif(15, color: BrandPalette.inkMuted),
+        style: _serif(15, color: PublicPalette.inkMuted),
       ),
       const SizedBox(height: 10),
       _button(
@@ -880,7 +880,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       const SizedBox(height: 18),
       Text(
         _copy('waiting_cash'),
-        style: _serif(15, color: BrandPalette.inkMuted),
+        style: _serif(15, color: PublicPalette.inkMuted),
       ),
       const SizedBox(height: 18),
       _button(

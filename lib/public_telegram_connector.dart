@@ -103,10 +103,10 @@ class _PublicTelegramConnectorState extends State<PublicTelegramConnector> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: Material(
-                    color: BrandPalette.paperLift,
+                    color: PublicPalette.paperLift,
                     elevation: 8,
                     shape: const RoundedRectangleBorder(
-                      side: BorderSide(color: BrandPalette.ink),
+                      side: BorderSide(color: PublicPalette.ink),
                     ),
                     child: InkWell(
                       onTap: _opening ? null : _openTelegram,
@@ -125,7 +125,7 @@ class _PublicTelegramConnectorState extends State<PublicTelegramConnector> {
                                   'booking_connect_telegram',
                                 ),
                                 style: const TextStyle(
-                                  color: BrandPalette.ink,
+                                  color: PublicPalette.ink,
                                   fontFamily: 'Courier New',
                                   fontFamilyFallback: ['monospace'],
                                   fontSize: 10.5,
@@ -138,7 +138,7 @@ class _PublicTelegramConnectorState extends State<PublicTelegramConnector> {
                             Text(
                               _opening ? '…' : '→',
                               style: const TextStyle(
-                                color: BrandPalette.ink,
+                                color: PublicPalette.ink,
                                 fontFamily: 'Georgia',
                                 fontSize: 20,
                               ),

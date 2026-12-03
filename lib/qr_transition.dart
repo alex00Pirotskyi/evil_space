@@ -207,7 +207,7 @@ class _QrTransitionPainter extends CustomPainter {
     for (final group in paths) {
       final alpha = (group.from * (1 - progress) + group.to * progress) * opacity;
       if (alpha <= 0) continue;
-      paint.color = BrandPalette.ink.withValues(alpha: alpha);
+      paint.color = PublicPalette.ink.withValues(alpha: alpha);
       canvas.drawPath(group.path, paint);
     }
     canvas.restore();

@@ -160,7 +160,7 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
     final submitted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: BrandPalette.paper,
+        backgroundColor: PublicPalette.paper,
         shape: const RoundedRectangleBorder(),
         title: Text(_copy('phone_title'), style: _serif(25)),
         content: Column(
@@ -208,7 +208,7 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
       final verify = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          backgroundColor: BrandPalette.paper,
+          backgroundColor: PublicPalette.paper,
           shape: const RoundedRectangleBorder(),
           title: Text(_copy('code_title'), style: _serif(25)),
           content: Column(
@@ -370,7 +370,7 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
       type: MaterialType.transparency,
       child: DecoratedBox(
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: BrandPalette.ink)),
+          border: Border(bottom: BorderSide(color: PublicPalette.ink)),
         ),
         child: Padding(
           padding: const EdgeInsets.only(bottom: 18),
@@ -418,7 +418,7 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
                     dimension: 17,
                     child: CircularProgressIndicator(
                       strokeWidth: 1.8,
-                      color: BrandPalette.ink,
+                      color: PublicPalette.ink,
                     ),
                   ),
                 ),
@@ -451,12 +451,12 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
           height: 38,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            border: Border.all(color: BrandPalette.ink),
+            border: Border.all(color: PublicPalette.ink),
           ),
           child: Icon(
             customer == null ? Icons.person_outline : Icons.person,
             size: 22,
-            color: BrandPalette.ink,
+            color: PublicPalette.ink,
           ),
         ),
         const SizedBox(width: 10),
@@ -481,8 +481,8 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
                   style: _mono(
                     8.7,
                     color: _error == null
-                        ? BrandPalette.inkMuted
-                        : BrandPalette.ink,
+                        ? PublicPalette.inkMuted
+                        : PublicPalette.ink,
                   ),
                 ),
               ],
@@ -507,7 +507,7 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
         style: _mono(10.5),
         decoration: InputDecoration(
           hintText: _copy('phone_hint'),
-          hintStyle: _mono(9.5, color: BrandPalette.inkMuted),
+          hintStyle: _mono(9.5, color: PublicPalette.inkMuted),
           prefixIcon: const Icon(Icons.phone_outlined, size: 19),
           prefixIconConstraints: const BoxConstraints(minWidth: 44),
           suffixIcon: Tooltip(
@@ -525,26 +525,26 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
           suffixIconConstraints: const BoxConstraints(minWidth: 48),
           isDense: true,
           filled: true,
-          fillColor: BrandPalette.paperLift,
+          fillColor: PublicPalette.paperLift,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 10,
             vertical: 13,
           ),
           border: const OutlineInputBorder(
             borderRadius: BorderRadius.zero,
-            borderSide: BorderSide(color: BrandPalette.ink),
+            borderSide: BorderSide(color: PublicPalette.ink),
           ),
           enabledBorder: const OutlineInputBorder(
             borderRadius: BorderRadius.zero,
-            borderSide: BorderSide(color: BrandPalette.ink),
+            borderSide: BorderSide(color: PublicPalette.ink),
           ),
           focusedBorder: const OutlineInputBorder(
             borderRadius: BorderRadius.zero,
-            borderSide: BorderSide(color: BrandPalette.ink, width: 1.6),
+            borderSide: BorderSide(color: PublicPalette.ink, width: 1.6),
           ),
           disabledBorder: const OutlineInputBorder(
             borderRadius: BorderRadius.zero,
-            borderSide: BorderSide(color: BrandPalette.inkMuted),
+            borderSide: BorderSide(color: PublicPalette.inkMuted),
           ),
         ),
       ),
@@ -588,7 +588,7 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
                   fontFamily: 'Georgia',
                   fontSize: 19,
                   fontWeight: FontWeight.w700,
-                  color: BrandPalette.ink,
+                  color: PublicPalette.ink,
                 ),
               ),
             ),
@@ -605,8 +605,8 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
-        border: Border.all(color: BrandPalette.ink),
-        color: BrandPalette.paperLift,
+        border: Border.all(color: PublicPalette.ink),
+        color: PublicPalette.paperLift,
       ),
       child: Row(
         children: [
@@ -620,9 +620,9 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
 
   ButtonStyle _outlineButtonStyle() {
     return OutlinedButton.styleFrom(
-      foregroundColor: BrandPalette.ink,
-      backgroundColor: BrandPalette.paperLift,
-      side: const BorderSide(color: BrandPalette.ink),
+      foregroundColor: PublicPalette.ink,
+      backgroundColor: PublicPalette.paperLift,
+      side: const BorderSide(color: PublicPalette.ink),
       shape: const RoundedRectangleBorder(),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       minimumSize: const Size(double.infinity, 48),
@@ -638,7 +638,7 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
     return TextButton(
       onPressed: enabled ? onPressed : null,
       style: TextButton.styleFrom(
-        foregroundColor: BrandPalette.ink,
+        foregroundColor: PublicPalette.ink,
         minimumSize: const Size(0, 38),
         padding: const EdgeInsets.symmetric(horizontal: 6),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -724,7 +724,7 @@ const _accountCopy = <String, Map<String, String>>{
   },
 };
 
-TextStyle _mono(double size, {Color color = BrandPalette.ink}) => TextStyle(
+TextStyle _mono(double size, {Color color = PublicPalette.ink}) => TextStyle(
       fontFamily: 'Courier New',
       fontFamilyFallback: const ['monospace'],
       fontSize: size,
@@ -733,7 +733,7 @@ TextStyle _mono(double size, {Color color = BrandPalette.ink}) => TextStyle(
       color: color,
     );
 
-TextStyle _serif(double size, {Color color = BrandPalette.ink}) => TextStyle(
+TextStyle _serif(double size, {Color color = PublicPalette.ink}) => TextStyle(
       fontFamily: 'Georgia',
       fontSize: size,
       color: color,

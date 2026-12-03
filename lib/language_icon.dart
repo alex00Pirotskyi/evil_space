@@ -24,7 +24,7 @@ class _LanguageIconPainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 24, size.height / 20);
     final pen = Paint()
-      ..color = BrandPalette.inkMuted
+      ..color = PublicPalette.inkMuted
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.3
       ..strokeCap = StrokeCap.round
