@@ -44,9 +44,9 @@ class _EditorialIconPainter extends CustomPainter {
           ..cubicTo(4.8,12.8,19.2,12.8,19.2,19)..lineTo(19.2,21), p);
         break;
       case 'wifi':
-        canvas.drawArc(const Rect.fromCenter(center: Offset(12,21),width: 25,height: 25), -2.39,1.64,false,p);
-        canvas.drawArc(const Rect.fromCenter(center: Offset(12,21),width: 17,height: 17), -2.39,1.64,false,p);
-        canvas.drawArc(const Rect.fromCenter(center: Offset(12,21),width: 9,height: 9), -2.39,1.64,false,p);
+        canvas.drawArc(Rect.fromCenter(center: Offset(12,21),width: 25,height: 25), -2.39,1.64,false,p);
+        canvas.drawArc(Rect.fromCenter(center: Offset(12,21),width: 17,height: 17), -2.39,1.64,false,p);
+        canvas.drawArc(Rect.fromCenter(center: Offset(12,21),width: 9,height: 9), -2.39,1.64,false,p);
         canvas.drawCircle(const Offset(12,21),.85,p..style=PaintingStyle.fill);
         break;
       case 'review':
