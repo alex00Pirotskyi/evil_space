@@ -27,13 +27,15 @@ class _V7Action extends StatelessWidget {
   final double artSize;
   @override
   Widget build(BuildContext context) => Semantics(button: true, label: label,
-    child: SizedBox(height: height, width: double.infinity,
+    child: ConstrainedBox(constraints: BoxConstraints(minHeight: height),
+      child: SizedBox(width: double.infinity,
       child: Material(color: Colors.transparent, child: InkWell(
         onTap: () { _v7Haptic(); onTap(); },
         splashColor: Colors.transparent,
         highlightColor: const Color(0x08FFFFFF),
         hoverColor: const Color(0x08FFFFFF),
-        child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
           v7Artwork(asset, width: artSize, height: artSize),
           const SizedBox(height: 8),
           Text(label, textAlign: TextAlign.center, style: _serif(height < 300 ? 23 : 30)),
@@ -41,8 +43,8 @@ class _V7Action extends StatelessWidget {
             const SizedBox(height: 5), Text(subtitle!, textAlign: TextAlign.center,
               style: _serif(height < 300 ? 12 : 14, color: PublicPalette.inkMuted)),
           ],
-        ])),
-      ))));
+        ]))),
+      )))));
 }
 
 void _v7Haptic() { v7Haptic(); }
@@ -228,11 +230,12 @@ extension _FramelessHome on _DailyScreenState {
     ],
   ]);
   Widget _v7Header(bool narrow) => Column(children: [
-    Row(children: [EvilCoworkingLogo(width: narrow ? 112 : 194, color: PublicPalette.ink), const Spacer(),
+    Row(children: [Expanded(child: Align(alignment: Alignment.centerLeft,
+      child: EvilCoworkingLogo(width: narrow ? 112 : 194, color: PublicPalette.ink))),
       if (!narrow) ...[Text(_v7('NHA TRANG · COWORKING\nMON–FRI · 10:00 — 23:00', 'НЯЧАНГ · КОВОРКИНГ\n10:00 — 23:00', 'NHA TRANG · COWORKING\n10:00 — 23:00'), textAlign: TextAlign.right, style: _mono(11, color: PublicPalette.inkMuted)), const SizedBox(width: 20)],
       for (final language in AppLanguage.values) TextButton(
         onPressed: () { _v7Haptic(); widget.localization.setLanguage(language); },
-        style: TextButton.styleFrom(minimumSize: const Size(35, 44), padding: const EdgeInsets.symmetric(horizontal: 5)),
+        style: TextButton.styleFrom(minimumSize: const Size(35, 44), maximumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 5)),
         child: Text(language == AppLanguage.vi ? 'VN' : language.code.toUpperCase(), style: _mono(10, color: language == widget.localization.language ? _v7Accent : PublicPalette.inkMuted))),
       IconButton(onPressed: () { _v7Haptic(); unawaited(_v7Account()); },
         tooltip: _v7('Account', 'Личный кабинет', 'Tài khoản'),

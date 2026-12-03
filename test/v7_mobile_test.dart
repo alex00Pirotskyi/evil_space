@@ -19,6 +19,7 @@ void main() {
         isActive: false, onNavigate: (_) {},
       )));
       await tester.pump();
+      expect(tester.takeException(), isNull);
       expect(find.text('Desk passes'), findsOneWidget);
       expect(find.text('100k', findRichText: true), findsOneWidget);
       expect(find.text('150k', findRichText: true), findsOneWidget);

@@ -11,7 +11,8 @@ html = html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, 
 if (!html.includes('noindex,nofollow,noarchive') || !html.includes('google_sign_in.js') || !html.includes('v7_haptic.js')) throw new Error('Staging shell contract failed');
 // Use a build-specific bootstrap URL; staging has no long-lived app shell cache.
 const buildId = process.env.GITHUB_SHA?.slice(0,12) ?? Date.now().toString(36);
-html = html.replace('src="flutter_bootstrap.js"', `src="flutter_bootstrap.js?v=${buildId}"`);
+html = html.replace('src="flutter_bootstrap.js"', `src="flutter_bootstrap.js?v=${buildId}"`)
+  .replace('</head>', `<meta name="evil-v7-build" content="${buildId}"></head>`);
 await writeFile(`${root}/index.html`, html);
 await writeFile(`${root}/robots.txt`, 'User-agent: *\nDisallow: /\n');
 // Disable the staging service worker; keep application login cookies and local storage intact.
