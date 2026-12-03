@@ -21,6 +21,8 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
       expect(find.text('Desk passes'), findsOneWidget);
+      expect(find.byKey(const ValueKey('v7-review-artwork')), findsOneWidget);
+      expect(tester.widget(find.byKey(const ValueKey('v7-review-artwork'))), isA<Image>());
       expect(find.text('100k', findRichText: true), findsOneWidget);
       expect(find.text('150k', findRichText: true), findsOneWidget);
       expect(find.text('113k', findRichText: true), findsOneWidget);

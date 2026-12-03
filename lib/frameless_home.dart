@@ -31,8 +31,7 @@ class _V7Action extends StatelessWidget {
 
   Widget _art(double size) {
     if (asset == 'review') {
-      return SizedBox.square(dimension: size,
-        child: const CustomPaint(painter: _V7ReviewStarPainter()));
+      return v7ReviewArtwork(size);
     }
     if (asset == 'coffee') {
       // V6 clipped six percent from each edge to remove the square border.
@@ -89,44 +88,6 @@ Widget _v7TextSlot(String text, double height, TextStyle style) =>
         FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.center,
           child: SizedBox(width: constraints.maxWidth, child: Text(text,
             textAlign: TextAlign.center, style: style)))));
-
-// A restrained pencil-style outlined star, drawn as vectors for crisp scaling.
-class _V7ReviewStarPainter extends CustomPainter {
-  const _V7ReviewStarPainter();
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / 120, size.height / 120);
-    final points = <Offset>[
-      const Offset(60, 12), const Offset(74, 43),
-      const Offset(107, 47), const Offset(83, 70),
-      const Offset(89, 103), const Offset(60, 87),
-      const Offset(31, 103), const Offset(37, 70),
-      const Offset(13, 47), const Offset(46, 43),
-    ];
-    Path outline(double shift) {
-      final path = Path();
-      for (var i = 0; i < points.length; i++) {
-        final p = points[i];
-        final x = p.dx + (i.isEven ? shift : -shift);
-        final y = p.dy + (i % 3 == 0 ? -shift : shift);
-        if (i == 0) { path.moveTo(x, y); }
-        else { path.lineTo(x, y); }
-      }
-      return path..close();
-    }
-    final paint = Paint()..style = PaintingStyle.stroke
-      ..strokeJoin = StrokeJoin.round..strokeCap = StrokeCap.round
-      ..color = PublicPalette.ink.withValues(alpha: .86)..strokeWidth = 1.1;
-    canvas.drawPath(outline(0), paint);
-    paint..color = PublicPalette.ink.withValues(alpha: .30)..strokeWidth = .7;
-    canvas.drawPath(outline(.9), paint);
-    canvas.drawPath(outline(-.7), paint);
-    canvas.restore();
-  }
-  @override
-  bool shouldRepaint(covariant _V7ReviewStarPainter oldDelegate) => false;
-}
 
 void _v7Haptic() { v7Haptic(); }
 
@@ -398,11 +359,10 @@ extension _FramelessHome on _DailyScreenState {
         final mobileReview = _V7Action(asset: 'review', label: _v7('Leave a review', 'Оставить отзыв', 'Đánh giá'),
           subtitle: 'Google Maps', height: actionHeight, artSize: artSize, compact: true,
           onTap: () => unawaited(_launch(_DailyScreenState._mapsUrl)));
-        final review = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_v7('Leave a review!', 'Оставьте отзыв!', 'Để lại đánh giá!'), style: _serif(24)),
-          const SizedBox(height: 10), Text(_v7('Tell us about your experience at Evil Coworking.', 'Расскажите о вашем опыте в Evil Coworking.', 'Chia sẻ trải nghiệm tại Evil Coworking.'), style: _serif(13, color: PublicPalette.inkMuted)),
-          const SizedBox(height: 8), TextButton.icon(onPressed: () { _v7Haptic(); unawaited(_launch(_DailyScreenState._mapsUrl)); }, icon: const Icon(Icons.north_east, size: 15), label: const Text('Google Maps')),
-        ]);
+        final review = _V7Action(asset: 'review',
+          label: _v7('Leave a review!', 'Оставьте отзыв!', 'Để lại đánh giá!'),
+          subtitle: 'Google Maps', height: 155, artSize: 82,
+          onTap: () => unawaited(_launch(_DailyScreenState._mapsUrl)));
         return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1150),
           child: Padding(padding: EdgeInsets.fromLTRB(gutter, narrow ? 16 : 24, gutter, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
