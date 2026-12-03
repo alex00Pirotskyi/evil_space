@@ -1,3 +1,5 @@
+import { wifiResponse } from './wifi.js';
+
 const CUSTOMER_SESSION_COOKIE = '__Host-evil_customer_session';
 const ADMIN_SESSION_COOKIE = '__Host-evil_admin_session';
 const CUSTOMER_SESSION_TTL_SECONDS = 60 * 60 * 24 * 90;
@@ -11,6 +13,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      if (request.method === 'GET' && url.pathname === '/api/public/account/wifi') {
+        return wifiResponse(await authenticatedCustomer(request, env), env);
+      }
       if (request.method === 'GET' && url.pathname === '/api/public/account') {
         return handleAccountSnapshot(request, env);
       }

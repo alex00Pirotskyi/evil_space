@@ -178,3 +178,12 @@ String? _nullableText(Object? value) {
   final text = value?.toString().trim() ?? '';
   return text.isEmpty ? null : text;
 }
+
+class WifiDetails {
+  const WifiDetails({required this.ssid, required this.password, required this.qrPayload});
+  final String ssid;
+  final String password;
+  final String qrPayload;
+  factory WifiDetails.fromJson(Map<String, dynamic> data) => WifiDetails(
+    ssid: data['ssid'] as String, password: data['password'] as String, qrPayload: data['qrPayload'] as String);
+}

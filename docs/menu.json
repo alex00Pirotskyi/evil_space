@@ -16,7 +16,7 @@
             "ru": "День",
             "vi": "Vé ngày"
           },
-          "priceVnd": 200000,
+          "priceVnd": 150000,
           "description": {
             "en": "Full-day coworking access",
             "ru": "Доступ в коворкинг на весь день",
@@ -37,6 +37,36 @@
             "ru": "Доступ в коворкинг на один месяц",
             "vi": "Sử dụng coworking trong một tháng"
           },
+          "enabled": true
+        },
+        {
+          "id": "coworking-four-hours",
+          "name": {
+            "en": "4 hours",
+            "ru": "4 часа",
+            "vi": "4 giờ"
+          },
+          "priceVnd": 100000,
+          "enabled": true
+        },
+        {
+          "id": "coworking-month-drink",
+          "name": {
+            "en": "Month + drink",
+            "ru": "Месяц + напиток",
+            "vi": "Tháng + đồ uống"
+          },
+          "priceVnd": 3000000,
+          "enabled": true
+        },
+        {
+          "id": "monitor-rental",
+          "name": {
+            "en": "Monitor rental",
+            "ru": "Аренда монитора",
+            "vi": "Thuê màn hình"
+          },
+          "priceVnd": 50000,
           "enabled": true
         }
       ]
@@ -60,6 +90,37 @@
           "description": null,
           "enabled": true,
           "options": [
+            {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "s",
+              "values": [
+                {
+                  "id": "s",
+                  "name": {
+                    "en": "S",
+                    "ru": "S",
+                    "vi": "S"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            },
             {
               "id": "strength",
               "type": "dots",
@@ -129,6 +190,37 @@
           "enabled": true,
           "options": [
             {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "s",
+              "values": [
+                {
+                  "id": "s",
+                  "name": {
+                    "en": "S",
+                    "ru": "S",
+                    "vi": "S"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            },
+            {
               "id": "strength",
               "type": "dots",
               "name": {
@@ -197,6 +289,37 @@
           "enabled": true,
           "options": [
             {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "s",
+              "values": [
+                {
+                  "id": "s",
+                  "name": {
+                    "en": "S",
+                    "ru": "S",
+                    "vi": "S"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            },
+            {
               "id": "strength",
               "type": "dots",
               "name": {
@@ -255,6 +378,37 @@
           "description": null,
           "enabled": true,
           "options": [
+            {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "s",
+              "values": [
+                {
+                  "id": "s",
+                  "name": {
+                    "en": "S",
+                    "ru": "S",
+                    "vi": "S"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            },
             {
               "id": "strength",
               "type": "dots",
@@ -414,7 +568,40 @@
           },
           "priceVnd": 80000,
           "description": null,
-          "enabled": true
+          "enabled": true,
+          "options": [
+            {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "m",
+              "values": [
+                {
+                  "id": "m",
+                  "name": {
+                    "en": "M",
+                    "ru": "M",
+                    "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "uzbek-iced-tea",
@@ -436,22 +623,189 @@
           },
           "priceVnd": 80000,
           "description": null,
-          "enabled": true
+          "enabled": true,
+          "options": [
+            {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "m",
+              "values": [
+                {
+                  "id": "m",
+                  "name": {
+                    "en": "M",
+                    "ru": "M",
+                    "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            }
+          ]
         },
         {
           "id": "banana-iced-latte",
           "name": {
-            "en": "Banana Iced Latte",
-            "ru": "Айс-латте банан",
-            "vi": "Latte đá chuối"
+            "en": "Banana latte",
+            "ru": "Банановый латте",
+            "vi": "Latte chuối"
           },
-          "priceVnd": 100000,
+          "priceVnd": 90000,
           "description": {
-            "en": "real banana",
-            "ru": "натуральный банан",
-            "vi": "chuối thật"
+            "en": "Real banana",
+            "ru": "Настоящий банан",
+            "vi": "Chuối tươi"
           },
           "enabled": true
+        },
+        {
+          "id": "peanut-raf",
+          "name": {
+            "en": "Peanut raf",
+            "ru": "Арахисовый раф",
+            "vi": "Raf đậu phộng"
+          },
+          "priceVnd": 95000,
+          "enabled": true,
+          "options": [
+            {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "m",
+              "values": [
+                {
+                  "id": "m",
+                  "name": {
+                    "en": "M",
+                    "ru": "M",
+                    "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 20000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "raspberry-latte",
+          "name": {
+            "en": "Raspberry latte",
+            "ru": "Малиновый латте",
+            "vi": "Latte mâm xôi"
+          },
+          "priceVnd": 75000,
+          "enabled": true,
+          "options": [
+            {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "m",
+              "values": [
+                {
+                  "id": "m",
+                  "name": {
+                    "en": "M",
+                    "ru": "M",
+                    "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            }
+          ],
+          "description": {
+            "en": "Fresh raspberries",
+            "ru": "Свежая малина",
+            "vi": "Mâm xôi tươi"
+          }
+        },
+        {
+          "id": "pineapple-basil",
+          "name": {
+            "en": "Pineapple–basil",
+            "ru": "Ананас–базилик",
+            "vi": "Dứa–húng quế"
+          },
+          "priceVnd": 65000,
+          "enabled": true,
+          "options": [
+            {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "m",
+              "values": [
+                {
+                  "id": "m",
+                  "name": {
+                    "en": "M",
+                    "ru": "M",
+                    "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            }
+          ]
         }
       ]
     },
