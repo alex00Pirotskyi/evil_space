@@ -368,8 +368,10 @@ class _MenuScreenState extends State<MenuScreen>
     if (!mounted) return;
     setState(() => _editingItem = false);
     if (configured == null) return;
+    // Capture the promoted value, not the branch-assigned nullable variable.
+    final selection = configured;
 
-    final key = _selectionKey(item.id, configured.options);
+    final key = _selectionKey(item.id, selection.options);
     final existing = _cart.indexWhere((line) => line.key == key);
     setState(() {
       if (existing >= 0) {
@@ -382,8 +384,8 @@ class _MenuScreenState extends State<MenuScreen>
           _CartLine(
             item: item,
             quantity: 1,
-            unitPriceVnd: configured.unitPriceVnd,
-            options: configured.options,
+            unitPriceVnd: selection.unitPriceVnd,
+            options: selection.options,
           ),
         );
       }
@@ -1116,6 +1118,7 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
   Widget _v12Option(MenuOptionGroup option) {
     final lang=widget.languageCode;
     final current=_selected[option.id];
+    final dotValue = current is int ? current : option.defaultDots;
     Widget choice(String id,String label,bool chosen,VoidCallback tap) =>
       Semantics(selected:chosen,button:true,child:TextButton(
         key:ValueKey('v12-option-${option.id}-$id'),onPressed:tap,
@@ -1131,15 +1134,15 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
       const SizedBox(height:10),
       if(option.isDots)
         Row(children:[
-          IconButton(tooltip:'−',onPressed:(current as int? ?? option.defaultDots)>option.min
-            ?()=>setState(()=>_selected[option.id]=(current as int? ?? option.defaultDots)-1):null,
+          IconButton(tooltip:'−',onPressed:dotValue>option.min
+            ?()=>setState(()=>_selected[option.id]=dotValue-1):null,
             style:IconButton.styleFrom(side:const BorderSide(color:PublicPalette.rule),
               shape:const RoundedRectangleBorder(),minimumSize:const Size(48,48)),
             icon:const Icon(Icons.remove,size:19)),
           SizedBox(width:58,child:Text('${current??option.defaultDots}',textAlign:TextAlign.center,
             style:_serif(22).copyWith(fontWeight:FontWeight.w600))),
-          IconButton(tooltip:'+',onPressed:(current as int? ?? option.defaultDots)<option.max
-            ?()=>setState(()=>_selected[option.id]=(current as int? ?? option.defaultDots)+1):null,
+          IconButton(tooltip:'+',onPressed:dotValue<option.max
+            ?()=>setState(()=>_selected[option.id]=dotValue+1):null,
             style:IconButton.styleFrom(side:const BorderSide(color:PublicPalette.rule),
               shape:const RoundedRectangleBorder(),minimumSize:const Size(48,48)),
             icon:const Icon(Icons.add,size:19)),
