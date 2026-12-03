@@ -120,6 +120,6 @@ void main() {
 
     vec3 finalColor = ambient + diffuse + specular;
     finalColor = finalColor / (finalColor + vec3(1.0));
-    finalColor = pow(finalColor, vec3(1.0 / 2.2)) * 0.72;
+    finalColor = pow(finalColor, vec3(1.0 / 2.2)) * 0.77;
     fragColor = vec4(finalColor, 1.0);
 }
