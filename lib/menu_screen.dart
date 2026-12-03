@@ -524,7 +524,8 @@ class _MenuScreenState extends State<MenuScreen>
   };
 
   Widget _v12MenuView(MenuCatalog? menu) => LayoutBuilder(builder: (context, limits) {
-    final narrow = MediaQuery.sizeOf(context).width < 820;
+    final wide = v12WideOrder(limits.maxWidth);
+    final narrow = !wide;
     final language = widget.localization.language.code;
     final enabledGroups = menu?.groups.where((g) => g.items.any((i) => i.enabled)).toList()
       ?? const <MenuGroup>[];
@@ -532,8 +533,9 @@ class _MenuScreenState extends State<MenuScreen>
       ...enabledGroups.where((g)=>g.id=='coworking')];
     final selected = groups.any((g)=>g.id==_v12SelectedGroup) ? _v12SelectedGroup : null;
     final visible = selected==null ? groups : groups.where((g)=>g.id==selected).toList();
-    final columns = limits.maxWidth >= 760 ? 2 : 1;
-    final cart = _v12CartBar();
+    final menuWidth = wide ? limits.maxWidth-v12OrderSidebarWidth(limits.maxWidth)-49 : limits.maxWidth;
+    final columns = menuWidth >= 760 ? 2 : 1;
+    final cart = wide ? _v12CartHeading() : _v12CartBar();
     final cartAction = widget.v12ActionKey == null ? cart :
       V12ActionSlot(actionKey:widget.v12ActionKey!,child:cart);
 
@@ -560,16 +562,15 @@ class _MenuScreenState extends State<MenuScreen>
             .copyWith(fontWeight:FontWeight.w500))));
     }
 
-    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      SizedBox(height:narrow?8:18),
-      Align(alignment:Alignment.centerLeft,child:TextButton.icon(
-        onPressed:_back,style:TextButton.styleFrom(padding:EdgeInsets.zero,
-          minimumSize:const Size(44,44),foregroundColor:PublicPalette.inkMuted,
-          alignment:Alignment.centerLeft,shape:const RoundedRectangleBorder()),
-        icon:const Icon(Icons.arrow_back,size:14),
-        label:Text(_v12Copy('Home','Главная','Trang chủ'),style:_serif(13,color:PublicPalette.inkMuted)))),
-      const SizedBox(height:4),
-      Text(_v12Copy('Order coffee','Заказать кофе','Gọi cà phê'),
+    return V12OrderLayout(
+      back:IconButton(key:const ValueKey('v12-menu-home'),onPressed:_back,
+        tooltip:_v12Copy('Home','Главная','Trang chủ'),icon:const Icon(Icons.arrow_back,size:21),
+        style:IconButton.styleFrom(minimumSize:const Size(44,44),
+          shape:const RoundedRectangleBorder(),foregroundColor:PublicPalette.ink)),
+      order:cartAction,
+      details:wide?_v12CartDetails():const SizedBox.shrink(),
+      content:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(_v12Copy('Coffee.','Кофе.','Cà phê.'),
         style:_serif(narrow?32:48,height:1.12)
           .copyWith(fontWeight:FontWeight.w600,letterSpacing:narrow?-1.5:-2.5)),
       const SizedBox(height:6),
@@ -612,9 +613,7 @@ class _MenuScreenState extends State<MenuScreen>
                     ]),
               ]));
           }))),
-      cartAction,
-      const SizedBox(height:12),
-    ]);
+    ]));
   });
 
   Widget _v12Product(MenuItem item) {
@@ -657,6 +656,79 @@ class _MenuScreenState extends State<MenuScreen>
       ]));
   }
 
+  Widget _v12CartHeading() {
+    final count=_cart.fold<int>(0,(sum,line)=>sum+line.quantity);
+    return Container(height:62,padding:const EdgeInsets.symmetric(horizontal:12),
+      decoration:BoxDecoration(border:Border.all(color:PublicPalette.ink)),
+      child:Row(children:[
+        Expanded(child:Text(_v12Copy('Your order','Ваш заказ','Đơn hàng'),
+          style:_serif(19).copyWith(fontWeight:FontWeight.w600,letterSpacing:-.4))),
+        Text('$count',style:_serif(14).copyWith(fontWeight:FontWeight.w600)),
+      ]));
+  }
+
+  Widget _v12CartDetails() {
+    final language=widget.localization.language.code;
+    final enabled=!_checkingOut&&!_editingItem;
+    final active=_payTotal>0;
+    final color=active?PublicPalette.paper:PublicPalette.inkMuted;
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Expanded(child:_cart.isEmpty
+        ? Center(child:Text(_v12Copy('Choose a drink','Выберите напиток','Chọn đồ uống'),
+          textAlign:TextAlign.center,style:_serif(14,color:PublicPalette.inkMuted)))
+        : ListView.separated(key:const ValueKey('v12-sidebar-cart-lines'),
+          padding:const EdgeInsets.symmetric(vertical:6),
+          itemCount:_cart.length,
+          separatorBuilder:(_,_)=>const Divider(height:22,color:PublicPalette.rule),
+          itemBuilder:(context,index){
+            final line=_cart[index];
+            return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(line.item.nameFor(language),style:_serif(16).copyWith(fontWeight:FontWeight.w600)),
+              if(line.options.isNotEmpty)...[
+                const SizedBox(height:4),
+                Text(line.label(language).substring(line.item.nameFor(language).length).replaceFirst(RegExp(r'^ · '),''),
+                  style:_serif(12,color:PublicPalette.inkMuted,height:1.4)),
+              ],
+              const SizedBox(height:8),
+              Row(children:[
+                IconButton(key:ValueKey('v12-cart-minus-${line.key}'),tooltip:_copy('remove'),
+                  onPressed:enabled?()=>unawaited(_tabletRemoveLine(line.key)):null,
+                  style:IconButton.styleFrom(minimumSize:const Size(44,44),
+                    side:const BorderSide(color:PublicPalette.rule),shape:const RoundedRectangleBorder()),
+                  icon:const Icon(Icons.remove,size:17)),
+                SizedBox(width:24,child:Text('${line.quantity}',textAlign:TextAlign.center,style:_serif(13))),
+                IconButton(key:ValueKey('v12-cart-plus-${line.key}'),tooltip:_copy('add'),
+                  onPressed:enabled&&line.quantity<20?()=>_tabletIncreaseLine(line.key):null,
+                  style:IconButton.styleFrom(minimumSize:const Size(44,44),
+                    side:const BorderSide(color:PublicPalette.rule),shape:const RoundedRectangleBorder()),
+                  icon:const Icon(Icons.add,size:17)),
+                const SizedBox(width:6),
+                Expanded(child:Text(_money(line.total),maxLines:1,overflow:TextOverflow.ellipsis,
+                  textAlign:TextAlign.right,style:_serif(12).copyWith(fontWeight:FontWeight.w500))),
+              ]),
+            ]);
+          })),
+      const Divider(height:1,color:PublicPalette.rule),
+      const SizedBox(height:16),
+      Row(children:[
+        Expanded(child:Text(_copy('total'),style:_serif(14,color:PublicPalette.inkMuted))),
+        Text(_money(_payTotal),style:_serif(18).copyWith(fontWeight:FontWeight.w600)),
+      ]),
+      const SizedBox(height:12),
+      SizedBox(height:56,child:TextButton(key:const ValueKey('menu-pay'),
+        onPressed:active&&enabled?()=>_checkout():null,
+        style:TextButton.styleFrom(backgroundColor:active?PublicPalette.ink:PublicPalette.paper,
+          disabledBackgroundColor:PublicPalette.paper,foregroundColor:color,
+          side:BorderSide(color:active?PublicPalette.ink:PublicPalette.rule),
+          shape:const RoundedRectangleBorder(),padding:const EdgeInsets.symmetric(horizontal:16)),
+        child:Row(children:[
+          Expanded(child:Text(_v12Copy('Pay','Оплатить','Thanh toán'),style:_serif(16,color:color)
+            .copyWith(fontWeight:FontWeight.w600))),
+          Icon(Icons.arrow_forward,size:18,color:color),
+        ]))),
+    ]);
+  }
+
   Widget _v12CartBar() {
     final count=_cart.fold<int>(0,(sum,line)=>sum+line.quantity);
     final active=_payTotal>0;
@@ -668,18 +740,18 @@ class _MenuScreenState extends State<MenuScreen>
         backgroundColor:active?PublicPalette.ink:PublicPalette.paper,
         disabledBackgroundColor:PublicPalette.paper,
         side:const BorderSide(color:PublicPalette.ink),
-        padding:const EdgeInsets.symmetric(horizontal:16),shape:const RoundedRectangleBorder()),
+        padding:const EdgeInsets.symmetric(horizontal:10),shape:const RoundedRectangleBorder()),
       child:Row(children:[
         Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,
           crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(_v12Copy('Your order','Ваш заказ','Đơn hàng'),style:_serif(16,color:color)
-              .copyWith(fontWeight:FontWeight.w600)),
-            if(count>0)Text('$count · '+_v12Copy('Review & pay','Проверить и оплатить','Kiểm tra và thanh toán'),
+            Text(_v12Copy('Your order','Ваш заказ','Đơn hàng'),maxLines:1,overflow:TextOverflow.ellipsis,
+              style:_serif(15,color:color).copyWith(fontWeight:FontWeight.w600)),
+            if(count>0)Text('$count '+_v12Copy('items','поз.','món'),
               maxLines:1,overflow:TextOverflow.ellipsis,style:_serif(11,color:color)),
           ])),
         const SizedBox(width:8),
-        Text(_money(_payTotal),style:_serif(15,color:color).copyWith(fontWeight:FontWeight.w600)),
-        const SizedBox(width:10),Icon(Icons.arrow_forward,color:color,size:18),
+        Text(_money(_payTotal),style:_serif(14,color:color).copyWith(fontWeight:FontWeight.w600)),
+        const SizedBox(width:6),Icon(Icons.arrow_forward,color:color,size:16),
       ])));
   }
 

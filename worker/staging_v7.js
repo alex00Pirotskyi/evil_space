@@ -7,7 +7,7 @@ import { securityGate } from './security.js';
 export function stagingAssetCachePolicy(pathname,method,status) {
   if(!['GET','HEAD'].includes(method)||![200,206,304].includes(status)||
      pathname.startsWith('/api/'))return 'no-store, max-age=0';
-  if(/^\/_v12\/(?:app|engine)\/[0-9a-f]{20}\/[^/]/.test(pathname))
+  if(/^\/v12-static\/(?:app|engine)\/[0-9a-f]{20}\/[^/]/.test(pathname))
     return 'public, max-age=31536000, immutable';
   if(/^\/(?:assets\/|canvaskit\/|icons\/)/.test(pathname)||
      /\.(?:js|mjs|wasm|ttf|otf|woff2|png|svg|webp|bin)$/i.test(pathname))
@@ -26,7 +26,11 @@ export default {
       response = await securityGate(request, env) || await app.fetch(request, env, ctx);
     } else if (['GET', 'HEAD'].includes(request.method)) {
       const shell = /^(?:\/(?:book|menu|qr|admin(?:\/menu)?)\/?|\/)$/.test(url.pathname);
-      response = await env.ASSETS.fetch(shell ? new Request(new URL('/', request.url), request) : request);
+      const assetUrl = shell ? new URL('/', request.url) : url;
+      const assetRequest = request.method === 'HEAD'
+        ? new Request(assetUrl, { method: 'GET', headers: request.headers })
+        : new Request(assetUrl, request);
+      response = await env.ASSETS.fetch(assetRequest);
     } else {
       response = new Response('Method not allowed', { status: 405 });
     }

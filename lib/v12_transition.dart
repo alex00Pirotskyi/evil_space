@@ -5,6 +5,48 @@ import 'brand_surface.dart';
 const v12Duration = Duration(milliseconds: 550);
 const _ease = Cubic(.22, .76, .23, 1);
 
+bool v12WideOrder(double width) => width >= 700;
+double v12OrderSidebarWidth(double width) => (width * .34).clamp(252.0, 350.0).toDouble();
+
+/// The same geometry for pending and live menu content keeps the shared
+/// action destination stable while the catalog and deferred module arrive.
+class V12OrderLayout extends StatelessWidget {
+  const V12OrderLayout({super.key, required this.back, required this.content,
+    required this.order, required this.details});
+  final Widget back, content, order, details;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, limits) {
+    final wide = v12WideOrder(limits.maxWidth);
+    if (!wide) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: 12),
+      Row(key: const ValueKey('v12-mobile-order-bar'), children: [
+        back, const SizedBox(width: 10), Expanded(child: order),
+      ]),
+      const SizedBox(height: 14),
+      const Divider(height: 1, color: PublicPalette.rule),
+      const SizedBox(height: 18),
+      Expanded(child: content),
+    ]);
+    return Padding(padding: const EdgeInsets.only(top: 24, bottom: 18),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Align(alignment: Alignment.centerLeft, child: back),
+          const SizedBox(height: 18),
+          Expanded(child: content),
+        ])),
+        const SizedBox(width: 24),
+        const VerticalDivider(width: 1, color: PublicPalette.rule),
+        const SizedBox(width: 24),
+        SizedBox(key: const ValueKey('v12-cart-sidebar'),
+          width: v12OrderSidebarWidth(limits.maxWidth),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            order, const SizedBox(height: 12), Expanded(child: details),
+          ])),
+      ]));
+  });
+}
+
+
 /// The real action remains in its page and is measured in logical pixels.
 /// A single inert overlay travels between the two measured rectangles.
 class V12ActionSlot extends StatelessWidget {
@@ -26,13 +68,14 @@ class _V12Hidden extends InheritedWidget {
 }
 
 class V12Stage extends StatefulWidget {
-  const V12Stage({super.key, required this.route, required this.home,
-    required this.booking, required this.menu, required this.bookOrigin,
+  const V12Stage({super.key, required this.route, required this.header, required this.homeMaxWidth,
+    required this.home, required this.booking, required this.menu, required this.bookOrigin,
     required this.coffeeOrigin, required this.bookTarget, required this.coffeeTarget,
     required this.bookLabel, required this.coffeeLabel,
     required this.reserveLabel, required this.payLabel});
   final AppRoute route;
-  final Widget home, booking, menu;
+  final Widget header, home, booking, menu;
+  final double homeMaxWidth;
   final GlobalKey bookOrigin, coffeeOrigin, bookTarget, coffeeTarget;
   final String bookLabel, coffeeLabel, reserveLabel, payLabel;
   @override
@@ -175,8 +218,22 @@ class _V12StageState extends State<V12Stage> with SingleTickerProviderStateMixin
       final t = _motion.value;
       return Stack(key: _stage, fit: StackFit.expand, clipBehavior: Clip.hardEdge,
         children: [
-          _layer(AppRoute.home,widget.home,t),
-          _layer(AppRoute.book,widget.booking,t),
+          Positioned.fill(child: Offstage(
+            offstage: _page(widget.route)==AppRoute.menu && _from==null,
+            child: Center(child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: widget.homeMaxWidth),
+              child: SizedBox(width: double.infinity, child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  IgnorePointer(ignoring: _from!=null || _page(widget.route)==AppRoute.menu,
+                    child: ExcludeSemantics(excluding: _page(widget.route)==AppRoute.menu,
+                      child: Opacity(opacity: _coffee && _from!=null
+                        ? (_returning ? _interval(t,.21,1) : 1-_interval(t,.07,.34)) : 1,
+                        child: widget.header))),
+                  Expanded(child: Stack(fit: StackFit.expand, children: [
+                    _layer(AppRoute.home,widget.home,t),
+                    _layer(AppRoute.book,widget.booking,t),
+                  ])),
+                ])))))),
           _layer(AppRoute.menu,widget.menu,t),
           if (_from != null && _start != null && _end != null) _flight(t),
         ]);

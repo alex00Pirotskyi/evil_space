@@ -9,8 +9,7 @@ String _v7Text(LocalizationController l, String en, String ru, String vi) =>
 
 String _v7K(int? amount) => amount == null || amount <= 0
     ? '—' : amount % 1000 == 0 ? '${amount ~/ 1000}k' : '${(amount / 1000).toStringAsFixed(1)}k';
-String _v7Monthly(int? amount) => amount == null || amount <= 0
-    ? '—' : '${(amount / 1000000).toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '')}M';
+String _v12BillingAmount(int amount) => amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
 void _v7Haptic() { v7Haptic(); }
 
@@ -52,13 +51,12 @@ extension _FramelessHome on _DailyScreenState {
           : limits.maxWidth < 1050 ? 32.0 : 48.0;
       final route = widget.currentRoute;
       return Center(child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: narrow ? 560 : 1192),
+        constraints: const BoxConstraints(maxWidth: 1192),
         child: Padding(padding: EdgeInsets.symmetric(horizontal: gutter),
-          child: Column(children: [
-            _v12Header(narrow),
-            Expanded(child: V12Stage(route: route,
+          child: V12Stage(route: route, header: _v12Header(narrow),
+              homeMaxWidth: narrow ? 560-2*gutter : double.infinity,
               home: _v12Home(narrow), booking: _v12Booking(narrow),
-              menu: widget.v12Menu ?? _v12MenuPending(narrow),
+              menu: widget.v12Menu ?? _v12MenuPending(),
               bookOrigin: _v12BookOrigin, coffeeOrigin: _v12CoffeeOrigin,
               bookTarget: _v12BookTarget, coffeeTarget: _v12CoffeeTarget,
               bookLabel: _v7('Book a desk','Забронировать место','Đặt chỗ'),
@@ -66,7 +64,6 @@ extension _FramelessHome on _DailyScreenState {
               reserveLabel: _v7('Reserve for free','Забронировать бесплатно','Đặt chỗ miễn phí'),
               payLabel: _v7('Your order','Ваш заказ','Đơn hàng'),
             )),
-          ])),
       ));
     })),
   );
@@ -135,7 +132,7 @@ extension _FramelessHome on _DailyScreenState {
     final heroSize=narrow ? (width<=360?36.0:(width*.097).clamp(39.0,52.0).toDouble())
         : (width*.055).clamp(46.0,78.0).toDouble();
     final top=narrow?46.0:(height*.085).clamp(60.0,105.0).toDouble();
-    final title1=Text(_v7('Good work.','Хорошая работа.','Làm việc tốt.'),
+    final title1=Text(_v7('Your best work.','Ваша лучшая работа.','Làm việc tốt nhất.'),
       style:_v12Type(heroSize,height:1.11,spacing:-heroSize*.055));
     final title2=Text('Evil Space.',style:_v12Type(heroSize,height:1.11,spacing:-heroSize*.06,weight:FontWeight.w600));
     final utilityWifi=_V7Wifi(key:_v7WifiKey,localization:widget.localization,onAccount:_v7Account,compact:narrow);
@@ -300,7 +297,9 @@ extension _FramelessHome on _DailyScreenState {
     final short=_v7Item('coworking-four-hours'),drinks=_v7Item('coworking-month-drink'),monitor=_v7Item('monitor-rental');
     final month=status?.baseMonthPassPrice??2500000,monthDrink=drinks?.priceVnd??3000000;
     final perMonth=_v7('/ month','/ месяц','/ tháng'),perDay=_v7('/ day','/ день','/ ngày');
-    String equiv(int price)=>_v7('Approx. ','Около ','Khoảng ')+_v7K(price~/22)+' '+perDay;
+    final perWorkday=_v7('/ workday','/ рабочий день','/ ngày làm việc');
+    String daily(int price)=>_v7K((price/22000).round()*1000);
+    String billing(int price)=>'${_v12BillingAmount(price)} VND $perMonth';
     return Container(decoration:const BoxDecoration(border:Border(top:BorderSide(color:PublicPalette.ink))),
       padding:EdgeInsets.only(top:narrow?17:22),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         _v12SectionHeading(_v7('Workspace rates','Тарифы','Gói làm việc'),'VND',narrow),
@@ -309,14 +308,14 @@ extension _FramelessHome on _DailyScreenState {
           _v7K(short?.priceVnd??100000),'',narrow),
         _v12Rate(_v7('Day pass','День','Vé ngày'),_v7('Drink included','Напиток включён','Bao gồm đồ uống'),
           _v7K(status?.baseDayPassPrice??150000),'',narrow),
-        _v12Rate(_v7('Monthly','Месяц','Gói tháng'),equiv(month),_v7Monthly(month),perMonth,narrow),
-        _v12Rate(_v7('Month + drink','Месяц + напиток','Tháng + đồ uống'),
-          _v7('A drink every day','Напиток каждый день','Đồ uống mỗi ngày')+' · '+equiv(monthDrink),
-          _v7Monthly(monthDrink),perMonth,narrow),
+        _v12Rate(_v7('Monthly membership','Абонемент на месяц','Gói thành viên tháng'),billing(month),daily(month),perWorkday,narrow),
+        _v12Rate(_v7('Monthly + coffee','Месяц + кофе','Gói tháng + cà phê'),
+          billing(monthDrink)+'\n'+_v7('A drink every day','Напиток каждый день','Đồ uống mỗi ngày'),
+          daily(monthDrink),perWorkday,narrow),
         _v12Rate(_v7('Monitor rental','Аренда монитора','Thuê màn hình'),'',_v7K(monitor?.priceVnd??50000),perDay,narrow,last:true),
         const SizedBox(height:13),
-        Text(_v7('Monthly daily equivalents are based on 22 working days.',
-          'Дневная стоимость рассчитана на 22 рабочих дня.','Chi phí theo ngày dựa trên 22 ngày làm việc.'),
+        Text(_v7('Membership rates per workday use 22 working days, rounded to the nearest 1,000 VND.',
+          'Цена рабочего дня: 22 рабочих дня в месяц, округление до 1 000 VND.','Giá mỗi ngày làm việc tính theo 22 ngày, làm tròn đến 1.000 VND.'),
           style:_v12Type(12,color:PublicPalette.inkMuted,height:1.55)),
         if(status==null||widget.v7Catalog==null)TextButton(onPressed:(){
           unawaited(_loadPublicState());widget.onRefreshMenu?.call();
@@ -340,33 +339,49 @@ extension _FramelessHome on _DailyScreenState {
         ]),
       ]));
 
-  Widget _v12MenuPending(bool narrow)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    SizedBox(height:narrow?8:18),_v12Back(),const SizedBox(height:4),
-    Text(_v7('Order coffee','Заказать кофе','Gọi cà phê'),
-      style:_v12Type(narrow?32:48,height:1.12,spacing:narrow?-1.5:-2.5,weight:FontWeight.w600)),
-    const SizedBox(height:6),
-    Text(_v7('Delivered to your desk','Доставка к вашему столу','Phục vụ tận bàn'),
-      style:_v12Type(14,color:PublicPalette.inkMuted,height:1.4)),
-    const SizedBox(height:17),
-    const Divider(height:1,color:PublicPalette.rule),
-    Expanded(child:SingleChildScrollView(child:Padding(
-      padding:const EdgeInsets.symmetric(vertical:20),
-      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(_v7('Loading the live menu…','Загружаем меню…','Đang tải thực đơn…'),
-          style:_v12Type(15,color:PublicPalette.inkMuted)),
-        const SizedBox(height:12),
-        TextButton(onPressed:widget.onRefreshMenu,child:Text(_v7('Refresh menu','Обновить меню','Tải lại thực đơn'),style:_v12Type(13))),
-      ])))),
-    V12ActionSlot(actionKey:_v12CoffeeTarget,child:Container(height:62,
-      padding:const EdgeInsets.symmetric(horizontal:16),
+  Widget _v12MenuPending()=>LayoutBuilder(builder:(context,limits){
+    final wide=v12WideOrder(limits.maxWidth);
+    final title=_v7('Your order','Ваш заказ','Đơn hàng');
+    final order=V12ActionSlot(actionKey:_v12CoffeeTarget,child:Container(height:62,
+      padding:const EdgeInsets.symmetric(horizontal:12),
       decoration:BoxDecoration(border:Border.all(color:PublicPalette.ink)),
       child:Row(children:[
-        Expanded(child:Text(_v7('Your order','Ваш заказ','Đơn hàng'),style:_v12Type(16,weight:FontWeight.w600))),
-        Text('0 VND',style:_v12Type(15,weight:FontWeight.w600)),
-        const SizedBox(width:10),const Icon(Icons.arrow_forward,size:18),
-      ]))),
-    const SizedBox(height:12),
-  ]);
+        Expanded(child:Text(title,style:_v12Type(wide?19:15,weight:FontWeight.w600))),
+        Text(wide?'0':'0 VND',style:_v12Type(14,weight:FontWeight.w600)),
+        if(!wide)...[const SizedBox(width:6),const Icon(Icons.arrow_forward,size:16)],
+      ])));
+    return V12OrderLayout(
+      back:IconButton(key:const ValueKey('v12-menu-home'),onPressed:()=>widget.onNavigate(AppRoute.home),
+        tooltip:_v7('Home','Главная','Trang chủ'),icon:const Icon(Icons.arrow_back,size:21),
+        style:IconButton.styleFrom(minimumSize:const Size(44,44),
+          shape:const RoundedRectangleBorder(),foregroundColor:PublicPalette.ink)),
+      order:order,
+      content:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text(_v7('Coffee.','Кофе.','Cà phê.'),
+          style:_v12Type(wide?48:32,height:1.12,spacing:wide?-2.5:-1.5,weight:FontWeight.w600)),
+        const SizedBox(height:6),
+        Text(_v7('Delivered to your desk','Доставка к вашему столу','Phục vụ tận bàn'),
+          style:_v12Type(14,color:PublicPalette.inkMuted,height:1.4)),
+        const SizedBox(height:17),const Divider(height:1,color:PublicPalette.rule),
+        Expanded(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.symmetric(vertical:20),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(_v7('Loading the live menu…','Загружаем меню…','Đang tải thực đơn…'),
+              style:_v12Type(15,color:PublicPalette.inkMuted)),
+            const SizedBox(height:12),
+            TextButton(onPressed:widget.onRefreshMenu,child:Text(_v7('Refresh menu','Обновить меню','Tải lại thực đơn'),style:_v12Type(13))),
+          ]))))]),
+      details:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Expanded(child:Center(child:Text(_v7('Choose a drink','Выберите напиток','Chọn đồ uống'),
+          style:_v12Type(14,color:PublicPalette.inkMuted)))),
+        const Divider(height:1,color:PublicPalette.rule),
+        const SizedBox(height:16),
+        Row(children:[Expanded(child:Text(_v7('Total','Итого','Tổng cộng'),style:_v12Type(14))),
+          Text('0 VND',style:_v12Type(17,weight:FontWeight.w600))]),
+        const SizedBox(height:12),
+        Container(height:56,decoration:BoxDecoration(border:Border.all(color:PublicPalette.rule)),
+          alignment:Alignment.center,child:Text(_v7('Pay','Оплатить','Thanh toán'),style:_v12Type(15,color:PublicPalette.inkMuted))),
+      ]));
+  });
 
 }
 

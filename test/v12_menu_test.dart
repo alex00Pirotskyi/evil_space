@@ -36,7 +36,7 @@ void setViewport(WidgetTester tester,double width) {
 }
 
 void main() {
-  for(final width in [320.0,390.0,1440.0]) {
+  for(final width in [320.0,390.0,768.0,1024.0,1440.0]) {
     testWidgets('V12 categories, quantity, sticky cart and direct QR at $width',(tester) async {
       setViewport(tester,width);
       final api=_CategorizedApi();
@@ -58,7 +58,16 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('v12-add-cola')));
       await tester.pump();
-      expect(find.text('60,000 VND'),findsOneWidget);
+      expect(find.text('60,000 VND'),findsWidgets);
+      if (width>=700) {
+        expect(find.byKey(const ValueKey('v12-cart-sidebar')),findsOneWidget);
+        expect(find.byKey(const ValueKey('v12-sidebar-cart-lines')),findsOneWidget);
+        expect(find.byKey(const ValueKey('v12-mobile-order-bar')),findsNothing);
+      } else {
+        expect(find.byKey(const ValueKey('v12-mobile-order-bar')),findsOneWidget);
+        expect(find.byKey(const ValueKey('v12-cart-sidebar')),findsNothing);
+        expect(position.top,lessThan(100));
+      }
       expect(tester.getRect(pay),position);
       await tester.tap(find.byKey(const ValueKey('menu-remove-cola')));
       await tester.pump();
@@ -115,6 +124,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.menuRequests,1);
       expect(find.byType(MenuScreen),findsOneWidget);
+      expect(find.byKey(const ValueKey('v12-fixed-header')),findsNothing);
       expect(find.byType(QrTransition,skipOffstage:false),findsNothing);
       expect(tester.takeException(),isNull);
       await tester.pumpWidget(const SizedBox());

@@ -24,7 +24,7 @@ async function digestFiles(directory,names) {
 const entrypoints=(await readdir(root)).filter(name=>name.startsWith('main.dart.')&&name.endsWith('.js')).sort();
 if(!entrypoints.includes('main.dart.js'))throw new Error('Missing compiled Flutter entrypoint');
 const appHash=await digestFiles(root,entrypoints);
-const appDir=join(root,'_v12','app',appHash);
+const appDir=join(root,'v12-static','app',appHash);
 await mkdir(appDir,{recursive:true});
 for(const name of entrypoints)await cp(join(root,name),join(appDir,name));
 
@@ -32,12 +32,12 @@ const engineRoot=join(root,'canvaskit');
 const engineFiles=await filesUnder(engineRoot);
 if(!engineFiles.some(name=>name.endsWith('.wasm')))throw new Error('Missing self-hosted CanvasKit');
 const engineHash=await digestFiles(engineRoot,engineFiles);
-const engineDir=join(root,'_v12','engine',engineHash);
+const engineDir=join(root,'v12-static','engine',engineHash);
 await mkdir(engineDir,{recursive:true});
 await cp(engineRoot,engineDir,{recursive:true});
 const config={
-  entrypointBaseUrl:'/_v12/app/'+appHash+'/',
-  canvasKitBaseUrl:'/_v12/engine/'+engineHash+'/',
+  entrypointBaseUrl:'/v12-static/app/'+appHash+'/',
+  canvasKitBaseUrl:'/v12-static/engine/'+engineHash+'/',
 };
 
 const logoSource=await readFile('lib/brand_logo.dart','utf8');

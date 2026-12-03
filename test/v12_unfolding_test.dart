@@ -31,7 +31,7 @@ void main() {
       final original= tester.getRect(header);
       final homeBook=find.byKey(const ValueKey('v12-book'));
       final homeCoffee=find.byKey(const ValueKey('v12-coffee'));
-      expect(find.text('Good work.'),findsOneWidget);
+      expect(find.text('Your best work.'),findsOneWidget);
       expect(find.text('Workspace rates'),findsNothing);
       expect(PublicPalette.paper,const Color(0xFFF0EEE9));
       expect(PublicPalette.ink,const Color(0xFF2B2C30));
@@ -46,7 +46,12 @@ void main() {
       expect(find.text('Free reservation'),findsOneWidget);
       expect(find.text('0 VND'),findsOneWidget);
       expect(find.text('Workspace rates'),findsOneWidget);
-      expect(find.text('Good work.'),findsNothing);
+      expect(find.text('114k'),findsOneWidget);
+      expect(find.text('136k'),findsOneWidget);
+      expect(find.textContaining('2,500,000 VND'),findsOneWidget);
+      expect(find.textContaining('3,000,000 VND'),findsOneWidget);
+      expect(find.textContaining('Approx.'),findsNothing);
+      expect(find.text('Your best work.'),findsNothing);
       expect(tester.takeException(),isNull);
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
@@ -58,8 +63,11 @@ void main() {
       expect(find.byKey(const ValueKey('v12-shared-flight')),findsOneWidget);
       await tester.pumpAndSettle();
       expect(route,AppRoute.menu);
-      expect(find.text('Order coffee'),findsOneWidget);
-      await tester.tap(find.text('Home'));
+      expect(find.text('Coffee.'),findsOneWidget);
+      expect(header,findsNothing);
+      expect(find.byKey(const ValueKey('v12-mobile-order-bar')),width<768?findsOneWidget:findsNothing);
+      expect(find.byKey(const ValueKey('v12-cart-sidebar')),width>=768?findsOneWidget:findsNothing);
+      await tester.tap(find.byKey(const ValueKey('v12-menu-home')));
       await tester.pumpAndSettle();
       for(final language in [AppLanguage.ru,AppLanguage.vi]){
         localization.setLanguage(language);await tester.pump();
