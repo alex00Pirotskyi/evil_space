@@ -40,7 +40,8 @@ test('new bundled cafe menu has monthly pass under coworking and no locker categ
   const json=JSON.parse(await readFile(new URL('../docs/menu.json',import.meta.url),'utf8'));
   assert.ok(json.version>=6);
   const group=json.groups.find(g=>g.id==='coworking');
-  assert.deepEqual(group.items.map(x=>x.id),['coworking-day','coworking-month']);
+  assert.deepEqual(group.items.map(x=>x.id),['coworking-day','coworking-month','coworking-four-hours','coworking-month-drink','monitor-rental']);
+  assert.deepEqual(group.items.map(x=>x.priceVnd),[150000,2500000,100000,3000000,50000]);
   assert.equal(group.items[1].priceVnd,2500000);
   assert.ok(!json.groups.some(g=>g.id==='membership'||g.id==='storage-locker'));
   assert.ok(!JSON.stringify(json).toLowerCase().includes('locker'));

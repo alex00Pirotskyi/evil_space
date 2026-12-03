@@ -229,8 +229,8 @@ extension _FramelessHome on _DailyScreenState {
     const SizedBox(height: 20), const Divider(height: 1, color: PublicPalette.rule),
   ]);
   Widget _v7Contacts() => Wrap(alignment: WrapAlignment.spaceBetween, spacing: 16, runSpacing: 6, children: [
-    for (final contact in [('Instagram', _instagramUrl, 'instagram'), ('Telegram', _telegramUrl, 'telegram'),
-      ('Zalo', _zaloUrl, 'zalo'), ('WhatsApp', 'https://wa.me/84565056748', 'whatsapp')])
+    for (final contact in [('Instagram', _DailyScreenState._instagramUrl, 'instagram'), ('Telegram', _DailyScreenState._telegramUrl, 'telegram'),
+      ('Zalo', _DailyScreenState._zaloUrl, 'zalo'), ('WhatsApp', 'https://wa.me/84565056748', 'whatsapp')])
       TextButton.icon(onPressed: () { _v7Haptic(); unawaited(_launch(contact.$2)); },
         icon: Image.asset('assets/content/v7_${contact.$3}.png', width: 26, height: 26, excludeFromSemantics: true),
         label: Text(contact.$1, style: _serif(13))),
@@ -251,7 +251,7 @@ extension _FramelessHome on _DailyScreenState {
         final review = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(_v7('Leave a review!', 'Оставьте отзыв!', 'Để lại đánh giá!'), style: _serif(24)),
           const SizedBox(height: 10), Text(_v7('Tell us about your experience at Evil Coworking.', 'Расскажите о вашем опыте в Evil Coworking.', 'Chia sẻ trải nghiệm tại Evil Coworking.'), style: _serif(13, color: PublicPalette.inkMuted)),
-          const SizedBox(height: 8), TextButton(onPressed: () { _v7Haptic(); unawaited(_launch(_mapsUrl)); }, child: const Text('Google Maps ↗')),
+          const SizedBox(height: 8), TextButton(onPressed: () { _v7Haptic(); unawaited(_launch(_DailyScreenState._mapsUrl)); }, child: const Text('Google Maps ↗')),
         ]);
         return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1150),
           child: Padding(padding: EdgeInsets.fromLTRB(gutter, 24, gutter, 30),
@@ -271,7 +271,7 @@ extension _FramelessHome on _DailyScreenState {
                 const SizedBox(width: 18), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_v7('Find us', 'Как нас найти', 'Địa chỉ'), style: _serif(24)), const SizedBox(height: 6),
                   Text('60 Cao Văn Bé\nVĩnh Phước · Nha Trang\nKhánh Hòa, Vietnam', style: _serif(14, color: PublicPalette.inkMuted)),
-                  TextButton(onPressed: () { _v7Haptic(); unawaited(_launch(_directionsUrl)); }, child: Text(_v7('Directions ↗', 'Маршрут ↗', 'Chỉ đường ↗'))),
+                  TextButton(onPressed: () { _v7Haptic(); unawaited(_launch(_DailyScreenState._directionsUrl)); }, child: Text(_v7('Directions ↗', 'Маршрут ↗', 'Chỉ đường ↗'))),
                 ]))])),
               const Divider(height: 25, color: PublicPalette.rule), _v7Contacts(),
               const Divider(height: 25, color: PublicPalette.rule), Text('EVIL COWORKING · NHA TRANG', style: _mono(9, color: PublicPalette.inkMuted)),
