@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'brand_surface.dart';
 import 'gold_inlay.dart';
+import 'v12_transition.dart';
 import 'v7_haptic.dart';
 import 'localization.dart';
 import 'menu_api.dart';
@@ -173,6 +174,8 @@ class MenuScreen extends StatefulWidget {
     this.requestedItemId,
     this.requestedSize,
     this.requestSerial = 0,
+    this.embeddedV12 = false,
+    this.v12ActionKey,
   });
 
   final LocalizationController localization;
@@ -183,6 +186,8 @@ class MenuScreen extends StatefulWidget {
   final String? requestedSize;
   final int requestSerial;
   final bool isActive;
+  final bool embeddedV12;
+  final GlobalKey? v12ActionKey;
 
   @override
   State<MenuScreen> createState() => _MenuScreenState();
@@ -476,7 +481,7 @@ class _MenuScreenState extends State<MenuScreen>
       body: PublicPaper(
         child: SafeArea(
           child: Column(children: [
-            _header(),
+            if (!widget.embeddedV12 || _checkingOut) _header(),
             Expanded(child: Stack(fit: StackFit.expand, children: [
               PreparedViewLayers(controller: _paymentTransition, travelPixels: 0,
                 first: _menuView(menu), second: payment),
@@ -491,10 +496,58 @@ class _MenuScreenState extends State<MenuScreen>
     );
   }
 
-  Widget _menuView(MenuCatalog? menu) => LayoutBuilder(builder: (_, constraints) =>
+  Widget _menuView(MenuCatalog? menu) => widget.embeddedV12 ? _v12MenuView(menu) : LayoutBuilder(builder: (_, constraints) =>
     constraints.maxWidth >= 700
       ? _tabletMenu(menu, constraints.maxWidth)
       : _mobileMenu(menu));
+
+  Widget _v12MenuView(MenuCatalog? menu) => LayoutBuilder(builder: (context, limits) {
+    final narrow = MediaQuery.sizeOf(context).width < 820;
+    final language = widget.localization.language;
+    String local(String en,String ru,String vi) => switch(language) {
+      AppLanguage.en=>en, AppLanguage.ru=>ru, AppLanguage.vi=>vi,
+    };
+    final groups = menu?.groups.where((group)=>group.items.any((item)=>item.enabled)).toList()
+      ?? const <MenuGroup>[];
+    final cart = _cartBar();
+    final cartAction = widget.v12ActionKey == null ? cart : V12ActionSlot(actionKey:widget.v12ActionKey!,child:cart);
+    return RefreshIndicator(color:PublicPalette.ink,onRefresh:_checkingOut?() async {}:_load,
+      child:ListView(key:const ValueKey('menu-list'),controller:_menuScroll,
+        physics:const AlwaysScrollableScrollPhysics(),
+        padding:EdgeInsets.only(top:narrow?18:36,bottom:50),
+        children:[
+          Align(alignment:Alignment.centerLeft,child:TextButton.icon(
+            onPressed:_back,style:TextButton.styleFrom(padding:EdgeInsets.zero,
+              minimumSize:const Size(44,44),foregroundColor:PublicPalette.inkMuted,
+              alignment:Alignment.centerLeft,shape:const RoundedRectangleBorder()),
+            icon:const Icon(Icons.arrow_back,size:14),
+            label:Text(local('Home','Главная','Trang chủ'),style:_serif(13,color:PublicPalette.inkMuted)))),
+          SizedBox(height:narrow?16:30),
+          Text(local('Order coffee','Заказать кофе','Gọi cà phê'),style:_serif(narrow?38:62,height:1.1)
+            .copyWith(fontWeight:FontWeight.w600,letterSpacing:narrow?-2.1:-3.4)),
+          const SizedBox(height:12),
+          Text(local('Delivered to your desk','Доставка к вашему столу','Phục vụ tận bàn'),
+            style:_serif(narrow?14:16,color:PublicPalette.inkMuted,height:1.55)),
+          SizedBox(height:narrow?28:36),
+          cartAction,
+          const SizedBox(height:26),
+          if(_error!=null)_errorBox(_error!),
+          if(_preparationError!=null)...[
+            _errorBox(_preparationError!),
+            TextButton(key:const ValueKey('prepare-payment-retry'),
+              onPressed:()=>_checkoutKey.currentState?._syncPayment(),child:Text(_copy('retry'))),
+          ],
+          if(_loading&&menu==null)const Center(child:CircularProgressIndicator(color:PublicPalette.ink))
+          else if(groups.isEmpty)_empty()
+          else for(final group in groups.where((g)=>g.id!='coworking'))...[
+            _group(group),const SizedBox(height:24),
+          ],
+          // Passes remain available for customers who wish to purchase instead of reserving.
+          for(final group in groups.where((g)=>g.id=='coworking'))...[
+            _group(group),const SizedBox(height:24),
+          ],
+        ]));
+  });
 
   Widget _mobileMenu(MenuCatalog? menu) => Column(children: [
     _cartBar(),
@@ -681,8 +734,8 @@ class _MenuScreenState extends State<MenuScreen>
     child: TweenAnimationBuilder<Color?>(
       duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero
         : const Duration(milliseconds: 350),
-      tween: ColorTween(end: _payTotal > 0 ? PublicPalette.ink : PublicPalette.paperDeep),
-      builder: (context, color, child) => Material(color: color, child: child),
+      tween: ColorTween(end: _payTotal > 0 ? PublicPalette.ink : widget.embeddedV12 ? PublicPalette.paper : PublicPalette.paperDeep),
+      builder: (context, color, child) => Material(color: color, shape: widget.embeddedV12 ? const RoundedRectangleBorder(side:BorderSide(color:PublicPalette.ink)) : null, child: child),
       child: GestureDetector(key: const ValueKey('menu-pay-bar'),
         behavior: HitTestBehavior.opaque,
         onHorizontalDragStart: (_) => _cartSwipeDistance = 0,
@@ -1318,7 +1371,7 @@ TextStyle _serif(
   Color color = PublicPalette.ink,
   double? height,
 }) => TextStyle(
-  fontFamily: evilFrameless ? 'Lora' : 'Georgia',
+  fontFamily: evilFrameless ? 'Inter' : 'Georgia',
   fontSize: size,
   color: color,
   height: height,
@@ -1329,7 +1382,7 @@ TextStyle _mono(
   Color color = PublicPalette.ink,
   double? height,
 }) => TextStyle(
-  fontFamily: evilFrameless ? 'Lora' : 'Courier New',
+  fontFamily: evilFrameless ? 'Inter' : 'Courier New',
   fontFamilyFallback: const ['monospace'],
   fontSize: size,
   fontWeight: evilFrameless ? FontWeight.w400 : FontWeight.w700,

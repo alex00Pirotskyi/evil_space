@@ -585,7 +585,7 @@ class _PublicAccountBarState extends State<PublicAccountBar> with WidgetsBinding
                 'G',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontFamily: evilFrameless ? 'Lora' : 'Georgia',
+                  fontFamily: evilFrameless ? 'Inter' : 'Georgia',
                   fontSize: 19,
                   fontWeight: FontWeight.w700,
                   color: PublicPalette.ink,
@@ -725,7 +725,7 @@ const _accountCopy = <String, Map<String, String>>{
 };
 
 TextStyle _mono(double size, {Color color = PublicPalette.ink}) => TextStyle(
-      fontFamily: evilFrameless ? 'Lora' : 'Courier New',
+      fontFamily: evilFrameless ? 'Inter' : 'Courier New',
       fontFamilyFallback: const ['monospace'],
       fontSize: size,
       fontWeight: evilFrameless ? FontWeight.w400 : FontWeight.w700,
@@ -734,7 +734,7 @@ TextStyle _mono(double size, {Color color = PublicPalette.ink}) => TextStyle(
     );
 
 TextStyle _serif(double size, {Color color = PublicPalette.ink}) => TextStyle(
-      fontFamily: evilFrameless ? 'Lora' : 'Georgia',
+      fontFamily: evilFrameless ? 'Inter' : 'Georgia',
       fontSize: size,
       color: color,
     );

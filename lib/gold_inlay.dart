@@ -1,32 +1,24 @@
 import 'package:flutter/material.dart';
+import 'brand_surface.dart';
 
 /// V9 antique brass inlay. The graphite shader is still the original surface.
 /// The engraved lip is subpixel and the gold stays matte, without glow.
 class GoldInlay {
   GoldInlay._();
-  static const gold = Color(0xFFB89A6A);
-  static const small = Color(0xFFC8B18B);
+  static const gold = PublicPalette.ink;
+  static const small = PublicPalette.ink;
   static const aged = Color(0xFF8E7650);
   static const highlight = Color(0xFFD6BF93);
   static const recess = Color(0xA6000000);
   static const lowerLip = Color(0x30DFC59A);
 
   static Color colorOf(BuildContext context, {Color base = gold}) {
-    final step = GoldInlayLight.of(context);
-    // A restrained directional response to the existing moving light.
-    // Even at the extremes the fill varies by only a few RGB levels.
-    return Color.lerp(base, step < 0 ? aged : highlight,
-      step.abs() * (step < 0 ? .022 : .035))!;
+    return base;
   }
 
   static TextStyle engraved(BuildContext context, TextStyle style,
-      {Color base = gold}) => style.copyWith(
-    color: colorOf(context, base: base),
-    shadows: const [
-      Shadow(color: recess, offset: Offset(0, -.55), blurRadius: .35),
-      Shadow(color: lowerLip, offset: Offset(0, .65), blurRadius: .25),
-    ],
-  );
+      {Color base = gold}) => style.copyWith(color: base, shadows: const []);
+
 }
 
 /// Shares the pointer-controlled light with the lettering. Discrete levels

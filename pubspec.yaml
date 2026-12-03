@@ -31,6 +31,9 @@ flutter:
     - assets/content/
 
   fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
     - family: Lora
       fonts:
         - asset: assets/fonts/Lora.ttf

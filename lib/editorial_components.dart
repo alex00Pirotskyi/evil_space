@@ -1,22 +1,13 @@
 part of 'app_shell.dart';
 
-// V9 antique-gold editorial design system. Presentation only; all business callbacks stay in
-// frameless_home.dart. Vector strokes share a 24x24 canvas and 1.65px weight.
-const _editorialGap = 16.0;
-const _editorialAccent = GoldInlay.small;
-TextStyle _editorialKicker(double size, {Color color = _editorialAccent}) =>
-    _serif(size, color: color, height: 1.25).copyWith(letterSpacing: .65);
-TextStyle _editorialBody(double size) =>
-    _serif(size, color: PublicPalette.inkMuted, height: 1.3);
-
 class _EditorialIcon extends StatelessWidget {
-  const _EditorialIcon(this.name, {this.size = 24, this.color = GoldInlay.small});
+  const _EditorialIcon(this.name, {this.size = 24, this.color = PublicPalette.ink});
   final String name;
   final double size;
   final Color color;
   @override
   Widget build(BuildContext context) => SizedBox.square(dimension: size,
-    child: CustomPaint(painter: _EditorialIconPainter(name, GoldInlay.colorOf(context, base: color))));
+    child: CustomPaint(painter: _EditorialIconPainter(name, color)));
 }
 
 class _EditorialIconPainter extends CustomPainter {
@@ -100,130 +91,3 @@ class _EditorialIconPainter extends CustomPainter {
       name != oldDelegate.name || color != oldDelegate.color;
 }
 
-double _editorialTextHeight(BuildContext context, Iterable<String> texts,
-    TextStyle style, double width, double minimum) {
-  double result = minimum;
-  for (final text in texts) {
-    final painter = TextPainter(text: TextSpan(text:text,
-      style:DefaultTextStyle.of(context).style.merge(style)),
-      textDirection:Directionality.of(context),textScaler:MediaQuery.textScalerOf(context))
-      ..layout(maxWidth:width < 1 ? 1 : width);
-    final measured = painter.height.ceilToDouble()+3;
-    if (measured > result) result=measured;
-    painter.dispose();
-  }
-  return result;
-}
-
-Widget _editorialSlot(String label, double height, TextStyle style,
-    {bool centered = true}) => SizedBox(height:height,width:double.infinity,
-  child: Align(alignment:centered ? Alignment.center : Alignment.topLeft,
-    child:Text(label,textAlign:centered ? TextAlign.center : TextAlign.start,style:style)));
-
-class _EditorialRateData {
-  const _EditorialRateData(this.name,this.amount,this.detail,this.onTap,{this.badge='',this.extra=''});
-  final String name,amount,detail,badge,extra;
-  final VoidCallback onTap;
-}
-
-class _EditorialRatePair extends StatelessWidget {
-  const _EditorialRatePair({required this.left,required this.right,required this.narrow});
-  final _EditorialRateData left,right;
-  final bool narrow;
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder:(context,limits) {
-    final gap=_editorialGap;
-    final width=(limits.maxWidth-gap)/2-8;
-    final labelStyle=_editorialBody(narrow ? 14 : 16);
-    final badgeStyle=_editorialKicker(10,color:GoldInlay.small);
-    final detailStyle=_editorialBody(narrow ? 12 : 14);
-    final extraStyle=_serif(narrow ? 13 : 15,color:_editorialAccent,height:1.2);
-    final priceStyle=GoldInlay.engraved(context, _serif(narrow ? 42 : 56,height:1.1));
-    final badgeHeight=left.badge.isEmpty&&right.badge.isEmpty ? 0.0 :
-      _editorialTextHeight(context,[left.badge,right.badge],badgeStyle,width,18);
-    final labelHeight=_editorialTextHeight(context,[left.name,right.name],labelStyle,width,24);
-    final detailHeight=_editorialTextHeight(context,[left.detail,right.detail],detailStyle,width,20);
-    final extraHeight=left.extra.isEmpty&&right.extra.isEmpty ? 0.0 :
-      _editorialTextHeight(context,[left.extra,right.extra],extraStyle,width,22);
-    final priceHeight=MediaQuery.textScalerOf(context).scale(narrow ? 55 : 73);
-    Widget cell(_EditorialRateData d) => Material(color:Colors.transparent,
-      child: InkWell(onTap:(){_v7Haptic();d.onTap();},
-        hoverColor:const Color(0x08FFFFFF),splashColor:Colors.transparent,
-        child:Padding(padding:const EdgeInsets.symmetric(horizontal:4,vertical:8),
-          child:Column(children:[
-            if(badgeHeight>0)...[_editorialSlot(d.badge,badgeHeight,badgeStyle),const SizedBox(height:4)],
-            _editorialSlot(d.name,labelHeight,labelStyle),
-            SizedBox(height:priceHeight,child:Center(child:FittedBox(fit:BoxFit.scaleDown,
-              child:Text.rich(TextSpan(children:[
-                TextSpan(text:d.amount.endsWith('k')?d.amount.substring(0,d.amount.length-1):d.amount,style:priceStyle),
-                if(d.amount.endsWith('k'))TextSpan(text:'k',style:_serif(narrow?19:23,color:_editorialAccent)),
-              ]))))),
-            _editorialSlot(d.detail,detailHeight,detailStyle),
-            if(extraHeight>0)...[const SizedBox(height:4),_editorialSlot(d.extra,extraHeight,extraStyle)],
-          ]))));
-    return Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Expanded(child:cell(left)),SizedBox(width:gap),Expanded(child:cell(right))]);
-  });
-}
-
-class _EditorialPrimaryData {
-  const _EditorialPrimaryData(this.id,this.kicker,this.title,this.subtitle,this.onTap);
-  final String id,kicker,title,subtitle;
-  final VoidCallback onTap;
-}
-class _EditorialPrimaryPair extends StatelessWidget {
-  const _EditorialPrimaryPair({required this.left,required this.right,required this.narrow,required this.gap});
-  final _EditorialPrimaryData left,right;
-  final bool narrow;
-  final double gap;
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder:(context,limits) {
-    final width=(limits.maxWidth-gap)/2;
-    final kick=_editorialKicker(narrow?10:11);
-    final titleStyle=GoldInlay.engraved(context, _serif(narrow?22:30,height:1.15));
-    final sub=_editorialBody(narrow?12:14);
-    final kh=_editorialTextHeight(context,[left.kicker,right.kicker],kick,width,16);
-    final th=_editorialTextHeight(context,[left.title,right.title],titleStyle,width,narrow?28:38);
-    final sh=_editorialTextHeight(context,[left.subtitle,right.subtitle],sub,width,18);
-    Widget cell(_EditorialPrimaryData d)=>Semantics(key:ValueKey('v9-action-${d.id}'),
-      button:true,child:Material(color:Colors.transparent,child:InkWell(
-        onTap:(){_v7Haptic();d.onTap();},splashColor:Colors.transparent,
-        hoverColor:const Color(0x09FFFFFF),
-        child:ConstrainedBox(constraints:BoxConstraints(minHeight:narrow?112:132),
-          child:Padding(padding:const EdgeInsets.symmetric(vertical:12),
-            child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              _editorialSlot(d.kicker,kh,kick,centered:false),
-              const SizedBox(height:6),
-              _editorialSlot(d.title,th,titleStyle,centered:false),
-              const SizedBox(height:6),
-              _editorialSlot(d.subtitle,sh,sub,centered:false),
-              const SizedBox(height:12),
-              const _EditorialIcon('arrow',size:24,color:_editorialAccent),
-            ]))))));
-    return Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Expanded(child:cell(left)),SizedBox(width:gap),Expanded(child:cell(right))]);
-  });
-}
-class _EditorialUtilityAction extends StatelessWidget {
-  const _EditorialUtilityAction({required this.id,required this.icon,required this.title,
-    required this.subtitle,required this.onTap,required this.narrow,this.trailing});
-  final String id,icon,title,subtitle;
-  final VoidCallback onTap;
-  final bool narrow;
-  final String? trailing;
-  @override
-  Widget build(BuildContext context)=>Semantics(key:ValueKey('v9-action-$id'),button:true,
-    child:Material(color:Colors.transparent,child:InkWell(
-      onTap:(){_v7Haptic();onTap();},hoverColor:const Color(0x09FFFFFF),splashColor:Colors.transparent,
-      child:ConstrainedBox(constraints:BoxConstraints(minHeight:narrow?96:112),
-        child:Padding(padding:const EdgeInsets.symmetric(vertical:12,horizontal:2),
-          child:Column(mainAxisSize:MainAxisSize.min,children:[
-            _EditorialIcon(icon,size:24,color:_editorialAccent),
-            const SizedBox(height:10),
-            Text(title,textAlign:TextAlign.center,style:_serif(narrow?17:20,height:1.2)),
-            const SizedBox(height:6),
-            Text(subtitle,textAlign:TextAlign.center,style:_editorialBody(narrow?12:14)),
-            if(trailing!=null)...[const SizedBox(height:8),
-              Text(trailing!,textAlign:TextAlign.center,style:_serif(13,color:_editorialAccent,height:1.3))],
-          ]))))));
-}

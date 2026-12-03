@@ -22,7 +22,7 @@ class MenuHeader extends StatelessWidget {
   final VoidCallback onBack;
   final bool payment;
 
-  TextStyle _type(double size) => TextStyle(fontFamily: evilFrameless ? 'Lora' : 'Courier New',
+  TextStyle _type(double size) => TextStyle(fontFamily: evilFrameless ? 'Inter' : 'Courier New',
     fontFamilyFallback: const ['monospace'], fontSize: size,
     fontWeight: evilFrameless ? FontWeight.w400 : FontWeight.w700, letterSpacing: 0.7, color: PublicPalette.ink);
 
@@ -40,7 +40,7 @@ class MenuHeader extends StatelessWidget {
           border: Border(bottom: BorderSide(color: PublicPalette.rule))),
         child: Row(children: [
           const Expanded(child: Align(alignment: Alignment.centerLeft,
-            child: EvilCoworkingLogo(width: 108, color: evilFrameless ? GoldInlay.gold : PublicPalette.ink, engraved: evilFrameless))),
+            child: EvilCoworkingLogo(width: 108, color: PublicPalette.ink))),
           if (!evilFrameless) ...[const LanguageIcon(), const SizedBox(width: 6)],
           for (final language in AppLanguage.values)
             TextButton(onPressed: () => localization.setLanguage(language),

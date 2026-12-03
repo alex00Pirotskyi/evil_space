@@ -8,7 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:evil_space/app_route.dart';
 import 'package:evil_space/brand_logo.dart';
 import 'package:evil_space/brand_surface.dart';
-import 'package:evil_space/gold_inlay.dart';
+import 'package:evil_space/v12_transition.dart';
 import 'package:evil_space/coworking_model.dart';
 import 'package:evil_space/language_icon.dart';
 import 'package:evil_space/localization.dart';
@@ -34,6 +34,8 @@ class DailyScreen extends StatefulWidget {
     this.v7Catalog,
     this.onMenuItem,
     this.onRefreshMenu,
+    this.v12Menu,
+    this.v12CoffeeTarget,
   });
 
   final AppRoute currentRoute;
@@ -43,6 +45,8 @@ class DailyScreen extends StatefulWidget {
   final MenuCatalog? v7Catalog;
   final void Function(String, String?)? onMenuItem;
   final VoidCallback? onRefreshMenu;
+  final Widget? v12Menu;
+  final GlobalKey? v12CoffeeTarget;
 
   @override
   State<DailyScreen> createState() => _DailyScreenState();
@@ -61,6 +65,44 @@ class _DailyScreenState extends State<DailyScreen>
       'https://t.me/CoworkingEvilAdminBot?start=book_';
 
   final ScrollController _scrollController = ScrollController();
+  final _v12BookingScroll = ScrollController();
+  final _v12BookOrigin = GlobalKey();
+  final _v12CoffeeOrigin = GlobalKey();
+  final _v12BookTarget = GlobalKey();
+  final _v12FallbackCoffeeTarget = GlobalKey();
+  GlobalKey get _v12CoffeeTarget => widget.v12CoffeeTarget ?? _v12FallbackCoffeeTarget;
+  int _v12SelectedDay = 0;
+  bool _v12OpeningReservation = false;
+
+  void _v12SelectDay(int day) {
+    _v7Haptic();
+    setState(() => _v12SelectedDay = day);
+  }
+
+  Future<void> _v12Reserve(String date) async {
+    if (_bookingBusy || _v12OpeningReservation || !_isWeekdayDate(date) ||
+        _bookingFor(date) != null || _liveStatus == null) return;
+    _v7Haptic();
+    setState(() => _v12OpeningReservation = true);
+    try {
+      try {
+        final account = await CustomerAccountApi().snapshot().timeout(const Duration(seconds: 5));
+        if (!mounted) return;
+        final customer = account.customer;
+        final phone = customer?.phone;
+        if (account.authenticated && customer != null && customer.name.trim().isNotEmpty &&
+            customer.hasProvider('phone') && phone != null && phone.trim().isNotEmpty) {
+          await _sendDeskRequest(DeskBookingProfile(name:customer.name,contactType:'phone',
+            contactValue:phone,serviceDate:date));
+          return;
+        }
+      } catch (_) { /* Continue with the existing verified guest contact flow. */ }
+      if (mounted) await _requestDesk(date);
+    } finally {
+      if (mounted) setState(() => _v12OpeningReservation = false);
+    }
+  }
+
   final GlobalKey _visitKey = GlobalKey();
   final _v7WifiKey = GlobalKey<_V7WifiState>();
   final PublicDeskApi _deskApi = PublicDeskApi();
@@ -97,6 +139,7 @@ class _DailyScreenState extends State<DailyScreen>
     }
     if (oldWidget.currentRoute != widget.currentRoute) {
       _qrScrollScheduled = false;
+      if (widget.currentRoute == AppRoute.book && _v12BookingScroll.hasClients) _v12BookingScroll.jumpTo(0);
       _scheduleQrScrollIfNeeded();
     }
     if (oldWidget.isActive != widget.isActive) {
@@ -111,6 +154,7 @@ class _DailyScreenState extends State<DailyScreen>
     widget.localization.removeListener(_handleLocalizationChanged);
     _statusTimer?.cancel();
     _scrollController.dispose();
+    _v12BookingScroll.dispose();
     super.dispose();
   }
 
@@ -727,7 +771,7 @@ class _DailyScreenState extends State<DailyScreen>
                   style: _mono(11.5, spacing: 0.55),
                 ),
               ),
-              Text(_moneyLabel(booking.amountVnd), style: _serif(18)),
+              Text(evilFrameless ? _v7K(booking.amountVnd) + ' VND' : _moneyLabel(booking.amountVnd), style: _serif(18)),
             ],
           ),
           if (booking.telegramLinked) ...[
@@ -1588,7 +1632,7 @@ TextStyle _serif(
 }) {
   return TextStyle(
     color: color,
-    fontFamily: evilFrameless ? 'Lora' : 'Georgia',
+    fontFamily: evilFrameless ? 'Inter' : 'Georgia',
     fontFamilyFallback: const ['Times New Roman', 'serif'],
     fontSize: size,
     fontWeight: FontWeight.w400,
@@ -1605,7 +1649,7 @@ TextStyle _mono(
 }) {
   return TextStyle(
     color: color,
-    fontFamily: evilFrameless ? 'Lora' : 'Courier New',
+    fontFamily: evilFrameless ? 'Inter' : 'Courier New',
     fontFamilyFallback: const ['monospace'],
     fontSize: size,
     fontWeight: FontWeight.w700,

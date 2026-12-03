@@ -1,5 +1,6 @@
 enum AppRoute {
   home('/'),
+  book('/book'),
   menu('/menu'),
   qr('/qr'),
   adminMenu('/admin/menu'),
@@ -13,6 +14,7 @@ enum AppRoute {
     final path = uri.path.toLowerCase().replaceAll(RegExp(r'/+$'), '');
     final normalized = path.isEmpty ? '/' : path;
 
+    if (normalized == '/book') return AppRoute.book;
     if (normalized == '/menu') {
       return AppRoute.menu;
     }

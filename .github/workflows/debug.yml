@@ -1,4 +1,4 @@
-name: V9 antique gold inlay staging - test.evils.space
+name: V12 architectural unfolding staging - test.evils.space
 on:
   push:
     branches: [staging/frameless-v7]
@@ -28,14 +28,14 @@ jobs:
         run: node --test worker/*_test.mjs
       - name: Flutter regression tests
         run: flutter test --no-pub
-      - name: V9 responsive and material checks
-        run: flutter test --no-pub --dart-define=EVIL_FRAMELESS=true test/v9_inlay_test.dart
-      - name: Build V9 application
+      - name: V12 responsive and unfolding checks
+        run: flutter test --no-pub --dart-define=EVIL_FRAMELESS=true test/v12_unfolding_test.dart
+      - name: Build V12 application
         run: |
           flutter build web --release --dart-define=EVIL_FRAMELESS=true --output=build/debug_web --no-pub
           node tool/prepare_v7_web.mjs
           test -f build/debug_web/main.dart.js
-          grep -q 'evil-v9-build' build/debug_web/index.html
+          grep -q 'evil-v12-build' build/debug_web/index.html
           node --check build/debug_web/flutter_bootstrap.js
       - name: Deploy staging only
         env:
@@ -59,10 +59,12 @@ jobs:
         run: |
           curl -fsS --retry 3 https://test.evils.space/ -o /tmp/stage.html
           grep -q 'noindex,nofollow,noarchive' /tmp/stage.html
-          grep -q "name=\"evil-v9-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/stage.html
+          grep -q "name=\"evil-v12-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/stage.html
           ! grep -q 'Evil Space — Paper Study' /tmp/stage.html
           curl -fsS https://test.evils.space/menu -o /tmp/menu.html
           grep -q 'flutter_bootstrap.js' /tmp/menu.html
+          curl -fsS https://test.evils.space/book -o /tmp/book.html
+          grep -q 'evil-v12-build' /tmp/book.html
           curl -fsS https://test.evils.space/api/public/status | jq -e '.ok and .status.baseDayPassPrice > 0'
           curl -fsS https://test.evils.space/api/public/menu | jq -e '.ok and (.menu.groups | length > 0)'
           test "$(curl -sS -o /tmp/wifi.json -w '%{http_code}' https://test.evils.space/api/public/account/wifi)" = 401

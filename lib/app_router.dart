@@ -267,6 +267,7 @@ class _PublicViewsState extends State<_PublicViews>
   late final MenuApi _api;
   MenuCatalog? _catalog;
   MenuCatalog? _homeCatalog;
+  final _v12MenuAction = GlobalKey();
   Timer? _v7Retry;
   bool _v7Refreshing = false;
 
@@ -386,6 +387,28 @@ class _PublicViewsState extends State<_PublicViews>
 
   @override
   Widget build(BuildContext context) {
+    if (evilFrameless) {
+      return PublicTelegramConnector(localization: widget.localization,
+        child: DailyScreen(currentRoute: widget.route,
+          localization: widget.localization,
+          isActive: widget.route != AppRoute.menu,
+          v7Catalog: _homeCatalog ?? _catalog,
+          onMenuItem: _selectMenuItem,
+          onRefreshMenu: () => unawaited(_refreshV7Menu()),
+          v12CoffeeTarget: _v12MenuAction,
+          v12Menu: _catalog == null ? null : menu_screen.MenuScreen(
+            key: const ValueKey('v12-live-menu'), api: _api, initialMenu: _catalog,
+            isActive: widget.route == AppRoute.menu,
+            localization: widget.localization,
+            requestedItemId: _requestedItem, requestedSize: _requestedSize,
+            requestSerial: _requestSerial,
+            embeddedV12: true, v12ActionKey: _v12MenuAction,
+            onBack: () => widget.onNavigate(AppRoute.home)),
+          onNavigate: (route) {
+            if (route == AppRoute.menu && _failed) unawaited(_prepare());
+            widget.onNavigate(route);
+          }));
+    }
     final pending = widget.route == AppRoute.menu && !_ready;
     final layers = PreparedViewLayers(controller: _transition,
         first: _PublicWithMenuButton(localization: widget.localization,

@@ -11,7 +11,7 @@ export default {
     if (url.pathname.startsWith('/api/')) {
       response = await securityGate(request, env) || await app.fetch(request, env, ctx);
     } else if (['GET', 'HEAD'].includes(request.method)) {
-      const shell = /^(?:\/(?:menu|qr|admin(?:\/menu)?)\/?|\/)$/.test(url.pathname);
+      const shell = /^(?:\/(?:book|menu|qr|admin(?:\/menu)?)\/?|\/)$/.test(url.pathname);
       response = await env.ASSETS.fetch(shell ? new Request(new URL('/', request.url), request) : request);
     } else {
       response = new Response('Method not allowed', { status: 405 });
