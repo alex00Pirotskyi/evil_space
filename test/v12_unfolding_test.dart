@@ -6,8 +6,12 @@ import 'package:evil_space/brand_surface.dart';
 import 'package:evil_space/localization.dart';
 
 void main() {
-  test('booking deep link', () {
-    expect(AppRoute.fromUri(Uri.parse('/book')), AppRoute.book);
+  test('booking deep link is enabled only in the V12 build', () {
+    final expected = evilFrameless ? AppRoute.book : AppRoute.home;
+    expect(AppRoute.fromUri(Uri.parse('/book')), expected);
+    expect(AppRoute.fromUri(Uri.parse('/book/')), expected);
+    expect(AppRoute.fromUri(Uri.parse('/book?source=home')), expected);
+    expect(AppRoute.book.path, '/book');
   });
   if (!evilFrameless) return;
   for (final width in [320.0,390.0,768.0,1024.0,1440.0]) {

@@ -1,3 +1,5 @@
+import 'brand_surface.dart' show evilFrameless;
+
 enum AppRoute {
   home('/'),
   book('/book'),
@@ -14,7 +16,9 @@ enum AppRoute {
     final path = uri.path.toLowerCase().replaceAll(RegExp(r'/+$'), '');
     final normalized = path.isEmpty ? '/' : path;
 
-    if (normalized == '/book') return AppRoute.book;
+    // The dedicated booking page belongs to the V12 staging UI.
+    // Legacy builds keep their existing landing-page redirect.
+    if (normalized == '/book' && evilFrameless) return AppRoute.book;
     if (normalized == '/menu') {
       return AppRoute.menu;
     }
