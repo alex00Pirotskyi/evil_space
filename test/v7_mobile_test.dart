@@ -26,10 +26,32 @@ void main() {
       expect(find.text('113k', findRichText: true), findsOneWidget);
       expect(find.text('136k', findRichText: true), findsOneWidget);
       expect(find.text('Coffee & drinks'), width < 820 ? findsNothing : findsOneWidget);
+      void assertSymmetry() {
+        if (width >= 820) return;
+        void pair(String a, String b) {
+          final left = tester.getRect(find.byKey(ValueKey('v7-action-$a')));
+          final right = tester.getRect(find.byKey(ValueKey('v7-action-$b')));
+          expect(left.width, closeTo(right.width, .01));
+          expect(left.height, closeTo(right.height, .01));
+          expect(left.top, closeTo(right.top, .01));
+          expect(left.center.dx + right.center.dx, closeTo(width, .01));
+          expect(right.left - left.right, closeTo(16, .01));
+        }
+        pair('book', 'coffee');
+        pair('wifi', 'review');
+        for (final prices in [('100k', '150k'), ('113k', '136k')]) {
+          final left = tester.getCenter(find.text(prices.$1, findRichText: true));
+          final right = tester.getCenter(find.text(prices.$2, findRichText: true));
+          expect(left.dy, closeTo(right.dy, .01));
+          expect(left.dx + right.dx, closeTo(width, .01));
+        }
+      }
+      assertSymmetry();
       for (final language in [AppLanguage.ru, AppLanguage.vi]) {
         localization.setLanguage(language);
         await tester.pump();
         expect(tester.takeException(), isNull);
+        assertSymmetry();
       }
       await tester.pumpWidget(const SizedBox.shrink());
       localization.dispose();

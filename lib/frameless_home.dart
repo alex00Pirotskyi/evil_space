@@ -15,36 +15,117 @@ String _v7Monthly(int? amount) => amount == null || amount <= 0
 const _v7Accent = Color(0xFFC8B39C);
 const _v7Green = Color(0xFFA9B38E);
 
-// The exact supplied illustrations are shared by every breakpoint.
+// Every compact action shares the same icon, heading and caption slots.
+// Use the approved artwork, including the frameless coffee crop from V6.
 class _V7Action extends StatelessWidget {
   const _V7Action({required this.asset, required this.label,
-    required this.onTap, this.subtitle, this.height = 350, this.artSize = 280});
+    required this.onTap, this.subtitle, this.height = 350,
+    this.artSize = 280, this.compact = false});
   final String asset;
   final String label;
   final String? subtitle;
   final VoidCallback onTap;
   final double height;
   final double artSize;
+  final bool compact;
+
+  Widget _art(double size) {
+    if (asset == 'review') {
+      return SizedBox.square(dimension: size,
+        child: const CustomPaint(painter: _V7ReviewStarPainter()));
+    }
+    if (asset == 'coffee') {
+      // V6 clipped six percent from each edge to remove the square border.
+      return SizedBox.square(dimension: size, child: ClipRect(
+        child: OverflowBox(minWidth: size / .88, maxWidth: size / .88,
+          minHeight: size / .88, maxHeight: size / .88,
+          child: v7Artwork(asset, width: size / .88, height: size / .88))));
+    }
+    return v7Artwork(asset, width: size, height: size);
+  }
+
   @override
-  Widget build(BuildContext context) => Semantics(button: true, label: label,
+  Widget build(BuildContext context) => Semantics(
+    key: ValueKey('v7-action-$asset'), button: true, label: label,
     child: ConstrainedBox(constraints: BoxConstraints(minHeight: height),
       child: SizedBox(width: double.infinity,
-      child: Material(color: Colors.transparent, child: InkWell(
-        onTap: () { _v7Haptic(); onTap(); },
-        splashColor: Colors.transparent,
-        highlightColor: const Color(0x08FFFFFF),
-        hoverColor: const Color(0x08FFFFFF),
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-          child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          v7Artwork(asset, width: artSize, height: artSize),
-          const SizedBox(height: 8),
-          Text(label, textAlign: TextAlign.center, style: _serif(height < 300 ? 23 : 30)),
-          if (subtitle != null) ...[
-            const SizedBox(height: 5), Text(subtitle!, textAlign: TextAlign.center,
-              style: _serif(height < 300 ? 12 : 14, color: PublicPalette.inkMuted)),
-          ],
-        ]))),
-      )))));
+        child: Material(color: Colors.transparent, child: InkWell(
+          onTap: () { _v7Haptic(); onTap(); },
+          splashColor: Colors.transparent,
+          highlightColor: const Color(0x08FFFFFF),
+          hoverColor: const Color(0x08FFFFFF),
+          child: Padding(padding: EdgeInsets.symmetric(
+            vertical: compact ? 10 : 12, horizontal: compact ? 2 : 4),
+            child: LayoutBuilder(builder: (context, constraints) {
+              final size = artSize.clamp(0.0, constraints.maxWidth).toDouble();
+              return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                _art(size),
+                const SizedBox(height: 8),
+                if (compact) ...[
+                  _v7TextSlot(label, 46, _serif(20)),
+                  const SizedBox(height: 4),
+                  _v7TextSlot(subtitle ?? '', 34,
+                    _serif(12, color: PublicPalette.inkMuted)),
+                ] else ...[
+                  Text(label, textAlign: TextAlign.center, style: _serif(height < 300 ? 23 : 30)),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 5), Text(subtitle!, textAlign: TextAlign.center,
+                      style: _serif(height < 300 ? 12 : 14, color: PublicPalette.inkMuted)),
+                  ],
+                ],
+              ]));
+            }),
+          ),
+        )),
+      ),
+    ),
+  );
+}
+
+// Keep the same baselines in both columns, even with long RU/VI translations.
+Widget _v7TextSlot(String text, double height, TextStyle style) =>
+    SizedBox(height: height, width: double.infinity,
+      child: LayoutBuilder(builder: (context, constraints) =>
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.center,
+          child: SizedBox(width: constraints.maxWidth, child: Text(text,
+            textAlign: TextAlign.center, style: style)))));
+
+// A restrained pencil-style outlined star, drawn as vectors for crisp scaling.
+class _V7ReviewStarPainter extends CustomPainter {
+  const _V7ReviewStarPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 120, size.height / 120);
+    final points = <Offset>[
+      const Offset(60, 12), const Offset(74, 43),
+      const Offset(107, 47), const Offset(83, 70),
+      const Offset(89, 103), const Offset(60, 87),
+      const Offset(31, 103), const Offset(37, 70),
+      const Offset(13, 47), const Offset(46, 43),
+    ];
+    Path outline(double shift) {
+      final path = Path();
+      for (var i = 0; i < points.length; i++) {
+        final p = points[i];
+        final x = p.dx + (i.isEven ? shift : -shift);
+        final y = p.dy + (i % 3 == 0 ? -shift : shift);
+        if (i == 0) { path.moveTo(x, y); }
+        else { path.lineTo(x, y); }
+      }
+      return path..close();
+    }
+    final paint = Paint()..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round..strokeCap = StrokeCap.round
+      ..color = PublicPalette.ink.withValues(alpha: .86)..strokeWidth = 1.1;
+    canvas.drawPath(outline(0), paint);
+    paint..color = PublicPalette.ink.withValues(alpha: .30)..strokeWidth = .7;
+    canvas.drawPath(outline(.9), paint);
+    canvas.drawPath(outline(-.7), paint);
+    canvas.restore();
+  }
+  @override
+  bool shouldRepaint(covariant _V7ReviewStarPainter oldDelegate) => false;
 }
 
 void _v7Haptic() { v7Haptic(); }
@@ -123,55 +204,97 @@ extension _FramelessHome on _DailyScreenState {
     if (mounted) await _requestDesk(date);
   }
   Widget _v7Rate(String name, String amount, String detail, {String? extra,
-      String? badge, VoidCallback? onTap}) => Material(color: Colors.transparent,
-    child: InkWell(onTap: onTap == null ? null : () { _v7Haptic(); onTap(); },
-      hoverColor: const Color(0x08FFFFFF), splashColor: Colors.transparent,
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (badge != null) ...[Text(badge, style: _mono(10, color: _v7Green)), const SizedBox(height: 7)],
-          Row(children: [Expanded(child: Text(name, style: _serif(15, color: PublicPalette.inkMuted))),
-            if (onTap != null) const Icon(Icons.north_east, size: 14, color: _v7Accent)]),
-          const SizedBox(height: 7), FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-            child: Text.rich(TextSpan(children: [
-              TextSpan(text: amount.endsWith('k') ? amount.substring(0, amount.length-1) : amount,
-                style: _serif(MediaQuery.sizeOf(context).width < 820 ? 40 : 52)),
-              if (amount.endsWith('k')) TextSpan(text: 'k', style: _serif(20, color: _v7Accent)),
-            ]))),
-          Text(detail, style: _serif(12, color: PublicPalette.inkMuted)),
-          if (extra != null) ...[const SizedBox(height: 5), Text(extra, style: _serif(13, color: _v7Accent))],
-        ]))));
-  Widget _v7Rates() {
+      String? badge, VoidCallback? onTap, bool compact = false}) {
+    final price = Text.rich(TextSpan(children: [
+      TextSpan(text: amount.endsWith('k') ? amount.substring(0, amount.length-1) : amount,
+        style: _serif(compact ? 40 : 52)),
+      if (amount.endsWith('k')) TextSpan(text: 'k', style: _serif(20, color: _v7Accent)),
+    ]));
+    final nameStyle = _serif(15, color: PublicPalette.inkMuted);
+    final detailStyle = _serif(12, color: PublicPalette.inkMuted);
+    return Material(color: Colors.transparent,
+      child: InkWell(onTap: onTap == null ? null : () { _v7Haptic(); onTap(); },
+        hoverColor: const Color(0x08FFFFFF), splashColor: Colors.transparent,
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
+          child: Column(
+            crossAxisAlignment: compact ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+            children: [
+              if (compact) ...[
+                if (badge != null) _v7TextSlot(badge, 28, _mono(10, color: _v7Green)),
+                _v7TextSlot(name, 35, nameStyle),
+                SizedBox(height: 54, child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: price))),
+                _v7TextSlot(detail, 25, detailStyle),
+                if (extra != null) _v7TextSlot(extra, 24, _serif(13, color: _v7Accent)),
+              ] else ...[
+                if (badge != null) ...[Text(badge, style: _mono(10, color: _v7Green)), const SizedBox(height: 7)],
+                Row(children: [Expanded(child: Text(name, style: nameStyle)),
+                  if (onTap != null) const Icon(Icons.north_east, size: 14, color: _v7Accent)]),
+                const SizedBox(height: 7),
+                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: price),
+                Text(detail, style: detailStyle),
+                if (extra != null) ...[const SizedBox(height: 5), Text(extra, style: _serif(13, color: _v7Accent))],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _v7Pair(Widget left, Widget right, {double gap = 16}) =>
+    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(child: left), SizedBox(width: gap), Expanded(child: right),
+    ]);
+
+  Widget _v7Rates({bool compact = false}) {
     final day = _liveStatus?.baseDayPassPrice ?? 150000;
     final month = _liveStatus?.baseMonthPassPrice ?? 2500000;
     final short = _v7Item('coworking-four-hours');
     final drinks = _v7Item('coworking-month-drink');
     final monitor = _v7Item('monitor-rental');
     String perDay(int price) => '${price ~/ 22000}k';
+    final monitorLabel = _v7('Monitor rental', 'Аренда монитора', 'Thuê màn hình');
+    final monitorPrice = '${_v7K(monitor?.priceVnd ?? 50000)} ${_v7('/ day', '/ день', '/ ngày')}';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _v7Heading(_v7('Desk passes', 'Тарифы', 'Gói làm việc')),
+      if (compact) ...[
+        Text(_v7('Desk passes', 'Тарифы', 'Gói làm việc'),
+          textAlign: TextAlign.center, style: _serif(30)),
+        const SizedBox(height: 3),
+        Text('VND', textAlign: TextAlign.center, style: _mono(10, color: PublicPalette.inkMuted)),
+      ] else _v7Heading(_v7('Desk passes', 'Тарифы', 'Gói làm việc')),
       const SizedBox(height: 12),
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: _v7Rate(_v7('4 hours', '4 часа', '4 giờ'), _v7K(short?.priceVnd ?? 100000), 'VND',
-          onTap: () => _v7Menu(short?.id ?? 'coworking-four-hours'))),
-        Expanded(child: _v7Rate(_v7('Day pass', 'День', 'Vé ngày'), _v7K(day),
-          _v7('Drink included', 'Напиток включён', 'Bao gồm đồ uống'), onTap: () => unawaited(_v7Book()))),
-      ]),
-      const SizedBox(height: 12),
-      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: _v7Rate(_v7('Monthly', 'Месяц', 'Tháng'), perDay(month),
+      _v7Pair(
+        _v7Rate(_v7('4 hours', '4 часа', '4 giờ'), _v7K(short?.priceVnd ?? 100000), 'VND',
+          compact: compact, onTap: () => _v7Menu(short?.id ?? 'coworking-four-hours')),
+        _v7Rate(_v7('Day pass', 'День', 'Vé ngày'), _v7K(day),
+          _v7('Drink included', 'Напиток включён', 'Bao gồm đồ uống'),
+          compact: compact, onTap: () => unawaited(_v7Book())),
+        gap: compact ? 16 : 0,
+      ),
+      SizedBox(height: compact ? 8 : 12),
+      _v7Pair(
+        _v7Rate(_v7('Monthly', 'Месяц', 'Tháng'), perDay(month),
           _v7('/ day', '/ день', '/ ngày'), extra: _v7Monthly(month),
-          badge: _v7('BEST VALUE', 'ВЫГОДНО', 'TIẾT KIỆM'),
-          onTap: () => _v7Menu('coworking-month'))),
-        Expanded(child: _v7Rate(_v7('Month + drink', 'Месяц + напиток', 'Tháng + đồ uống'),
-          perDay(drinks?.priceVnd ?? 3000000), _v7('/ day', '/ день', '/ ngày'), extra: _v7Monthly(drinks?.priceVnd ?? 3000000),
+          badge: _v7('BEST VALUE', 'ВЫГОДНО', 'TIẾT KIỆМ'),
+          compact: compact, onTap: () => _v7Menu('coworking-month')),
+        _v7Rate(_v7('Month + drink', 'Месяц + напиток', 'Tháng + đồ uống'),
+          perDay(drinks?.priceVnd ?? 3000000), _v7('/ day', '/ день', '/ ngày'),
+          extra: _v7Monthly(drinks?.priceVnd ?? 3000000),
           badge: _v7('A DRINK EVERY DAY', 'НАПИТОК КАЖДЫЙ ДЕНЬ', 'ĐỒ UỐNG MỖI NGÀY'),
-          onTap: () => _v7Menu(drinks?.id ?? 'coworking-month-drink'))),
-      ]),
+          compact: compact, onTap: () => _v7Menu(drinks?.id ?? 'coworking-month-drink')),
+        gap: compact ? 16 : 0,
+      ),
       const SizedBox(height: 8),
       TextButton(onPressed: () { _v7Haptic(); _v7Menu(monitor?.id ?? 'monitor-rental'); },
         style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10)),
-        child: Row(children: [Expanded(child: Text(_v7('Monitor rental', 'Аренда монитора', 'Thuê màn hình'), style: _serif(15))),
-          Text('${_v7K(monitor?.priceVnd ?? 50000)} ${_v7('/ day', '/ день', '/ ngày')}', style: _serif(15))])),
+        child: compact
+          ? Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(monitorLabel, textAlign: TextAlign.center, style: _serif(14, color: PublicPalette.inkMuted)),
+              const SizedBox(height: 4),
+              Text(monitorPrice, textAlign: TextAlign.center, style: _serif(18)),
+            ])
+          : Row(children: [Expanded(child: Text(monitorLabel, style: _serif(15))),
+              Text(monitorPrice, style: _serif(15))])),
       if (_liveStatus == null || widget.v7Catalog == null)
         TextButton(onPressed: () { unawaited(_loadPublicState()); widget.onRefreshMenu?.call(); },
           child: Text(_v7('Reference rates · refresh live prices ↻', 'Базовые тарифы · обновить цены ↻', 'Giá tham khảo · tải giá hiện tại ↻'),
@@ -262,14 +385,19 @@ extension _FramelessHome on _DailyScreenState {
       child: LayoutBuilder(builder: (context, constraints) {
         final narrow = constraints.maxWidth < 820;
         final gutter = narrow ? 16.0 : 36.0;
-        final actionHeight = narrow ? 210.0 : 440.0;
-        final artSize = narrow ? 142.0 : 345.0;
+        final actionHeight = narrow ? 232.0 : 440.0;
+        final artSize = narrow ? 120.0 : 345.0;
         final book = _V7Action(asset: 'book', label: _v7('Book', 'Забронировать', 'Đặt chỗ'),
-          onTap: () => unawaited(_v7Book()), height: actionHeight, artSize: artSize);
+          subtitle: narrow ? _v7('Today or tomorrow', 'Сегодня или завтра', 'Hôm nay hoặc ngày mai') : null,
+          onTap: () => unawaited(_v7Book()), height: actionHeight, artSize: artSize, compact: narrow);
         final coffee = _V7Action(asset: 'coffee', label: _v7('Order to your desk', 'Заказать к столу', 'Gọi đồ tại bàn'),
-          subtitle: _v7('Choose drinks from the menu', 'Выберите напитки из меню', 'Chọn đồ uống từ thực đơn'),
-          onTap: () => _v7Menu(), height: narrow ? 225 : actionHeight, artSize: artSize);
-        final wifi = _V7Wifi(key: _v7WifiKey, localization: widget.localization, onAccount: _v7Account);
+          subtitle: narrow ? _v7('Choose drinks', 'Выберите напитки', 'Chọn đồ uống')
+            : _v7('Choose drinks from the menu', 'Выберите напитки из меню', 'Chọn đồ uống từ thực đơn'),
+          onTap: () => _v7Menu(), height: actionHeight, artSize: artSize, compact: narrow);
+        final wifi = _V7Wifi(key: _v7WifiKey, localization: widget.localization, onAccount: _v7Account, compact: narrow);
+        final mobileReview = _V7Action(asset: 'review', label: _v7('Leave a review', 'Оставить отзыв', 'Đánh giá'),
+          subtitle: 'Google Maps', height: actionHeight, artSize: artSize, compact: true,
+          onTap: () => unawaited(_launch(_DailyScreenState._mapsUrl)));
         final review = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(_v7('Leave a review!', 'Оставьте отзыв!', 'Để lại đánh giá!'), style: _serif(24)),
           const SizedBox(height: 10), Text(_v7('Tell us about your experience at Evil Coworking.', 'Расскажите о вашем опыте в Evil Coworking.', 'Chia sẻ trải nghiệm tại Evil Coworking.'), style: _serif(13, color: PublicPalette.inkMuted)),
@@ -279,30 +407,43 @@ extension _FramelessHome on _DailyScreenState {
           child: Padding(padding: EdgeInsets.fromLTRB(gutter, narrow ? 16 : 24, gutter, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _v7Header(narrow), SizedBox(height: narrow ? 22 : 32),
-              if (narrow) ...[_v7Rates(), book, const Divider(height: 16, color: PublicPalette.rule), coffee] else ...[
+              if (narrow) ...[
+                _v7Rates(compact: true),
+                const Divider(height: 24, color: PublicPalette.rule),
+                _v7Pair(book, coffee),
+              ] else ...[
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: _v7Rates()), const SizedBox(width: 66), Expanded(child: _v7Drinks())]),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: book), const SizedBox(width: 66), Expanded(child: coffee)]),
               ],
               for (final booking in _bookings.where((b) => b.serviceDate == _serviceDateForOffset(0) || b.serviceDate == _serviceDateForOffset(1)))
                 _bookingCard(booking, booking.serviceDate == _serviceDateForOffset(1)),
-              const Divider(height: 28, color: PublicPalette.rule),
-              if (narrow) ...[wifi, const SizedBox(height: 24), review] else
+              Divider(height: narrow ? 24 : 28, color: PublicPalette.rule),
+              if (narrow) _v7Pair(wifi, mobileReview) else
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: wifi), const SizedBox(width: 66), Expanded(child: review)]),
-              const Divider(height: 35, color: PublicPalette.rule),
-              KeyedSubtree(key: _visitKey, child: Row(children: [Expanded(child: SizedBox(height: 132, child: const CustomPaint(painter: _LocationPlatePainter()))),
+              Divider(height: narrow ? 24 : 35, color: PublicPalette.rule),
+              KeyedSubtree(key: _visitKey, child: narrow ? Column(children: [
+                Text(_v7('Find us', 'Как нас найти', 'Địa chỉ'), textAlign: TextAlign.center, style: _serif(24)),
+                const SizedBox(height: 8),
+                Text('60 Cao Văn Bé\nVĩnh Phước · Nha Trang\nKhánh Hòa, Vietnam'.replaceAll('\n', '\n'),
+                  textAlign: TextAlign.center, style: _serif(14, color: PublicPalette.inkMuted)),
+                const SizedBox(height: 8),
+                TextButton.icon(onPressed: () { _v7Haptic(); unawaited(_launch(_DailyScreenState._directionsUrl)); },
+                  icon: const Icon(Icons.north_east, size: 15), label: Text(_v7('Directions', 'Маршрут', 'Chỉ đường'))),
+              ]) : Row(children: [Expanded(child: SizedBox(height: 132, child: const CustomPaint(painter: _LocationPlatePainter()))),
                 const SizedBox(width: 18), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_v7('Find us', 'Как нас найти', 'Địa chỉ'), style: _serif(24)), const SizedBox(height: 6),
                   Text('60 Cao Văn Bé\nVĩnh Phước · Nha Trang\nKhánh Hòa, Vietnam', style: _serif(14, color: PublicPalette.inkMuted)),
                   TextButton.icon(onPressed: () { _v7Haptic(); unawaited(_launch(_DailyScreenState._directionsUrl)); }, icon: const Icon(Icons.north_east, size: 15), label: Text(_v7('Directions', 'Маршрут', 'Chỉ đường'))),
                 ]))])),
               const Divider(height: 25, color: PublicPalette.rule), _v7Contacts(),
-              const Divider(height: 25, color: PublicPalette.rule), Text('EVIL COWORKING · NHA TRANG', style: _mono(9, color: PublicPalette.inkMuted)),
+              const Divider(height: 25, color: PublicPalette.rule), Text('EVIL COWORKING · NHA TRANG', textAlign: narrow ? TextAlign.center : TextAlign.start, style: _mono(9, color: PublicPalette.inkMuted)),
             ]))));
       }))));
 }
 
 class _V7Wifi extends StatefulWidget {
-  const _V7Wifi({super.key, required this.localization, required this.onAccount});
+  const _V7Wifi({super.key, required this.localization, required this.onAccount, this.compact = false});
+  final bool compact;
   final LocalizationController localization;
   final Future<void> Function() onAccount;
   @override
@@ -352,6 +493,9 @@ class _V7WifiState extends State<_V7Wifi> with WidgetsBindingObserver {
   }
   @override
   Widget build(BuildContext context) => _V7Action(asset: 'wifi', label: 'Wi-Fi',
-    subtitle: _busy ? '…' : _signedIn ? _t('Connect', 'Подключиться', 'Kết nối') : _t('Sign in to see Wi-Fi details', 'Войдите, чтобы получить доступ к Wi-Fi', 'Đăng nhập để xem thông tin Wi-Fi'),
-    height: 155, artSize: 82, onTap: () => unawaited(_open()));
+    subtitle: _busy ? '…' : _signedIn ? _t('Connect', 'Подключиться', 'Kết nối')
+      : widget.compact ? _t('Sign in to connect', 'Войдите для доступа', 'Đăng nhập để kết nối')
+      : _t('Sign in to see Wi-Fi details', 'Войдите, чтобы получить доступ к Wi-Fi', 'Đăng nhập để xem thông tin Wi-Fi'),
+    height: widget.compact ? 232 : 155, artSize: widget.compact ? 120 : 82,
+    compact: widget.compact, onTap: () => unawaited(_open()));
 }
