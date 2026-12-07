@@ -530,7 +530,10 @@ class _MenuScreenState extends State<MenuScreen>
     final groups = [...enabledGroups.where((g)=>g.id!='coworking'),
       ...enabledGroups.where((g)=>g.id=='coworking')];
     final menuWidth = wide ? limits.maxWidth-v12OrderSidebarWidth(limits.maxWidth)-49 : limits.maxWidth;
-    final columns = menuWidth >= 760 ? 2 : 1;
+    // Keep each tile wide enough for the two 44px quantity controls.
+    // Size the grid from its own available space, excluding the fixed cart.
+    final columns = menuWidth >= 600 ? 3 : menuWidth >= 320 ? 2 : 1;
+    const gap = 10.0;
     final cart = wide ? _v12CartHeading() : _v12CartBar();
     final cartAction = widget.v12ActionKey == null ? cart :
       V12ActionSlot(actionKey:widget.v12ActionKey!,child:cart);
@@ -575,11 +578,17 @@ class _MenuScreenState extends State<MenuScreen>
                 child:Text(group.name.resolve(language),style:_serif(19)
                   .copyWith(fontWeight:FontWeight.w600,letterSpacing:-.4)));
             }
-            if(columns==1) return _v12Product(items.first);
-            return Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Expanded(child:_v12Product(items.first)),const SizedBox(width:24),
-              Expanded(child:items.length>1?_v12Product(items[1]):const SizedBox()),
-            ]);
+            return Padding(
+              padding:const EdgeInsets.only(bottom:gap),
+              child:IntrinsicHeight(child:Row(
+                crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                  for(var i=0;i<columns;i++) ...[
+                    if(i>0) const SizedBox(width:gap),
+                    Expanded(child:i<items.length
+                      ? _v12Product(items[i]) : const SizedBox.shrink()),
+                  ],
+                ])));
+
           }),
       ));
   });
@@ -589,39 +598,61 @@ class _MenuScreenState extends State<MenuScreen>
     final quantity=_cart.where((line)=>line.item.id==item.id).fold<int>(0,(sum,line)=>sum+line.quantity);
     final enabled=!_checkingOut&&!_editingItem;
     final description=item.descriptionFor(lang);
-    return Container(
-      decoration:const BoxDecoration(border:Border(bottom:BorderSide(color:PublicPalette.rule))),
-      child:Row(crossAxisAlignment:CrossAxisAlignment.center,children:[
-        Expanded(child:InkWell(key:ValueKey('menu-item-${item.id}'),
-          onTap:enabled?()=>_addItem(item):null,
-          child:Padding(padding:const EdgeInsets.symmetric(vertical:16),
-            child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text(item.nameFor(lang),style:_serif(17,height:1.3)
-                .copyWith(fontWeight:FontWeight.w500,letterSpacing:-.25)),
-              if(description!=null)...[const SizedBox(height:5),
-                Text(description,style:_serif(12,height:1.45,color:PublicPalette.inkMuted))],
-              const SizedBox(height:6),
-              Text((item.hasVariablePrice?_copy('from')+' ':'')+_money(item.priceVnd),
-                style:_serif(13).copyWith(fontWeight:FontWeight.w500)),
-            ])))),
-        const SizedBox(width:8),
-        if(quantity>0)...[
-          IconButton(key:ValueKey('menu-remove-${item.id}'),tooltip:_copy('remove'),
-            onPressed:enabled?()=>_removeItem(item):null,
-            style:IconButton.styleFrom(minimumSize:const Size(44,44),
-              side:const BorderSide(color:PublicPalette.rule),shape:const RoundedRectangleBorder()),
-            icon:const Icon(Icons.remove,size:18)),
-          SizedBox(width:25,child:Text('$quantity',textAlign:TextAlign.center,
-            style:_serif(14).copyWith(fontWeight:FontWeight.w600))),
-        ],
-        IconButton(key:ValueKey('v12-add-${item.id}'),tooltip:_copy('add'),
-          onPressed:enabled?()=>_addItem(item):null,
-          style:IconButton.styleFrom(minimumSize:const Size(44,44),
-            foregroundColor:quantity>0?PublicPalette.paper:PublicPalette.ink,
-            backgroundColor:quantity>0?PublicPalette.ink:PublicPalette.paper,
-            side:const BorderSide(color:PublicPalette.ink),shape:const RoundedRectangleBorder()),
-          icon:const Icon(Icons.add,size:19)),
-      ]));
+    final selected=quantity>0;
+    return Material(
+      key:ValueKey('v12-product-card-${item.id}'),
+      color:PublicPalette.paper,
+      shape:RoundedRectangleBorder(side:BorderSide(
+        color:selected?PublicPalette.ink:PublicPalette.rule)),
+      clipBehavior:Clip.antiAlias,
+      child:InkWell(
+        key:ValueKey('menu-item-${item.id}'),
+        onTap:enabled?()=>_addItem(item):null,
+        child:Padding(
+          padding:const EdgeInsets.all(10),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(item.nameFor(lang),style:_serif(16,height:1.3)
+              .copyWith(fontWeight:FontWeight.w600,letterSpacing:-.25)),
+            if(description!=null&&description.isNotEmpty)...[
+              const SizedBox(height:4),
+              Text(description,style:_serif(12,height:1.4,color:PublicPalette.inkMuted)),
+            ],
+            const SizedBox(height:6),
+            Text((item.hasVariablePrice?_copy('from')+' ':'')+_money(item.priceVnd),
+              style:_serif(13,color:PublicPalette.inkMuted)
+                .copyWith(fontWeight:FontWeight.w500)),
+            const SizedBox(height:10),
+            const Spacer(),
+            Row(mainAxisAlignment:MainAxisAlignment.end,children:[
+              if(selected)...[
+                IconButton(key:ValueKey('menu-remove-${item.id}'),tooltip:_copy('remove'),
+                  onPressed:enabled?()=>_removeItem(item):null,
+                  style:IconButton.styleFrom(
+                    minimumSize:const Size(44,44),
+                    padding:EdgeInsets.zero,
+                    tapTargetSize:MaterialTapTargetSize.shrinkWrap,
+                    side:const BorderSide(color:PublicPalette.rule),
+                    shape:const RoundedRectangleBorder()),
+                  icon:const Icon(Icons.remove,size:18)),
+                Expanded(child:Text('$quantity',textAlign:TextAlign.center,
+                  style:_serif(14).copyWith(fontWeight:FontWeight.w600))),
+              ],
+              IconButton(key:ValueKey('v12-add-${item.id}'),tooltip:_copy('add'),
+                onPressed:enabled?()=>_addItem(item):null,
+                style:IconButton.styleFrom(
+                  minimumSize:const Size(44,44),
+                  padding:EdgeInsets.zero,
+                  tapTargetSize:MaterialTapTargetSize.shrinkWrap,
+                  foregroundColor:selected?PublicPalette.paper:PublicPalette.ink,
+                  backgroundColor:selected?PublicPalette.ink:PublicPalette.paperDeep,
+                  side:BorderSide(color:selected?PublicPalette.ink:PublicPalette.rule),
+                  shape:const RoundedRectangleBorder()),
+                icon:const Icon(Icons.add,size:19)),
+            ]),
+          ]),
+        ),
+      ),
+    );
   }
 
   Widget _v12CartHeading() {

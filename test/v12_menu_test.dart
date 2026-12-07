@@ -22,6 +22,8 @@ class _CategorizedApi extends CheckoutApi {
     return MenuCatalog.fromJson({'groups':[
       {'id':'classic','name':'Classic coffee','items':[
         {'id':'coffee','name':'Coffee','priceVnd':45000},
+        {'id':'espresso','name':'Espresso','priceVnd':45000},
+        {'id':'latte','name':'Latte','priceVnd':45000},
       ]},
       {'id':'drinks','name':'Cold drinks','items':[
         {'id':'cola','name':'Cola','priceVnd':30000},
@@ -51,7 +53,7 @@ void setViewport(WidgetTester tester,double width) {
 
 void main() {
   for(final width in [320.0,390.0,768.0,1024.0,1440.0]) {
-    testWidgets('V12 continuous menu, quantity, sticky cart and direct QR at $width',(tester) async {
+    testWidgets('V12 responsive product grid, quantity, sticky cart and direct QR at $width',(tester) async {
       setViewport(tester,width);
       final api=_CategorizedApi();
       final locale=LocalizationController();
@@ -70,6 +72,25 @@ void main() {
       expect(find.byType(RefreshIndicator),findsNothing);
       expect(find.byKey(const ValueKey('menu-item-coffee')),findsOneWidget);
       expect(find.byKey(const ValueKey('menu-item-cola')),findsOneWidget);
+      final firstCard=tester.getRect(find.byKey(const ValueKey('v12-product-card-coffee')));
+      final secondCard=tester.getRect(find.byKey(const ValueKey('v12-product-card-espresso')));
+      final thirdCard=tester.getRect(find.byKey(const ValueKey('v12-product-card-latte')));
+      expect(secondCard.top,firstCard.top);
+      expect(secondCard.left,greaterThan(firstCard.right));
+      expect(secondCard.height,firstCard.height);
+      expect(secondCard.width,closeTo(firstCard.width,0.01));
+      if(width>=1024) {
+        expect(thirdCard.top,firstCard.top);
+        expect(thirdCard.left,greaterThan(secondCard.right));
+      } else {
+        expect(thirdCard.top,greaterThan(firstCard.bottom));
+      }
+      if(width>=700) {
+        final sidebar=tester.getRect(find.byKey(const ValueKey('v12-cart-sidebar')));
+        expect(sidebar.left,greaterThan(firstCard.right));
+      }
+      await tester.ensureVisible(find.byKey(const ValueKey('v12-add-cola')));
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('v12-add-cola')));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('v12-add-cola')));
@@ -114,6 +135,8 @@ void main() {
     expect(tester.getRect(list).top,lessThan(100));
     expect(find.byKey(const ValueKey('menu-item-drink-29')),findsNothing);
     for(final kind in [PointerDeviceKind.touch,PointerDeviceKind.mouse]) {
+      controller.jumpTo(0);
+      await tester.pumpAndSettle();
       final before=controller.offset;
       final bounds=tester.getRect(list);
       final gesture=await tester.startGesture(
@@ -121,7 +144,7 @@ void main() {
       await gesture.moveBy(const Offset(0,-120));
       await tester.pump(const Duration(milliseconds:16));
       await gesture.moveBy(const Offset(0,-220));
-      await tester.pump(const Duration(milliseconds:16));
+      await tester.pump(const Duration(milliseconds:180));
       await gesture.up();
       await tester.pumpAndSettle();
       expect(controller.offset,greaterThan(before+100));
