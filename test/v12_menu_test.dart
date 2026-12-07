@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:evil_space/app_route.dart';
 import 'package:evil_space/app_router.dart';
 import 'package:evil_space/brand_surface.dart';
@@ -28,6 +30,18 @@ class _CategorizedApi extends CheckoutApi {
   }
 }
 
+class _LongMenuApi extends CheckoutApi {
+  @override
+  Future<MenuCatalog> menu() async => MenuCatalog.fromJson({'groups':[
+    {'id':'classic','name':'Classic coffee','items':[
+      for(var i=0;i<30;i++) {'id':'drink-$i','name':'Drink $i','priceVnd':45000},
+    ]},
+    {'id':'cold','name':'Cold drinks','items':[
+      {'id':'cola','name':'Cola','priceVnd':30000},
+    ]},
+  ]});
+}
+
 void setViewport(WidgetTester tester,double width) {
   tester.view.devicePixelRatio=1;
   tester.view.physicalSize=Size(width,844);
@@ -37,7 +51,7 @@ void setViewport(WidgetTester tester,double width) {
 
 void main() {
   for(final width in [320.0,390.0,768.0,1024.0,1440.0]) {
-    testWidgets('V12 categories, quantity, sticky cart and direct QR at $width',(tester) async {
+    testWidgets('V12 continuous menu, quantity, sticky cart and direct QR at $width',(tester) async {
       setViewport(tester,width);
       final api=_CategorizedApi();
       final locale=LocalizationController();
@@ -49,10 +63,12 @@ void main() {
       expect(api.creates,isEmpty);
       final pay=find.byKey(const ValueKey('menu-pay'));
       final position=tester.getRect(pay);
-      await tester.ensureVisible(find.byKey(const ValueKey('v12-category-drinks')));
-      await tester.tap(find.byKey(const ValueKey('v12-category-drinks')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('menu-item-coffee')),findsNothing);
+      expect(find.byKey(const ValueKey('v12-category-drinks')),findsNothing);
+      expect(find.byKey(const ValueKey('v12-category-all')),findsNothing);
+      expect(find.text('Coffee.'),findsNothing);
+      expect(find.text('Delivered to your desk'),findsNothing);
+      expect(find.byType(RefreshIndicator),findsNothing);
+      expect(find.byKey(const ValueKey('menu-item-coffee')),findsOneWidget);
       expect(find.byKey(const ValueKey('menu-item-cola')),findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('v12-add-cola')));
       await tester.pump();
@@ -83,6 +99,40 @@ void main() {
       locale.dispose();
     });
   }
+
+  testWidgets('V12 swipe and mouse drag move the list without moving the order bar',(tester) async {
+    setViewport(tester,390);
+    final api=_LongMenuApi();
+    final locale=LocalizationController();
+    await tester.pumpWidget(MaterialApp(home:MenuScreen(
+      api:api,localization:locale,onBack:(){},embeddedV12:true)));
+    await tester.pumpAndSettle();
+    final list=find.byKey(const ValueKey('menu-list'));
+    final order=find.byKey(const ValueKey('menu-pay'));
+    final position=tester.getRect(order);
+    final controller=tester.widget<ListView>(list).controller!;
+    expect(tester.getRect(list).top,lessThan(100));
+    expect(find.byKey(const ValueKey('menu-item-drink-29')),findsNothing);
+    for(final kind in [PointerDeviceKind.touch,PointerDeviceKind.mouse]) {
+      final before=controller.offset;
+      final bounds=tester.getRect(list);
+      final gesture=await tester.startGesture(
+        Offset(bounds.left+60,bounds.top+300),kind:kind);
+      await gesture.moveBy(const Offset(0,-120));
+      await tester.pump(const Duration(milliseconds:16));
+      await gesture.moveBy(const Offset(0,-220));
+      await tester.pump(const Duration(milliseconds:16));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(controller.offset,greaterThan(before+100));
+      expect(tester.getRect(order),position);
+    }
+    expect(api.creates,isEmpty);
+    expect(tester.widget<TextButton>(order).onPressed,isNull);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox());
+    locale.dispose();
+  });
 
   testWidgets('V12 configuration keeps options and one live price',(tester) async {
     setViewport(tester,390);

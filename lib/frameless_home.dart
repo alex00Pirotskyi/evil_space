@@ -356,20 +356,13 @@ extension _FramelessHome on _DailyScreenState {
         style:IconButton.styleFrom(minimumSize:const Size(44,44),
           shape:const RoundedRectangleBorder(),foregroundColor:PublicPalette.ink)),
       order:order,
-      content:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Text(_v7('Coffee.','Кофе.','Cà phê.'),
-          style:_v12Type(wide?48:32,height:1.12,spacing:wide?-2.5:-1.5,weight:FontWeight.w600)),
-        const SizedBox(height:6),
-        Text(_v7('Delivered to your desk','Доставка к вашему столу','Phục vụ tận bàn'),
-          style:_v12Type(14,color:PublicPalette.inkMuted,height:1.4)),
-        const SizedBox(height:17),const Divider(height:1,color:PublicPalette.rule),
-        Expanded(child:SingleChildScrollView(child:Padding(padding:const EdgeInsets.symmetric(vertical:20),
-          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(_v7('Loading the live menu…','Загружаем меню…','Đang tải thực đơn…'),
-              style:_v12Type(15,color:PublicPalette.inkMuted)),
-            const SizedBox(height:12),
-            TextButton(onPressed:widget.onRefreshMenu,child:Text(_v7('Refresh menu','Обновить меню','Tải lại thực đơn'),style:_v12Type(13))),
-          ]))))]),
+      content:SingleChildScrollView(child:Padding(padding:const EdgeInsets.symmetric(vertical:20),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(_v7('Loading the live menu…','Загружаем меню…','Đang tải thực đơn…'),
+            style:_v12Type(15,color:PublicPalette.inkMuted)),
+          const SizedBox(height:12),
+          TextButton(onPressed:widget.onRefreshMenu,child:Text(_v7('Refresh menu','Обновить меню','Tải lại thực đơn'),style:_v12Type(13))),
+        ]))),
       details:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Expanded(child:Center(child:Text(_v7('Choose a drink','Выберите напиток','Chọn đồ uống'),
           style:_v12Type(14,color:PublicPalette.inkMuted)))),

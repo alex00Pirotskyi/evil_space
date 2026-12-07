@@ -22,16 +22,15 @@ class V12OrderLayout extends StatelessWidget {
       Row(key: const ValueKey('v12-mobile-order-bar'), children: [
         back, const SizedBox(width: 10), Expanded(child: order),
       ]),
-      const SizedBox(height: 14),
+      const SizedBox(height: 8),
       const Divider(height: 1, color: PublicPalette.rule),
-      const SizedBox(height: 18),
       Expanded(child: content),
     ]);
     return Padding(padding: const EdgeInsets.only(top: 24, bottom: 18),
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Align(alignment: Alignment.centerLeft, child: back),
-          const SizedBox(height: 18),
+          const Divider(height: 1, color: PublicPalette.rule),
           Expanded(child: content),
         ])),
         const SizedBox(width: 24),

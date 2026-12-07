@@ -63,7 +63,9 @@ void main() {
       expect(find.byKey(const ValueKey('v12-shared-flight')),findsOneWidget);
       await tester.pumpAndSettle();
       expect(route,AppRoute.menu);
-      expect(find.text('Coffee.'),findsOneWidget);
+      expect(find.text('Coffee.'),findsNothing);
+      expect(find.text('Delivered to your desk'),findsNothing);
+      expect(find.text('Loading the live menu…'),findsOneWidget);
       expect(header,findsNothing);
       expect(find.byKey(const ValueKey('v12-mobile-order-bar')),width<768?findsOneWidget:findsNothing);
       expect(find.byKey(const ValueKey('v12-cart-sidebar')),width>=768?findsOneWidget:findsNothing);

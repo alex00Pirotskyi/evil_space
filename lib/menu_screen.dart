@@ -203,7 +203,6 @@ class _MenuScreenState extends State<MenuScreen>
   final _menuScroll = ScrollController();
   final Map<String, GlobalKey> _groupAnchors = {};
   String? _selectedCategoryId;
-  String? _v12SelectedGroup;
   final _checkoutKey = GlobalKey<_LiveCheckoutSheetState>();
   late final AnimationController _paymentTransition;
   final _qrSlotKey = GlobalKey();
@@ -525,41 +524,26 @@ class _MenuScreenState extends State<MenuScreen>
 
   Widget _v12MenuView(MenuCatalog? menu) => LayoutBuilder(builder: (context, limits) {
     final wide = v12WideOrder(limits.maxWidth);
-    final narrow = !wide;
     final language = widget.localization.language.code;
     final enabledGroups = menu?.groups.where((g) => g.items.any((i) => i.enabled)).toList()
       ?? const <MenuGroup>[];
     final groups = [...enabledGroups.where((g)=>g.id!='coworking'),
       ...enabledGroups.where((g)=>g.id=='coworking')];
-    final selected = groups.any((g)=>g.id==_v12SelectedGroup) ? _v12SelectedGroup : null;
-    final visible = selected==null ? groups : groups.where((g)=>g.id==selected).toList();
     final menuWidth = wide ? limits.maxWidth-v12OrderSidebarWidth(limits.maxWidth)-49 : limits.maxWidth;
     final columns = menuWidth >= 760 ? 2 : 1;
     final cart = wide ? _v12CartHeading() : _v12CartBar();
     final cartAction = widget.v12ActionKey == null ? cart :
       V12ActionSlot(actionKey:widget.v12ActionKey!,child:cart);
 
-    void select(String? id) {
-      if (id == selected) return;
-      v7Haptic();
-      setState(()=>_v12SelectedGroup=id);
-      if (_menuScroll.hasClients) _menuScroll.jumpTo(0);
-    }
-
-    Widget filter(String? id, String label) {
-      final active = id == selected;
-      return Semantics(selected:active,button:true,
-        child:TextButton(key:ValueKey('v12-category-${id??"all"}'),
-          onPressed:()=>select(id),
-          style:TextButton.styleFrom(
-            padding:const EdgeInsets.symmetric(horizontal:14,vertical:10),
-            minimumSize:const Size(44,44),
-            foregroundColor:active?PublicPalette.paper:PublicPalette.ink,
-            backgroundColor:active?PublicPalette.ink:PublicPalette.paper,
-            side:BorderSide(color:active?PublicPalette.ink:PublicPalette.rule),
-            shape:const RoundedRectangleBorder()),
-          child:Text(label,style:_serif(13,color:active?PublicPalette.paper:PublicPalette.ink)
-            .copyWith(fontWeight:FontWeight.w500))));
+    // Each heading and each product row is a lazy list entry. There are no
+    // nested horizontal scrollers or pull-to-refresh gesture on V12.
+    final rows = <(MenuGroup, List<MenuItem>?)>[];
+    for (final group in groups) {
+      rows.add((group, null));
+      final items = group.items.where((item) => item.enabled).toList(growable: false);
+      for (var i=0; i<items.length; i+=columns) {
+        rows.add((group, items.sublist(i,min(i+columns,items.length))));
+      }
     }
 
     return V12OrderLayout(
@@ -569,51 +553,35 @@ class _MenuScreenState extends State<MenuScreen>
           shape:const RoundedRectangleBorder(),foregroundColor:PublicPalette.ink)),
       order:cartAction,
       details:wide?_v12CartDetails():const SizedBox.shrink(),
-      content:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Text(_v12Copy('Coffee.','Кофе.','Cà phê.'),
-        style:_serif(narrow?32:48,height:1.12)
-          .copyWith(fontWeight:FontWeight.w600,letterSpacing:narrow?-1.5:-2.5)),
-      const SizedBox(height:6),
-      Text(_v12Copy('Delivered to your desk','Доставка к вашему столу','Phục vụ tận bàn'),
-        style:_serif(14,color:PublicPalette.inkMuted,height:1.4)),
-      const SizedBox(height:17),
-      if(groups.isNotEmpty) ...[
-        SingleChildScrollView(scrollDirection:Axis.horizontal,
-          child:Row(children:[
-            filter(null,_v12Copy('All','Все','Tất cả')),
-            for(final g in groups)...[const SizedBox(width:8),filter(g.id,g.name.resolve(language))],
-          ])),
-        const SizedBox(height:15),
-      ],
-      const Divider(height:1,color:PublicPalette.rule),
-      Expanded(child:RefreshIndicator(color:PublicPalette.ink,onRefresh:_load,
+      content:ScrollConfiguration(
+        behavior:ScrollConfiguration.of(context).copyWith(dragDevices:{
+          ...ScrollConfiguration.of(context).dragDevices,
+          PointerDeviceKind.touch, PointerDeviceKind.mouse, PointerDeviceKind.stylus,
+        }),
         child:ListView.builder(
           key:const ValueKey('menu-list'),controller:_menuScroll,
-          physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.only(bottom:16),
-          itemCount:visible.isEmpty?1:visible.length,
+          primary:false, padding:const EdgeInsets.only(bottom:24),
+          itemCount:rows.isEmpty?1:rows.length,
           itemBuilder:(context,index) {
-            if(visible.isEmpty) return Padding(padding:const EdgeInsets.symmetric(vertical:20),
+            if(rows.isEmpty) return Padding(padding:const EdgeInsets.symmetric(vertical:20),
               child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Text(_error??(_loading?_v12Copy('Loading the live menu…','Загружаем меню…','Đang tải thực đơn…'):_copy('empty')),
                   style:_serif(15,color:PublicPalette.inkMuted)),
                 if(!_loading)TextButton(onPressed:_load,child:Text(_copy('retry'))),
               ]));
-            final group=visible[index];
-            final items=group.items.where((i)=>i.enabled).toList(growable:false);
-            return Padding(padding:EdgeInsets.only(top:index==0?20:26,bottom:8),
-              child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                Text(group.name.resolve(language),style:_serif(19)
-                  .copyWith(fontWeight:FontWeight.w600,letterSpacing:-.4)),
-                const SizedBox(height:10),
-                for(var k=0;k<items.length;k+=columns)
-                  if(columns==1)_v12Product(items[k]) else Row(
-                    crossAxisAlignment:CrossAxisAlignment.start,children:[
-                      Expanded(child:_v12Product(items[k])),const SizedBox(width:24),
-                      Expanded(child:k+1<items.length?_v12Product(items[k+1]):const SizedBox()),
-                    ]),
-              ]));
-          }))),
-    ]));
+            final (group, items)=rows[index];
+            if(items==null) {
+              return Padding(padding:EdgeInsets.only(top:index==0?12:24,bottom:4),
+                child:Text(group.name.resolve(language),style:_serif(19)
+                  .copyWith(fontWeight:FontWeight.w600,letterSpacing:-.4)));
+            }
+            if(columns==1) return _v12Product(items.first);
+            return Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Expanded(child:_v12Product(items.first)),const SizedBox(width:24),
+              Expanded(child:items.length>1?_v12Product(items[1]):const SizedBox()),
+            ]);
+          }),
+      ));
   });
 
   Widget _v12Product(MenuItem item) {
