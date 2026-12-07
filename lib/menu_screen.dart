@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'brand_surface.dart';
@@ -1378,9 +1379,33 @@ class _V12ProductButton extends StatefulWidget {
 
 class _V12ProductButtonState extends State<_V12ProductButton> {
   final _states=WidgetStatesController();
+  bool _pressed=false;
+
+  @override
+  void initState() {
+    super.initState();
+    _states.addListener(_syncPress);
+  }
+
+  void _syncPress() {
+    void update() {
+      if (!mounted) return;
+      final pressed=_states.value.contains(WidgetState.pressed);
+      if (pressed!=_pressed) setState(()=>_pressed=pressed);
+    }
+    // A Material button may update its controller while rebuilding (e.g.
+    // when a customization sheet disables it). Never mark an ancestor
+    // dirty during that build; synchronize its press state after the frame.
+    if (SchedulerBinding.instance.schedulerPhase==SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_)=>update());
+    } else {
+      update();
+    }
+  }
 
   @override
   void dispose() {
+    _states.removeListener(_syncPress);
     _states.dispose();
     super.dispose();
   }
@@ -1389,13 +1414,10 @@ class _V12ProductButtonState extends State<_V12ProductButton> {
   Widget build(BuildContext context) {
     final background=widget.selected?const Color(0xFF515256):PublicPalette.ink;
     final reduceMotion=MediaQuery.disableAnimationsOf(context);
-    return ValueListenableBuilder<Set<WidgetState>>(
-      valueListenable:_states,
-      builder:(context,states,child)=>AnimatedScale(
-        scale: !reduceMotion && states.contains(WidgetState.pressed) ? 0.97 : 1.0,
-        duration:reduceMotion?Duration.zero:const Duration(milliseconds:100),
-        curve:Curves.easeOutCubic,
-        child:child),
+    return AnimatedScale(
+      scale: !reduceMotion && _pressed ? 0.97 : 1.0,
+      duration:reduceMotion?Duration.zero:const Duration(milliseconds:100),
+      curve:Curves.easeOutCubic,
       child:TextButton(
         key:widget.buttonKey,
         statesController:_states,
