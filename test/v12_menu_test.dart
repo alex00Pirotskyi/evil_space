@@ -12,7 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'menu_live_checkout_test.dart' show CheckoutApi;
-import 'menu_options_flow_test.dart' show OptionsApi;
 
 class _CategorizedApi extends CheckoutApi {
   int menuRequests=0;
@@ -29,6 +28,35 @@ class _CategorizedApi extends CheckoutApi {
         {'id':'cola','name':'Cola','priceVnd':30000},
       ]},
     ]});
+  }
+}
+
+class _SizeOnlyApi extends CheckoutApi {
+  @override
+  Future<MenuCatalog> menu() async=>MenuCatalog.fromJson({'groups':[
+    {'id':'coffee','name':'Classic coffee','items':[
+      {'id':'americano','name':'Americano','priceVnd':45000,'options':[
+        {'id':'size','type':'single','name':'Size','required':true,'default':'s','values':[
+          {'id':'s','name':'S'},{'id':'l','name':'L','priceDeltaVnd':15000}]},
+        {'id':'shots','type':'dots','name':'Shots','min':1,'max':3,'default':1,'pricePerStepVnd':15000},
+        {'id':'extras','type':'multiple','name':'Extras','values':[
+          {'id':'syrup','name':'Syrup','priceDeltaVnd':10000}]},
+      ]},
+      {'id':'flat-white','name':'Flat White','priceVnd':70000,'options':[
+        {'id':'shots','type':'dots','name':'Shots','min':1,'max':3,'default':1,'pricePerStepVnd':15000}]},
+    ]},
+    {'id':'drinks','name':'Drinks','items':[
+      {'id':'energy-drink','name':'Energy Drink','priceVnd':45000,'options':[
+        {'id':'brand','type':'single','name':'Choose brand','required':true,'values':[
+          {'id':'monster','name':'Monster'},{'id':'red-bull','name':'Red Bull','priceDeltaVnd':5000}]}]},
+    ]},
+  ]});
+  List<MenuCartRequestLine>? submitted;
+  @override
+  Future<MenuOrderPayment> createCartOrder(List<MenuCartRequestLine> cart,{
+    int? promoGrantId,String? paymentToken}) async {
+    submitted=cart;
+    return super.createCartOrder(cart,promoGrantId:promoGrantId,paymentToken:paymentToken);
   }
 }
 
@@ -179,31 +207,60 @@ void main() {
     locale.dispose();
   });
 
-  testWidgets('V12 configuration keeps options and one live price',(tester) async {
-    setViewport(tester,390);
-    final locale=LocalizationController();
-    final api=OptionsApi();
-    await tester.pumpWidget(MaterialApp(home:MenuScreen(api:api,
-      localization:locale,onBack:(){},embeddedV12:true)));
-    await tester.pumpAndSettle();
-    final americano=find.byKey(const ValueKey('menu-item-americano'));
-    await tester.tap(americano);
-    await tester.pumpAndSettle();
-    final add=find.byKey(const ValueKey('v12-add-configured'));
-    expect(add,findsOneWidget);
-    expect(find.descendant(of:add,matching:find.text('40,000 VND')),findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('v12-option-milk-milk')));
-    await tester.pump();
-    expect(find.descendant(of:add,matching:find.text('45,000 VND')),findsOneWidget);
-    await tester.tap(add);
-    await tester.pumpAndSettle();
-    expect(find.descendant(of:find.byKey(const ValueKey('menu-pay')),
-      matching:find.text('45,000 VND')),findsOneWidget);
-    expect(api.ordered,isNull);
-    expect(tester.takeException(),isNull);
-    await tester.pumpWidget(const SizedBox());
-    locale.dispose();
-  });
+  for(final width in [390.0,1440.0]) {
+    testWidgets('V12 two exact size prices, no extra customizations, direct brand products at $width',(tester) async {
+      setViewport(tester,width);
+      final locale=LocalizationController();
+      final api=_SizeOnlyApi();
+      await tester.pumpWidget(MaterialApp(home:MenuScreen(api:api,
+        localization:locale,onBack:(){},embeddedV12:true)));
+      await tester.pumpAndSettle();
+      final americano=find.byKey(const ValueKey('menu-item-americano'));
+      expect(find.descendant(of:americano,matching:find.text('S 45k · L 60k VND')),findsOneWidget);
+      expect(find.textContaining('From '),findsNothing);
+      await tester.tap(americano);
+      await tester.pumpAndSettle();
+      expect(find.text('Choose size'),findsOneWidget);
+      expect(find.text('Shots'),findsNothing);
+      expect(find.text('Extras'),findsNothing);
+      expect(find.text('Syrup'),findsNothing);
+      final small=find.byKey(const ValueKey('v12-option-size-s'));
+      final large=find.byKey(const ValueKey('v12-option-size-l'));
+      expect(find.descendant(of:small,matching:find.text('45,000 VND')),findsOneWidget);
+      expect(find.descendant(of:large,matching:find.text('60,000 VND')),findsOneWidget);
+      await tester.tap(large);
+      await tester.pumpAndSettle();
+      expect(find.text('Choose size'),findsNothing);
+      expect(find.text('60,000 VND'),findsWidgets);
+      expect(api.submitted,isNull);
+      final red=find.byKey(const ValueKey('menu-item-energy-drink-red-bull'));
+      await tester.ensureVisible(red);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of:red,matching:find.text('Red Bull')),findsOneWidget);
+      await tester.tap(red);
+      await tester.pumpAndSettle();
+      expect(find.text('Choose brand'),findsNothing);
+      expect(find.text('110,000 VND'),findsWidgets);
+      final flat=find.byKey(const ValueKey('menu-item-flat-white'));
+      await tester.ensureVisible(flat);
+      await tester.pumpAndSettle();
+      await tester.tap(flat);
+      await tester.pumpAndSettle();
+      expect(find.text('Shots'),findsNothing);
+      expect(find.text('180,000 VND'),findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('menu-pay')));
+      await tester.pumpAndSettle();
+      final submitted=api.submitted!;
+      expect(submitted.first.itemId,'americano');
+      expect(submitted.first.options,{'size':'l'});
+      expect(submitted[1].itemId,'energy-drink');
+      expect(submitted[1].options,{'brand':'red-bull'});
+      expect(submitted[2].options,isEmpty);
+      expect(tester.takeException(),isNull);
+      await tester.pumpWidget(const SizedBox());
+      locale.dispose();
+    });
+  }
 
   if(evilFrameless) {
     testWidgets('V12 home defers live catalog and loads it only on demand',(tester) async {

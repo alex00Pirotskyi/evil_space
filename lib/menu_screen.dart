@@ -314,9 +314,14 @@ class _MenuScreenState extends State<MenuScreen>
     }
   }
 
-  Future<void> _addItem(MenuItem item, {String? initialSize}) async {
+  Future<void> _addItem(MenuItem item, {String? initialSize,
+      MenuOptionValue? directChoice}) async {
     if (_checkingOut || _editingItem) return;
     if (evilFrameless) v7Haptic();
+    if (widget.embeddedV12) {
+      await _addV12Item(item,directChoice:directChoice);
+      return;
+    }
     if (!item.hasOptions) {
       final existing = _cart.indexWhere(
         (line) => line.item.id == item.id && line.options.isEmpty,
@@ -342,52 +347,74 @@ class _MenuScreenState extends State<MenuScreen>
     }
 
     setState(() => _editingItem = true);
-    Widget options(BuildContext _) => _ItemOptionsSheet(
-      item: item, initialSize: initialSize,
-      languageCode: widget.localization.language.code,
-      addLabel: _copy('add_to_cart'), cancelLabel: _copy('cancel'),
-      compactV12: widget.embeddedV12,
-    );
-    final _ConfiguredItem? configured;
-    if (!widget.embeddedV12) {
-      configured = await _showMenuSheet<_ConfiguredItem>(context, builder: options);
-    } else if (MediaQuery.sizeOf(context).width < 820) {
-      configured = await showModalBottomSheet<_ConfiguredItem>(
-        context: context, isScrollControlled: true, useSafeArea: true,
-        backgroundColor: PublicPalette.paper, shape: const RoundedRectangleBorder(),
-        builder: (sheetContext) => SizedBox(
-          height: MediaQuery.sizeOf(sheetContext).height * .88,
-          child: options(sheetContext)));
-    } else {
-      configured = await showDialog<_ConfiguredItem>(context: context,
-        builder: (dialogContext) => Dialog(
-          backgroundColor: PublicPalette.paper, shape: const RoundedRectangleBorder(),
-          child: SizedBox(width: 520, height: min(680.0, MediaQuery.sizeOf(dialogContext).height * .88),
-            child: options(dialogContext))));
-    }
+    final configured=await _showMenuSheet<_ConfiguredItem>(context,
+      builder:(_)=>_ItemOptionsSheet(
+        item:item,initialSize:initialSize,
+        languageCode:widget.localization.language.code,
+        addLabel:_copy('add_to_cart'),cancelLabel:_copy('cancel')));
     if (!mounted) return;
-    setState(() => _editingItem = false);
-    if (configured == null) return;
-    // Capture the promoted value, not the branch-assigned nullable variable.
-    final selection = configured;
+    setState(()=>_editingItem=false);
+    if (configured!=null) _commitSelection(item,configured);
+  }
 
-    final key = _selectionKey(item.id, selection.options);
-    final existing = _cart.indexWhere((line) => line.key == key);
-    setState(() {
-      if (existing >= 0) {
-        final line = _cart[existing];
-        if (line.quantity < 20) {
-          _cart[existing] = line.copyWith(quantity: line.quantity + 1);
-        }
+  // The customer chooses only a size. For packaged drinks, each flavor or
+  // brand is a distinct product tile; its original catalog ID is retained.
+  Future<void> _addV12Item(MenuItem source,{MenuOptionValue? directChoice}) async {
+    final item=_v12SimpleItem(source);
+    final option=item.options.firstOrNull;
+    if(option==null) {
+      _commitSelection(item,_ConfiguredItem(options:const {},unitPriceVnd:item.priceVnd));
+      return;
+    }
+    _ConfiguredItem configuredFor(MenuOptionValue value)=>_ConfiguredItem(
+      options:{option.id:value.id},unitPriceVnd:item.priceVnd+value.priceDeltaVnd);
+    final choice=directChoice==null?null:
+      option.values.where((v)=>v.id==directChoice.id).firstOrNull;
+    if(choice!=null||option.values.length==1) {
+      _commitSelection(item,configuredFor(choice??option.values.first));
+      return;
+    }
+    setState(()=>_editingItem=true);
+    Widget picker(BuildContext context)=>_V12ChoicePicker(
+      item:item,option:option,language:widget.localization.language.code,
+      title:option.id=='size'?_v12Copy('Choose size','Выберите размер','Chọn kích cỡ'):
+        option.name.resolve(widget.localization.language.code),
+      instruction:_v12Copy('Tap to add to your order','Нажмите, чтобы добавить в заказ','Chạm để thêm vào đơn'),
+      cancelLabel:_copy('cancel'),
+      onChoose:(value){
+        if(evilFrameless) v7Haptic();
+        Navigator.of(context).pop(configuredFor(value));
+      });
+    final _ConfiguredItem? configured;
+    if(MediaQuery.sizeOf(context).width<820) {
+      configured=await showModalBottomSheet<_ConfiguredItem>(
+        context:context,isScrollControlled:true,useSafeArea:true,
+        backgroundColor:PublicPalette.paper,
+        shape:const RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(20))),
+        builder:picker);
+    } else {
+      configured=await showDialog<_ConfiguredItem>(context:context,
+        builder:(dialogContext)=>Dialog(
+          backgroundColor:PublicPalette.paper,
+          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),
+          child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:440),
+            child:picker(dialogContext))));
+    }
+    if(!mounted) return;
+    setState(()=>_editingItem=false);
+    if(configured!=null) _commitSelection(item,configured);
+  }
+
+  void _commitSelection(MenuItem item,_ConfiguredItem selection) {
+    final key=_selectionKey(item.id,selection.options);
+    final existing=_cart.indexWhere((line)=>line.key==key);
+    setState((){
+      if(existing>=0) {
+        final line=_cart[existing];
+        if(line.quantity<20) _cart[existing]=line.copyWith(quantity:line.quantity+1);
       } else {
-        _cart.add(
-          _CartLine(
-            item: item,
-            quantity: 1,
-            unitPriceVnd: selection.unitPriceVnd,
-            options: selection.options,
-          ),
-        );
+        _cart.add(_CartLine(item:item,quantity:1,unitPriceVnd:selection.unitPriceVnd,
+          options:selection.options));
       }
     });
   }
@@ -541,12 +568,23 @@ class _MenuScreenState extends State<MenuScreen>
 
     // Each heading and each product row is a lazy list entry. There are no
     // nested horizontal scrollers or pull-to-refresh gesture on V12.
-    final rows = <(MenuGroup, List<MenuItem>?)>[];
+    final rows = <(MenuGroup, List<_V12MenuEntry>?)>[];
     for (final group in groups) {
       rows.add((group, null));
-      final items = group.items.where((item) => item.enabled).toList(growable: false);
-      for (var i=0; i<items.length; i+=columns) {
-        rows.add((group, items.sublist(i,min(i+columns,items.length))));
+      final entries=<_V12MenuEntry>[];
+      for(final source in group.items.where((item)=>item.enabled)) {
+        final item=_v12SimpleItem(source);
+        final option=item.options.firstOrNull;
+        if(option!=null&&option.id!='size') {
+          for(final value in option.values) {
+            entries.add(_V12MenuEntry(item:item,variant:value));
+          }
+        } else {
+          entries.add(_V12MenuEntry(item:item));
+        }
+      }
+      for (var i=0;i<entries.length;i+=columns) {
+        rows.add((group,entries.sublist(i,min(i+columns,entries.length))));
       }
     }
 
@@ -594,24 +632,28 @@ class _MenuScreenState extends State<MenuScreen>
       ));
   });
 
-  Widget _v12Product(MenuItem item) {
+  Widget _v12Product(_V12MenuEntry entry) {
+    final item=entry.item,variant=entry.variant;
     final lang=widget.localization.language.code;
-    final quantity=_cart.where((line)=>line.item.id==item.id).fold<int>(0,(sum,line)=>sum+line.quantity);
+    final option=item.options.firstOrNull;
+    final quantity=_cart.where((line)=>line.item.id==item.id&&
+      (variant==null||line.options[option?.id]==variant.id))
+      .fold<int>(0,(sum,line)=>sum+line.quantity);
     final enabled=!_checkingOut&&!_editingItem;
-    final description=item.descriptionFor(lang);
-    final price=item.priceVnd<1000000&&item.priceVnd%1000==0
-      ? '${item.priceVnd~/1000}k VND' : _money(item.priceVnd);
-    final priceLabel=item.hasVariablePrice?'${_copy('from')} $price':price;
-    // One actual button for the entire product, with no competing hit targets.
-    // All quantity corrections remain in the cart or live checkout.
+    final id=variant==null?item.id:'${item.id}-${variant.id}';
+    final price=variant!=null
+      ? _v12Price(item.priceVnd+variant.priceDeltaVnd)+' VND'
+      : option!=null&&option.id=='size'
+        ? option.values.map((v)=>'${v.name.resolve(lang)} ${_v12Price(item.priceVnd+v.priceDeltaVnd)}').join(' · ')+' VND'
+        : _v12Price(item.priceVnd)+' VND';
     return _V12ProductButton(
-      key:ValueKey('v12-product-card-${item.id}'),
-      buttonKey:ValueKey('menu-item-${item.id}'),
-      name:item.nameFor(lang),
-      price:quantity>0?'$priceLabel · ×$quantity':priceLabel,
-      description:description,
+      key:ValueKey('v12-product-card-$id'),
+      buttonKey:ValueKey('menu-item-$id'),
+      name:variant?.name.resolve(lang)??item.nameFor(lang),
+      price:quantity>0?'$price · ×$quantity':price,
+      description:variant==null?item.descriptionFor(lang):null,
       selected:quantity>0,
-      onPressed:enabled?()=>_addItem(item):null,
+      onPressed:enabled?()=>_addItem(item,directChoice:variant):null,
     );
   }
 
@@ -944,6 +986,81 @@ class _MenuScreenState extends State<MenuScreen>
   );
 }
 
+String _v12Price(int amount) => amount<1000000&&amount%1000==0
+    ? '${amount~/1000}k' : _money(amount).replaceFirst(' VND','');
+
+MenuItem _v12SimpleItem(MenuItem item) {
+  final options=<MenuOptionGroup>[];
+  for(final option in item.options) {
+    if(!option.isSingle||option.values.isEmpty) continue;
+    if(option.id=='size') {
+      final values=option.values.take(2).toList(growable:false);
+      options.add(MenuOptionGroup(id:option.id,type:option.type,name:option.name,
+        required:true,defaultChoice:values.any((v)=>v.id==option.defaultChoice)
+          ?option.defaultChoice:values.first.id,values:values));
+      break;
+    }
+    if((item.id=='beverage'&&option.id=='drink')||
+       (item.id=='energy-drink'&&option.id=='brand')) {
+      options.add(option);
+      break;
+    }
+  }
+  return MenuItem(id:item.id,name:item.name,priceVnd:item.priceVnd,
+    enabled:item.enabled,description:item.description,options:options);
+}
+
+class _V12MenuEntry {
+  const _V12MenuEntry({required this.item,this.variant});
+  final MenuItem item;
+  final MenuOptionValue? variant;
+}
+
+class _V12ChoicePicker extends StatelessWidget {
+  const _V12ChoicePicker({required this.item,required this.option,
+    required this.language,required this.title,required this.instruction,
+    required this.cancelLabel,required this.onChoose});
+  final MenuItem item;
+  final MenuOptionGroup option;
+  final String language,title,instruction,cancelLabel;
+  final ValueChanged<MenuOptionValue> onChoose;
+
+  @override
+  Widget build(BuildContext context)=>SafeArea(top:false,
+    child:SingleChildScrollView(
+      padding:const EdgeInsets.fromLTRB(20,16,20,24),
+      child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(children:[
+          Expanded(child:Text(item.nameFor(language),
+            style:_serif(24,height:1.2).copyWith(fontWeight:FontWeight.w600,letterSpacing:-.6))),
+          IconButton(tooltip:cancelLabel,onPressed:()=>Navigator.of(context).pop(),
+            icon:const Icon(Icons.close,size:22)),
+        ]),
+        const SizedBox(height:4),
+        Text(title,style:_serif(15).copyWith(fontWeight:FontWeight.w600)),
+        const SizedBox(height:4),
+        Text(instruction,style:_serif(13,color:PublicPalette.inkMuted)),
+        const SizedBox(height:18),
+        if(option.values.length<=2)
+          IntrinsicHeight(child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            for(var i=0;i<option.values.length;i++)...[
+              if(i>0) const SizedBox(width:12),
+              Expanded(child:_choice(option.values[i])),
+            ],
+          ]))
+        else
+          for(final value in option.values)...[_choice(value),const SizedBox(height:8)],
+      ]),
+    ));
+
+  Widget _choice(MenuOptionValue value)=>_V12ProductButton(
+    key:ValueKey('v12-choice-${option.id}-${value.id}'),
+    buttonKey:ValueKey('v12-option-${option.id}-${value.id}'),
+    name:value.name.resolve(language),
+    price:_money(item.priceVnd+value.priceDeltaVnd),
+    description:null,selected:false,onPressed:()=>onChoose(value));
+}
+
 class _ConfiguredItem {
   const _ConfiguredItem({required this.options, required this.unitPriceVnd});
 
@@ -958,7 +1075,6 @@ class _ItemOptionsSheet extends StatefulWidget {
     required this.addLabel,
     required this.cancelLabel,
     this.initialSize,
-    this.compactV12 = false,
   });
 
   final MenuItem item;
@@ -966,7 +1082,6 @@ class _ItemOptionsSheet extends StatefulWidget {
   final String addLabel;
   final String cancelLabel;
   final String? initialSize;
-  final bool compactV12;
 
   @override
   State<_ItemOptionsSheet> createState() => _ItemOptionsSheetState();
@@ -1047,7 +1162,6 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.compactV12) return _v12Options();
     return _MenuSheetBody(
       onDismiss: () => _finish(),
       dismissible: !_closing,
@@ -1110,92 +1224,6 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
         ],
       )),
     );
-  }
-
-  Widget _v12Options() => Material(color:PublicPalette.paper,
-    child:AbsorbPointer(absorbing:_closing,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Padding(padding:const EdgeInsets.fromLTRB(24,18,12,12),child:Row(children:[
-        Expanded(child:Text(widget.item.nameFor(widget.languageCode),style:_serif(26,height:1.2)
-          .copyWith(fontWeight:FontWeight.w600,letterSpacing:-1))),
-        IconButton(tooltip:widget.cancelLabel,onPressed:()=>_finish(),icon:const Icon(Icons.close,size:21)),
-      ])),
-      const Divider(height:1,color:PublicPalette.rule),
-      Expanded(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
-        child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          if(widget.item.descriptionFor(widget.languageCode) case final description?)...[
-            Text(description,style:_serif(14,color:PublicPalette.inkMuted,height:1.5)),
-            const SizedBox(height:24),
-          ],
-          for(final option in widget.item.options)...[
-            _v12Option(option),const SizedBox(height:24),
-          ],
-        ]))),
-      const Divider(height:1,color:PublicPalette.rule),
-      Padding(padding:const EdgeInsets.fromLTRB(24,16,24,20),
-        child:FilledButton(key:const ValueKey('v12-add-configured'),
-          onPressed:!_valid||_closing?null:()=>_finish(_ConfiguredItem(
-            options:_normalizedSelection(),unitPriceVnd:_unitPrice)),
-          style:FilledButton.styleFrom(backgroundColor:PublicPalette.ink,
-            foregroundColor:PublicPalette.paper,minimumSize:const Size.fromHeight(58),
-            shape:const RoundedRectangleBorder(),padding:const EdgeInsets.symmetric(horizontal:16)),
-          child:Row(children:[
-            Expanded(child:Text(widget.addLabel,style:_serif(14,color:PublicPalette.paper)
-              .copyWith(fontWeight:FontWeight.w600))),
-            Text(_money(_unitPrice),style:_serif(15,color:PublicPalette.paper)
-              .copyWith(fontWeight:FontWeight.w600)),
-          ]))),
-    ])));
-
-  Widget _v12Option(MenuOptionGroup option) {
-    final lang=widget.languageCode;
-    final current=_selected[option.id];
-    final dotValue = current is int ? current : option.defaultDots;
-    Widget choice(String id,String label,bool chosen,VoidCallback tap) =>
-      Semantics(selected:chosen,button:true,child:TextButton(
-        key:ValueKey('v12-option-${option.id}-$id'),onPressed:tap,
-        style:TextButton.styleFrom(
-          minimumSize:const Size(44,46),padding:const EdgeInsets.symmetric(horizontal:14,vertical:10),
-          shape:const RoundedRectangleBorder(),side:BorderSide(color:chosen?PublicPalette.ink:PublicPalette.rule),
-          foregroundColor:chosen?PublicPalette.paper:PublicPalette.ink,
-          backgroundColor:chosen?PublicPalette.ink:PublicPalette.paper),
-        child:Text(label,style:_serif(14,color:chosen?PublicPalette.paper:PublicPalette.ink)
-          .copyWith(fontWeight:FontWeight.w500))));
-    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text(option.name.resolve(lang),style:_serif(16).copyWith(fontWeight:FontWeight.w600)),
-      const SizedBox(height:10),
-      if(option.isDots)
-        Row(children:[
-          IconButton(tooltip:'−',onPressed:dotValue>option.min
-            ?()=>setState(()=>_selected[option.id]=dotValue-1):null,
-            style:IconButton.styleFrom(side:const BorderSide(color:PublicPalette.rule),
-              shape:const RoundedRectangleBorder(),minimumSize:const Size(48,48)),
-            icon:const Icon(Icons.remove,size:19)),
-          SizedBox(width:58,child:Text('${current??option.defaultDots}',textAlign:TextAlign.center,
-            style:_serif(22).copyWith(fontWeight:FontWeight.w600))),
-          IconButton(tooltip:'+',onPressed:dotValue<option.max
-            ?()=>setState(()=>_selected[option.id]=dotValue+1):null,
-            style:IconButton.styleFrom(side:const BorderSide(color:PublicPalette.rule),
-              shape:const RoundedRectangleBorder(),minimumSize:const Size(48,48)),
-            icon:const Icon(Icons.add,size:19)),
-          if(option.pricePerStepVnd>0)...[const SizedBox(width:14),
-            Expanded(child:Text('+'+_money(option.pricePerStepVnd)+' / +1',style:_serif(12,color:PublicPalette.inkMuted)))],
-        ])
-      else Wrap(spacing:8,runSpacing:8,children:[
-        for(final value in option.values)
-          choice(value.id,value.name.resolve(lang)+(value.priceDeltaVnd==0?'':' · +'+_money(value.priceDeltaVnd)),
-            option.isSingle?current==value.id:current is List&&current.contains(value.id),(){
-              v7Haptic();
-              setState((){
-                if(option.isSingle){_selected[option.id]=value.id;}
-                else {
-                  final next=List<String>.from(current is List?current:const []);
-                  if(!next.remove(value.id))next.add(value.id);
-                  _selected[option.id]=next;
-                }
-              });
-            }),
-      ]),
-    ]);
   }
 
   Map<String, dynamic> _normalizedSelection() {

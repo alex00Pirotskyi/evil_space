@@ -120,61 +120,6 @@
                   "priceDeltaVnd": 15000
                 }
               ]
-            },
-            {
-              "id": "strength",
-              "type": "dots",
-              "name": {
-                "en": "Shots",
-                "ru": "Шоты",
-                "vi": "Số shot"
-              },
-              "min": 1,
-              "max": 3,
-              "default": 1,
-              "pricePerStepVnd": 15000
-            },
-            {
-              "id": "sugar",
-              "type": "dots",
-              "name": {
-                "en": "Sugar",
-                "ru": "Сахар",
-                "vi": "Đường"
-              },
-              "min": 0,
-              "max": 3,
-              "default": 0,
-              "pricePerStepVnd": 0
-            },
-            {
-              "id": "extras",
-              "type": "multiple",
-              "name": {
-                "en": "Extras",
-                "ru": "Добавки",
-                "vi": "Thêm"
-              },
-              "values": [
-                {
-                  "id": "milk",
-                  "name": {
-                    "en": "Milk",
-                    "ru": "Молоко",
-                    "vi": "Sữa"
-                  },
-                  "priceDeltaVnd": 5000
-                },
-                {
-                  "id": "syrup",
-                  "name": {
-                    "en": "Syrup",
-                    "ru": "Сироп",
-                    "vi": "Siro"
-                  },
-                  "priceDeltaVnd": 10000
-                }
-              ]
             }
           ]
         },
@@ -217,61 +162,6 @@
                     "vi": "L"
                   },
                   "priceDeltaVnd": 15000
-                }
-              ]
-            },
-            {
-              "id": "strength",
-              "type": "dots",
-              "name": {
-                "en": "Shots",
-                "ru": "Шоты",
-                "vi": "Số shot"
-              },
-              "min": 1,
-              "max": 3,
-              "default": 1,
-              "pricePerStepVnd": 15000
-            },
-            {
-              "id": "sugar",
-              "type": "dots",
-              "name": {
-                "en": "Sugar",
-                "ru": "Сахар",
-                "vi": "Đường"
-              },
-              "min": 0,
-              "max": 3,
-              "default": 0,
-              "pricePerStepVnd": 0
-            },
-            {
-              "id": "extras",
-              "type": "multiple",
-              "name": {
-                "en": "Extras",
-                "ru": "Добавки",
-                "vi": "Thêm"
-              },
-              "values": [
-                {
-                  "id": "milk",
-                  "name": {
-                    "en": "Milk",
-                    "ru": "Молоко",
-                    "vi": "Sữa"
-                  },
-                  "priceDeltaVnd": 5000
-                },
-                {
-                  "id": "syrup",
-                  "name": {
-                    "en": "Syrup",
-                    "ru": "Сироп",
-                    "vi": "Siro"
-                  },
-                  "priceDeltaVnd": 10000
                 }
               ]
             }
@@ -318,52 +208,6 @@
                   "priceDeltaVnd": 15000
                 }
               ]
-            },
-            {
-              "id": "strength",
-              "type": "dots",
-              "name": {
-                "en": "Shots",
-                "ru": "Шоты",
-                "vi": "Số shot"
-              },
-              "min": 1,
-              "max": 3,
-              "default": 1,
-              "pricePerStepVnd": 15000
-            },
-            {
-              "id": "sugar",
-              "type": "dots",
-              "name": {
-                "en": "Sugar",
-                "ru": "Сахар",
-                "vi": "Đường"
-              },
-              "min": 0,
-              "max": 3,
-              "default": 0,
-              "pricePerStepVnd": 0
-            },
-            {
-              "id": "extras",
-              "type": "multiple",
-              "name": {
-                "en": "Extras",
-                "ru": "Добавки",
-                "vi": "Thêm"
-              },
-              "values": [
-                {
-                  "id": "syrup",
-                  "name": {
-                    "en": "Syrup",
-                    "ru": "Сироп",
-                    "vi": "Siro"
-                  },
-                  "priceDeltaVnd": 10000
-                }
-              ]
             }
           ]
         },
@@ -408,52 +252,6 @@
                   "priceDeltaVnd": 15000
                 }
               ]
-            },
-            {
-              "id": "strength",
-              "type": "dots",
-              "name": {
-                "en": "Shots",
-                "ru": "Шоты",
-                "vi": "Số shot"
-              },
-              "min": 1,
-              "max": 3,
-              "default": 1,
-              "pricePerStepVnd": 15000
-            },
-            {
-              "id": "sugar",
-              "type": "dots",
-              "name": {
-                "en": "Sugar",
-                "ru": "Сахар",
-                "vi": "Đường"
-              },
-              "min": 0,
-              "max": 3,
-              "default": 0,
-              "pricePerStepVnd": 0
-            },
-            {
-              "id": "extras",
-              "type": "multiple",
-              "name": {
-                "en": "Extras",
-                "ru": "Добавки",
-                "vi": "Thêm"
-              },
-              "values": [
-                {
-                  "id": "syrup",
-                  "name": {
-                    "en": "Syrup",
-                    "ru": "Сироп",
-                    "vi": "Siro"
-                  },
-                  "priceDeltaVnd": 10000
-                }
-              ]
             }
           ]
         },
@@ -466,55 +264,7 @@
           },
           "priceVnd": 70000,
           "description": null,
-          "enabled": true,
-          "options": [
-            {
-              "id": "strength",
-              "type": "dots",
-              "name": {
-                "en": "Shots",
-                "ru": "Шоты",
-                "vi": "Số shot"
-              },
-              "min": 1,
-              "max": 3,
-              "default": 1,
-              "pricePerStepVnd": 15000
-            },
-            {
-              "id": "sugar",
-              "type": "dots",
-              "name": {
-                "en": "Sugar",
-                "ru": "Сахар",
-                "vi": "Đường"
-              },
-              "min": 0,
-              "max": 3,
-              "default": 0,
-              "pricePerStepVnd": 0
-            },
-            {
-              "id": "extras",
-              "type": "multiple",
-              "name": {
-                "en": "Extras",
-                "ru": "Добавки",
-                "vi": "Thêm"
-              },
-              "values": [
-                {
-                  "id": "syrup",
-                  "name": {
-                    "en": "Syrup",
-                    "ru": "Сироп",
-                    "vi": "Siro"
-                  },
-                  "priceDeltaVnd": 10000
-                }
-              ]
-            }
-          ]
+          "enabled": true
         }
       ]
     },

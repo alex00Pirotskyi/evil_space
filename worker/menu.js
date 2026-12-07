@@ -3,7 +3,7 @@ import {
   consumePromoForMenuOrder,
   releasePromoForMenuOrder,
 } from './promo_engine.js';
-import { parseMenuOptions, validateMenuOptions } from './menu_options.js';
+import { parseMenuOptions, validateMenuOptions, orderingMenuOptions } from './menu_options.js';
 import { curateLegacyMenuGroups, discontinuedMenuItem } from './menu_catalog_policy.js';
 
 const SESSION_COOKIE = '__Host-evil_admin_session';
@@ -472,7 +472,7 @@ async function catalogGroups(env, catalogId, includeDisabled) {
       priceVnd: Number(row.price_vnd),
       description: row.description == null ? null : String(row.description),
       enabled: Number(row.enabled) === 1,
-      options: parseMenuOptions(row.options_json),
+      options: includeDisabled ? parseMenuOptions(row.options_json) : orderingMenuOptions(env, row.options_json, String(row.item_key)),
     });
   }
   return curateLegacyMenuGroups(groups);

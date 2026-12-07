@@ -4,7 +4,7 @@ import { buildVietQrPayload, VIETCOMBANK_BIN } from './vietqr.js';
 import {
   resolvePromoForCart,
 } from './promo_engine.js';
-import { parseMenuOptions, resolveMenuSelection, selectionSignature } from './menu_options.js';
+import { orderingMenuOptions, resolveMenuSelection, selectionSignature } from './menu_options.js';
 
 const CUSTOMER_SESSION_COOKIE = '__Host-evil_customer_session';
 const MAX_LINES = 20;
@@ -306,7 +306,7 @@ async function loadTrustedCart(env, requestedItems) {
     const resolved = resolveMenuSelection({
       itemName: String(item.name),
       basePriceVnd: Number(item.price_vnd),
-      options: parseMenuOptions(item.options_json),
+      options: orderingMenuOptions(env, item.options_json, String(item.item_key)),
       selection: requested.options,
     });
     if (resolved.error) return { error: resolved.error, status: 400 };

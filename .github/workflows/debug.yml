@@ -91,7 +91,7 @@ jobs:
           curl -fsS https://test.evils.space/book -o /tmp/book.html
           grep -q 'evil-v12-build' /tmp/book.html
           curl -fsS https://test.evils.space/api/public/status | jq -e '.ok and .status.baseDayPassPrice > 0'
-          curl -fsS https://test.evils.space/api/public/menu | jq -e '.ok and (.menu.groups | length > 0)'
+          curl -fsS https://test.evils.space/api/public/menu | jq -e '.ok and (.menu.groups | length > 0) and (all(.menu.groups[].items[]; all(.options[]?; .type == "single" and ((.id == "size" and (.values | length) <= 2) or .id == "brand" or .id == "drink"))))'
           test "$(curl -sS -o /tmp/wifi.json -w '%{http_code}' https://test.evils.space/api/public/account/wifi)" = 401
           jq -e '.ok == false and (has("password") | not) and (has("qrPayload") | not)' /tmp/wifi.json
           app_hash="$(sed -n 's/.*name="evil-v12-app" content="\([0-9a-f]*\)".*/\1/p' /tmp/stage.html | head -1)"

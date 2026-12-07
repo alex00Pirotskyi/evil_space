@@ -130,3 +130,32 @@ test('selection signature separates differently configured copies', () => {
     selectionSignature('americano', { strength: 2, size: 'large' }),
   );
 });
+
+
+test('simple ordering preserves real two-size prices and removes every extra', async () => {
+  const { orderingMenuOptions, resolveMenuSelection } = await import('./menu_options.js');
+  const { readFileSync } = await import('node:fs');
+  const menu = JSON.parse(readFileSync(new URL('../docs/menu.json', import.meta.url), 'utf8'));
+  const cappuccino = menu.groups.flatMap(group=>group.items).find(item=>item.id==='cappuccino');
+  const old = [...cappuccino.options,
+    {id:'strength',type:'dots',name:'Shots',min:1,max:3,default:1,pricePerStepVnd:15000},
+    {id:'extras',type:'multiple',name:'Extras',values:[{id:'syrup',name:'Syrup',priceDeltaVnd:10000}]}];
+  const env = { EVIL_SPACE_SIMPLE_MENU: '1' };
+  const simple = orderingMenuOptions(env, JSON.stringify(old), 'cappuccino');
+  assert.deepEqual(simple.map(o=>o.id), ['size']);
+  for (const value of simple[0].values) {
+    const result = resolveMenuSelection({itemName:'Cappuccino',basePriceVnd:cappuccino.priceVnd,
+      options:simple,selection:{size:value.id,strength:3,extras:['syrup']}});
+    assert.equal(result.unitPriceVnd,cappuccino.priceVnd+value.priceDeltaVnd);
+    assert.deepEqual(result.selection,{size:value.id});
+  }
+  assert.equal(orderingMenuOptions({},old,'cappuccino').length,3);
+  const flat = menu.groups.flatMap(g=>g.items).find(i=>i.id==='flat-white');
+  assert.deepEqual(orderingMenuOptions(env,flat.options,'flat-white'),[]);
+  const energy = menu.groups.flatMap(g=>g.items).find(i=>i.id==='energy-drink');
+  const options = orderingMenuOptions(env,energy.options,energy.id);
+  const red = resolveMenuSelection({itemName:'Energy Drink',basePriceVnd:energy.priceVnd,
+    options,selection:{brand:'red-bull'}});
+  assert.equal(red.unitPriceVnd,50000);
+  assert.deepEqual(red.selection,{brand:'red-bull'});
+});
