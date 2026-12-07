@@ -530,8 +530,8 @@ class _MenuScreenState extends State<MenuScreen>
     final groups = [...enabledGroups.where((g)=>g.id!='coworking'),
       ...enabledGroups.where((g)=>g.id=='coworking')];
     final menuWidth = wide ? limits.maxWidth-v12OrderSidebarWidth(limits.maxWidth)-49 : limits.maxWidth;
-    // Keep each tile wide enough for the two 44px quantity controls.
     // Size the grid from its own available space, excluding the fixed cart.
+    // Retain the proven V12.4 column breakpoints.
     final columns = menuWidth >= 600 ? 3 : menuWidth >= 320 ? 2 : 1;
     const gap = 10.0;
     final cart = wide ? _v12CartHeading() : _v12CartBar();
@@ -598,60 +598,19 @@ class _MenuScreenState extends State<MenuScreen>
     final quantity=_cart.where((line)=>line.item.id==item.id).fold<int>(0,(sum,line)=>sum+line.quantity);
     final enabled=!_checkingOut&&!_editingItem;
     final description=item.descriptionFor(lang);
-    final selected=quantity>0;
-    return Material(
+    final price=item.priceVnd<1000000&&item.priceVnd%1000==0
+      ? '${item.priceVnd~/1000}k VND' : _money(item.priceVnd);
+    final priceLabel=item.hasVariablePrice?'${_copy('from')} $price':price;
+    // One actual button for the entire product, with no competing hit targets.
+    // All quantity corrections remain in the cart or live checkout.
+    return _V12ProductButton(
       key:ValueKey('v12-product-card-${item.id}'),
-      color:PublicPalette.paper,
-      shape:RoundedRectangleBorder(side:BorderSide(
-        color:selected?PublicPalette.ink:PublicPalette.rule)),
-      clipBehavior:Clip.antiAlias,
-      child:InkWell(
-        key:ValueKey('menu-item-${item.id}'),
-        onTap:enabled?()=>_addItem(item):null,
-        child:Padding(
-          padding:const EdgeInsets.all(10),
-          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(item.nameFor(lang),style:_serif(16,height:1.3)
-              .copyWith(fontWeight:FontWeight.w600,letterSpacing:-.25)),
-            if(description!=null&&description.isNotEmpty)...[
-              const SizedBox(height:4),
-              Text(description,style:_serif(12,height:1.4,color:PublicPalette.inkMuted)),
-            ],
-            const SizedBox(height:6),
-            Text((item.hasVariablePrice?_copy('from')+' ':'')+_money(item.priceVnd),
-              style:_serif(13,color:PublicPalette.inkMuted)
-                .copyWith(fontWeight:FontWeight.w500)),
-            const SizedBox(height:10),
-            const Spacer(),
-            Row(mainAxisAlignment:MainAxisAlignment.end,children:[
-              if(selected)...[
-                IconButton(key:ValueKey('menu-remove-${item.id}'),tooltip:_copy('remove'),
-                  onPressed:enabled?()=>_removeItem(item):null,
-                  style:IconButton.styleFrom(
-                    minimumSize:const Size(44,44),
-                    padding:EdgeInsets.zero,
-                    tapTargetSize:MaterialTapTargetSize.shrinkWrap,
-                    side:const BorderSide(color:PublicPalette.rule),
-                    shape:const RoundedRectangleBorder()),
-                  icon:const Icon(Icons.remove,size:18)),
-                Expanded(child:Text('$quantity',textAlign:TextAlign.center,
-                  style:_serif(14).copyWith(fontWeight:FontWeight.w600))),
-              ],
-              IconButton(key:ValueKey('v12-add-${item.id}'),tooltip:_copy('add'),
-                onPressed:enabled?()=>_addItem(item):null,
-                style:IconButton.styleFrom(
-                  minimumSize:const Size(44,44),
-                  padding:EdgeInsets.zero,
-                  tapTargetSize:MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor:selected?PublicPalette.paper:PublicPalette.ink,
-                  backgroundColor:selected?PublicPalette.ink:PublicPalette.paperDeep,
-                  side:BorderSide(color:selected?PublicPalette.ink:PublicPalette.rule),
-                  shape:const RoundedRectangleBorder()),
-                icon:const Icon(Icons.add,size:19)),
-            ]),
-          ]),
-        ),
-      ),
+      buttonKey:ValueKey('menu-item-${item.id}'),
+      name:item.nameFor(lang),
+      price:quantity>0?'$priceLabel · ×$quantity':priceLabel,
+      description:description,
+      selected:quantity>0,
+      onPressed:enabled?()=>_addItem(item):null,
     );
   }
 
@@ -1397,6 +1356,75 @@ class _ItemOptionsSheetState extends State<_ItemOptionsSheet> {
             },
           ),
       ],
+    );
+  }
+}
+
+/// A real keyboard-accessible Material button with a restrained press scale.
+/// The button's own pressed state is canceled when the user begins scrolling.
+class _V12ProductButton extends StatefulWidget {
+  const _V12ProductButton({super.key,required this.buttonKey,required this.name,
+    required this.price,required this.description,required this.selected,
+    required this.onPressed});
+  final Key buttonKey;
+  final String name,price;
+  final String? description;
+  final bool selected;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_V12ProductButton> createState()=>_V12ProductButtonState();
+}
+
+class _V12ProductButtonState extends State<_V12ProductButton> {
+  final _states=WidgetStatesController();
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final background=widget.selected?const Color(0xFF515256):PublicPalette.ink;
+    final reduceMotion=MediaQuery.disableAnimationsOf(context);
+    return ValueListenableBuilder<Set<WidgetState>>(
+      valueListenable:_states,
+      builder:(context,states,child)=>AnimatedScale(
+        scale: !reduceMotion && states.contains(WidgetState.pressed) ? 0.97 : 1.0,
+        duration:reduceMotion?Duration.zero:const Duration(milliseconds:100),
+        curve:Curves.easeOutCubic,
+        child:child),
+      child:TextButton(
+        key:widget.buttonKey,
+        statesController:_states,
+        onPressed:widget.onPressed,
+        style:TextButton.styleFrom(
+          minimumSize:const Size(0,104),
+          padding:const EdgeInsets.symmetric(horizontal:12,vertical:14),
+          backgroundColor:background,disabledBackgroundColor:background,
+          foregroundColor:PublicPalette.paper,disabledForegroundColor:PublicPalette.paper,
+          overlayColor:const Color(0xFFF0EEE9),
+          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
+          tapTargetSize:MaterialTapTargetSize.shrinkWrap,
+          visualDensity:VisualDensity.standard,
+          animationDuration:const Duration(milliseconds:100),
+        ),
+        child:Column(mainAxisSize:MainAxisSize.min,mainAxisAlignment:MainAxisAlignment.center,
+          crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text(widget.name,textAlign:TextAlign.center,style:_serif(18,height:1.22,color:PublicPalette.paper)
+              .copyWith(fontWeight:FontWeight.w600,letterSpacing:-.35)),
+            const SizedBox(height:7),
+            Text(widget.price,textAlign:TextAlign.center,
+              style:_serif(13,height:1.3,color:const Color(0xFFD3D1CE))),
+            if(widget.description?.isNotEmpty==true)...[
+              const SizedBox(height:5),
+              Text(widget.description!,textAlign:TextAlign.center,
+                style:_serif(11,height:1.3,color:const Color(0xFFD3D1CE))),
+            ],
+          ]),
+      ),
     );
   }
 }

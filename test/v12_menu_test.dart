@@ -53,7 +53,7 @@ void setViewport(WidgetTester tester,double width) {
 
 void main() {
   for(final width in [320.0,390.0,768.0,1024.0,1440.0]) {
-    testWidgets('V12 responsive product grid, quantity, sticky cart and direct QR at $width',(tester) async {
+    testWidgets('V12 full-tile buttons, responsive grid, sticky cart and direct QR at $width',(tester) async {
       setViewport(tester,width);
       final api=_CategorizedApi();
       final locale=LocalizationController();
@@ -89,12 +89,21 @@ void main() {
         final sidebar=tester.getRect(find.byKey(const ValueKey('v12-cart-sidebar')));
         expect(sidebar.left,greaterThan(firstCard.right));
       }
-      await tester.ensureVisible(find.byKey(const ValueKey('v12-add-cola')));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('v12-add-cola')));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('v12-add-cola')));
-      await tester.pump();
+      final cola=find.byKey(const ValueKey('menu-item-cola'));
+      expect(tester.widget<TextButton>(cola).onPressed,isNotNull);
+      expect(find.byKey(const ValueKey('v12-add-cola')),findsNothing);
+      expect(find.byKey(const ValueKey('menu-remove-cola')),findsNothing);
+      expect(tester.getSize(cola).height,greaterThanOrEqualTo(104));
+      await tester.ensureVisible(cola);
+      await tester.pumpAndSettle();
+      // Tap the product name and then the empty lower corner of the same
+      // button: both must add exactly one item, not only a small add icon.
+      await tester.tap(find.descendant(of:cola,matching:find.text('Cola')));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of:cola,matching:find.textContaining('×1')),findsOneWidget);
+      await tester.tapAt(tester.getRect(cola).bottomRight-const Offset(14,14));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of:cola,matching:find.textContaining('×2')),findsOneWidget);
       expect(find.text('60,000 VND'),findsWidgets);
       if (width>=700) {
         expect(find.byKey(const ValueKey('v12-cart-sidebar')),findsOneWidget);
@@ -106,12 +115,25 @@ void main() {
         expect(position.top,lessThan(100));
       }
       expect(tester.getRect(pay),position);
-      await tester.tap(find.byKey(const ValueKey('menu-remove-cola')));
-      await tester.pump();
+      if(width>=700) {
+        await tester.tap(find.byKey(const ValueKey('v12-cart-minus-cola:{}')));
+        await tester.pumpAndSettle();
+        expect(find.descendant(of:cola,matching:find.textContaining('×1')),findsOneWidget);
+      }
       expect(api.creates,isEmpty);
       await tester.tap(pay);
       await tester.pumpAndSettle();
       expect(api.creates.length,1);
+      if(width<700) {
+        // The existing mobile cart can still edit quantities after tile-only selection.
+        final minus=find.byTooltip('-');
+        await tester.ensureVisible(minus);
+        await tester.pumpAndSettle();
+        await tester.tap(minus);
+        await tester.pumpAndSettle();
+        expect(api.updates.last.single.quantity,1);
+      }
+      expect(api.current!.amountVnd,30000);
       expect(find.byType(QrTransition),findsNothing);
       expect(find.byType(QrImageView),findsOneWidget);
       expect(find.text('EVIL ABC234'),findsOneWidget);
@@ -164,7 +186,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home:MenuScreen(api:api,
       localization:locale,onBack:(){},embeddedV12:true)));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('v12-add-americano')));
+    final americano=find.byKey(const ValueKey('menu-item-americano'));
+    await tester.tap(americano);
     await tester.pumpAndSettle();
     final add=find.byKey(const ValueKey('v12-add-configured'));
     expect(add,findsOneWidget);
