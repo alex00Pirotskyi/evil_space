@@ -53,6 +53,23 @@ class _SizeOnlyApi extends CheckoutApi {
   ]});
   List<MenuCartRequestLine>? submitted;
   @override
+  MenuOrderPayment payment(String token,List<MenuCartRequestLine> cart,int? grant) {
+    int price(MenuCartRequestLine line)=>switch(line.itemId) {
+      'americano'=>line.options['size']=='l'?60000:45000,
+      'energy-drink'=>line.options['brand']=='red-bull'?50000:45000,
+      'flat-white'=>70000,
+      _=>45000,
+    };
+    final subtotal=cart.fold<int>(0,(sum,line)=>sum+line.quantity*price(line));
+    return MenuOrderPayment.fromJson({
+      'token':token,'orderCode':'ABC234','paymentMessage':'EVIL ABC234',
+      'amountVnd':subtotal,'originalAmountVnd':subtotal,'status':'pending',
+      'qrPayload':'qr:$subtotal','expiresAt':2000000000,
+      'items':cart.map((line)=>{'itemId':line.itemId,'quantity':line.quantity,
+        'unitPriceVnd':price(line)}).toList(),
+    });
+  }
+  @override
   Future<MenuOrderPayment> createCartOrder(List<MenuCartRequestLine> cart,{
     int? promoGrantId,String? paymentToken}) async {
     submitted=cart;
@@ -256,6 +273,7 @@ void main() {
       expect(submitted[1].itemId,'energy-drink');
       expect(submitted[1].options,{'brand':'red-bull'});
       expect(submitted[2].options,isEmpty);
+      expect(api.current!.amountVnd,180000);
       expect(tester.takeException(),isNull);
       await tester.pumpWidget(const SizedBox());
       locale.dispose();

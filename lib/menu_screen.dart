@@ -1016,7 +1016,7 @@ class _V12MenuEntry {
   final MenuOptionValue? variant;
 }
 
-class _V12ChoicePicker extends StatelessWidget {
+class _V12ChoicePicker extends StatefulWidget {
   const _V12ChoicePicker({required this.item,required this.option,
     required this.language,required this.title,required this.instruction,
     required this.cancelLabel,required this.onChoose});
@@ -1026,39 +1026,56 @@ class _V12ChoicePicker extends StatelessWidget {
   final ValueChanged<MenuOptionValue> onChoose;
 
   @override
+  State<_V12ChoicePicker> createState()=>_V12ChoicePickerState();
+}
+
+class _V12ChoicePickerState extends State<_V12ChoicePicker> {
+  bool _closing=false;
+  void _choose(MenuOptionValue value) {
+    if(_closing) return;
+    setState(()=>_closing=true);
+    widget.onChoose(value);
+  }
+  void _cancel() {
+    if(_closing) return;
+    setState(()=>_closing=true);
+    Navigator.of(context).pop();
+  }
+
+  @override
   Widget build(BuildContext context)=>SafeArea(top:false,
     child:SingleChildScrollView(
       padding:const EdgeInsets.fromLTRB(20,16,20,24),
       child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
-          Expanded(child:Text(item.nameFor(language),
+          Expanded(child:Text(widget.item.nameFor(widget.language),
             style:_serif(24,height:1.2).copyWith(fontWeight:FontWeight.w600,letterSpacing:-.6))),
-          IconButton(tooltip:cancelLabel,onPressed:()=>Navigator.of(context).pop(),
+          IconButton(tooltip:widget.cancelLabel,onPressed:_closing?null:_cancel,
             icon:const Icon(Icons.close,size:22)),
         ]),
         const SizedBox(height:4),
-        Text(title,style:_serif(15).copyWith(fontWeight:FontWeight.w600)),
+        Text(widget.title,style:_serif(15).copyWith(fontWeight:FontWeight.w600)),
         const SizedBox(height:4),
-        Text(instruction,style:_serif(13,color:PublicPalette.inkMuted)),
+        Text(widget.instruction,style:_serif(13,color:PublicPalette.inkMuted)),
         const SizedBox(height:18),
-        if(option.values.length<=2)
+        if(widget.option.values.length<=2)
           IntrinsicHeight(child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            for(var i=0;i<option.values.length;i++)...[
+            for(var i=0;i<widget.option.values.length;i++)...[
               if(i>0) const SizedBox(width:12),
-              Expanded(child:_choice(option.values[i])),
+              Expanded(child:_choice(widget.option.values[i])),
             ],
           ]))
         else
-          for(final value in option.values)...[_choice(value),const SizedBox(height:8)],
+          for(final value in widget.option.values)...[_choice(value),const SizedBox(height:8)],
       ]),
     ));
 
   Widget _choice(MenuOptionValue value)=>_V12ProductButton(
-    key:ValueKey('v12-choice-${option.id}-${value.id}'),
-    buttonKey:ValueKey('v12-option-${option.id}-${value.id}'),
-    name:value.name.resolve(language),
-    price:_money(item.priceVnd+value.priceDeltaVnd),
-    description:null,selected:false,onPressed:()=>onChoose(value));
+    key:ValueKey('v12-choice-${widget.option.id}-${value.id}'),
+    buttonKey:ValueKey('v12-option-${widget.option.id}-${value.id}'),
+    name:value.name.resolve(widget.language),
+    price:_money(widget.item.priceVnd+value.priceDeltaVnd),
+    description:null,selected:false,onPressed:_closing?null:()=>_choose(value));
 }
 
 class _ConfiguredItem {

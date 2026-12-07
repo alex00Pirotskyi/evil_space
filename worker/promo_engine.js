@@ -1,4 +1,4 @@
-import { parseMenuOptions, resolveMenuSelection, selectionSignature } from './menu_options.js';
+import { orderingMenuOptions, resolveMenuSelection, selectionSignature } from './menu_options.js';
 
 const CUSTOMER_SESSION_COOKIE = '__Host-evil_customer_session';
 const ADMIN_SESSION_COOKIE = '__Host-evil_admin_session';
@@ -942,7 +942,7 @@ async function loadTrustedCartLines(env, requested) {
     const resolved = resolveMenuSelection({
       itemName: String(row.name),
       basePriceVnd: Number(row.price_vnd),
-      options: parseMenuOptions(row.options_json),
+      options: orderingMenuOptions(env, row.options_json, String(row.item_key)),
       selection: line.options,
     });
     if (resolved.error) return { error: resolved.error };
