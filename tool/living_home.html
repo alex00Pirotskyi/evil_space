@@ -87,7 +87,7 @@
 .rate{min-height:49px;padding:8px 0}
 .rate .value{font-size:23px}
 .reserve{margin-top:15px}
-.art{cursor:grab}
+.art{cursor:grab;pointer-events:auto;touch-action:pan-y}
 .art:active{cursor:grabbing}
 .art:focus-visible{outline:1px solid #555;outline-offset:2px}
 @media(min-width:760px) and (max-width:1090px){.amenities{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 24px}.amenities h2{grid-column:1/-1}.amenity b{font-size:12px}}
@@ -313,24 +313,32 @@ function mount(id,model,yaw,pitch,scale,center){
  canvas.dataset.renderer=renderer.name;canvas.dataset.particles=model.pts.length;
  const panel=canvas.closest('.work-panel');
  const v={yaw,pitch,scale,center,px:0,py:0,power:0,t:0,w:1,h:1,dpr:1};
- let targetPower=0,targetYaw=yaw,targetPitch=pitch,targetPx=0,targetPy=0,frame=0,visible=false,last=0,active=false,lastX=0,lastY=0,needsDraw=true;
- const unsettled=()=>Math.abs(v.power-targetPower)>.003||Math.abs(v.yaw-targetYaw)>.002||Math.abs(v.pitch-targetPitch)>.002||(targetPower>0.01&&(Math.abs(v.px-targetPx)>.005||Math.abs(v.py-targetPy)>.005));
- const canDraw=()=>visible&&!document.hidden&&(!panel||(!panel.classList.contains('is-booking')&&!panel.classList.contains('is-morphing')));
+ let targetPower=0,targetYaw=yaw,targetPitch=pitch,targetPx=0,targetPy=0;
+ let frame=0,visible=false,last=0,active=null,lastX=0,lastY=0,needsDraw=true,drawCount=0,pulseTimer=0,dragged=false;
+ const allowed=()=>!document.hidden&&canvas.isConnected&&canvas.clientWidth>0&&canvas.clientHeight>0&&(!panel||(!panel.classList.contains('is-booking')&&!panel.classList.contains('is-morphing')));
+ const canDraw=()=>visible&&allowed();
+ const unsettled=()=>Math.abs(v.power-targetPower)>.003||Math.abs(v.yaw-targetYaw)>.002||Math.abs(v.pitch-targetPitch)>.002||(targetPower>.01&&(Math.abs(v.px-targetPx)>.005||Math.abs(v.py-targetPy)>.005));
  function draw(now){
    frame=0;if(!canDraw())return;
-   // Only the software renderer needs a 30 fps interaction cap.
-   if(renderer.name==='Canvas 2D'&&last&&now-last<31&&!needsDraw){request();return;}
+   if(!reduced&&renderer.name==='Canvas 2D'&&last&&now-last<31&&!needsDraw){request();return;}
    const dt=Math.min(.05,(now-(last||now-16))/1000);last=now;v.t+=dt;
-   const smooth=1-Math.exp(-dt*12);
+   // Reduced motion disables idle/animated transitions, not explicit user manipulation.
+   const smooth=reduced?1:1-Math.exp(-dt*12);
    v.power+=(targetPower-v.power)*smooth;v.yaw+=(targetYaw-v.yaw)*smooth;v.pitch+=(targetPitch-v.pitch)*smooth;
    v.px+=(targetPx-v.px)*smooth;v.py+=(targetPy-v.py)*smooth;
    renderer.draw(v);needsDraw=false;
+   canvas.dataset.drawCount=String(++drawCount);
    if(unsettled())request();else last=0;
  }
  function request(){if(!frame&&canDraw())frame=requestAnimationFrame(draw);}
  function syncVisibility(){
    const on=canDraw();canvas.classList.toggle('is-in-view',on&&!reduced);
-   if(!on){if(frame)cancelAnimationFrame(frame);frame=0;last=0;return;}
+   if(!on){
+     if(frame)cancelAnimationFrame(frame);frame=0;last=0;
+     clearTimeout(pulseTimer);active=null;
+     targetPower=0;targetYaw=yaw;targetPitch=pitch;
+     canvas.classList.remove('is-interacting');return;
+   }
    if(needsDraw||unsettled())request();
  }
  function resize(){
@@ -343,52 +351,82 @@ function mount(id,model,yaw,pitch,scale,center){
  new IntersectionObserver(([e])=>{visible=e.isIntersecting&&e.intersectionRatio>0;syncVisibility();},{threshold:[0,.01]}).observe(canvas);
  if(panel)new MutationObserver(syncVisibility).observe(panel,{attributes:true,attributeFilter:['class']});
  document.addEventListener('visibilitychange',syncVisibility);
- motionPreference.addEventListener('change',()=>{if(reduced){active=false;targetPower=0;targetYaw=yaw;targetPitch=pitch;v.power=0;v.yaw=yaw;v.pitch=pitch;needsDraw=true;canvas.classList.remove('is-interacting');}syncVisibility();});
+ motionPreference.addEventListener('change',()=>{
+   clearTimeout(pulseTimer);active=null;targetPower=0;targetYaw=yaw;targetPitch=pitch;
+   if(reduced){v.power=0;v.yaw=yaw;v.pitch=pitch;needsDraw=true;}
+   canvas.classList.remove('is-interacting');syncVisibility();
+ });
  resize();
+ // A genuine pointer event proves the artwork is visible. In particular, do
+ // not discard input just because an iframe intersection callback is late.
+ function beginInput(){
+   if(!allowed())return false;
+   visible=true;clearTimeout(pulseTimer);canvas.classList.add('is-interacting');
+   return true;
+ }
  function locate(e){
    const r=canvas.getBoundingClientRect();
-   targetPx=(e.clientX-r.left)/Math.max(1,r.width)*2-1;
-   targetPy=1-(e.clientY-r.top)/Math.max(1,r.height)*2;
+   targetPx=Math.max(-1,Math.min(1,(e.clientX-r.left)/Math.max(1,r.width)*2-1));
+   targetPy=Math.max(-1,Math.min(1,1-(e.clientY-r.top)/Math.max(1,r.height)*2));
  }
- canvas.addEventListener('pointermove',e=>{
-   if(reduced||!canDraw())return;
+ function rest(){
+   clearTimeout(pulseTimer);active=null;
+   targetPower=0;targetYaw=yaw;targetPitch=pitch;
+   canvas.classList.remove('is-interacting');request();
+ }
+ function hover(e){
+   if(reduced||active!==null||!['mouse','pen'].includes(e.pointerType)||!beginInput())return;
    locate(e);
-   if(active){
-     if(e.pointerType==='touch'){
-       targetYaw=yaw+targetPx*.18;targetPitch=pitch-targetPy*.10;targetPower=.92;
-     }else{
-       targetYaw+=(e.clientX-lastX)*.006;
-       targetPitch=Math.max(-.6,Math.min(1.1,targetPitch+(e.clientY-lastY)*.004));
-       lastX=e.clientX;lastY=e.clientY;targetPower=.60;
-     }
-   }else if(e.pointerType==='mouse'||e.pointerType==='pen'){
-     targetPower=.92;targetYaw=yaw+targetPx*.19;targetPitch=pitch-targetPy*.11;
-   }else return;
-   canvas.classList.add('is-interacting');request();
+   targetYaw=yaw+targetPx*.48;targetPitch=pitch-targetPy*.25;targetPower=1.15;
+   needsDraw=true;request();
+ }
+ canvas.addEventListener('pointerenter',hover);
+ canvas.addEventListener('pointermove',e=>{
+   if(active===null){hover(e);return;}
+   if(active!==e.pointerId||!allowed())return;
+   locate(e);
+   const dx=e.clientX-lastX,dy=e.clientY-lastY;
+   if(Math.abs(dx)+Math.abs(dy)>1)dragged=true;
+   // Touch keeps vertical page scrolling (touch-action: pan-y). Horizontal
+   // swipes and mouse drags directly rotate the point-cloud object.
+   targetYaw+=dx*.009;
+   targetPitch=Math.max(-.70,Math.min(1.10,targetPitch+dy*.005));
+   targetPower=reduced?0:1.0;lastX=e.clientX;lastY=e.clientY;
+   needsDraw=true;request();
  });
  canvas.addEventListener('pointerdown',e=>{
-   if(reduced||!canDraw()||!e.isPrimary)return;
-   active=true;lastX=e.clientX;lastY=e.clientY;locate(e);
-   if(e.pointerType==='touch'){
-     // A brief tap is visible even if pointerup arrives before the next frame.
-     v.px=targetPx;v.py=targetPy;v.power=Math.max(v.power,.40);targetPower=1;
-   }else{targetPower=.80;canvas.setPointerCapture(e.pointerId);}
-   canvas.classList.add('is-interacting');request();
+   if(e.isPrimary===false||!beginInput())return;
+   active=e.pointerId;dragged=false;lastX=e.clientX;lastY=e.clientY;locate(e);
+   targetPower=reduced?0:1.55;
+   // A click/tap has an immediate visual response, including with reduced
+   // motion: the directly requested orientation changes without interpolation.
+   if(reduced){targetYaw=yaw+targetPx*.22+.18;targetPitch=pitch-targetPy*.12;}
+   else {v.px=targetPx;v.py=targetPy;v.power=Math.max(v.power,.55);}
+   if(e.pointerType!=='touch')try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+   needsDraw=true;request();
  });
- const release=()=>{active=false;targetPower=0;targetYaw=yaw;targetPitch=pitch;canvas.classList.remove('is-interacting');request();};
- canvas.addEventListener('pointerup',release);canvas.addEventListener('pointerleave',()=>{if(!active)release();});
- canvas.addEventListener('pointercancel',release);canvas.addEventListener('lostpointercapture',release);
- canvas.addEventListener('blur',release);
+ canvas.addEventListener('pointerup',e=>{
+   if(active!==e.pointerId)return;
+   active=null;
+   if(reduced){targetPower=0;request();return;}
+   if(dragged){rest();return;}
+   // Allow a short, visible particle pulse after a quick tap or click.
+   targetPower=1.55;needsDraw=true;request();
+   pulseTimer=setTimeout(rest,260);
+ });
+ canvas.addEventListener('pointerleave',()=>{if(active===null)rest();});
+ canvas.addEventListener('pointercancel',rest);
+ canvas.addEventListener('lostpointercapture',()=>{if(active!==null)rest();});
+ canvas.addEventListener('blur',rest);
  canvas.addEventListener('keydown',e=>{
-   if(reduced||!canDraw())return;
-   if(e.key==='Escape'){release();return;}
-   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+   if(e.key==='Escape'){rest();return;}
+   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)||!beginInput())return;
    e.preventDefault();targetPower=0;
-   if(e.key==='ArrowLeft')targetYaw-=.18;
-   if(e.key==='ArrowRight')targetYaw+=.18;
-   if(e.key==='ArrowUp')targetPitch=Math.min(1.1,targetPitch+.12);
-   if(e.key==='ArrowDown')targetPitch=Math.max(-.6,targetPitch-.12);
-   canvas.classList.add('is-interacting');request();
+   if(e.key==='ArrowLeft')targetYaw-=.24;
+   if(e.key==='ArrowRight')targetYaw+=.24;
+   if(e.key==='ArrowUp')targetPitch=Math.min(1.1,targetPitch+.15);
+   if(e.key==='ArrowDown')targetPitch=Math.max(-.7,targetPitch-.15);
+   needsDraw=true;request();
  });
 }
 mount('chair',makeChair(),-.43,.17,3.43,.10);mount('cup',makeCup(),-.25,.34,4.38,-.03);

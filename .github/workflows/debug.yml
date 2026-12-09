@@ -117,3 +117,12 @@ jobs:
           grep -qi 'cache-control:.*immutable' /tmp/app-headers
           test "$(wc -c < /tmp/stage-app.js)" -gt 10000
           curl -fsSI https://test.evils.space/ | grep -qi 'cache-control:.*no-store'
+
+      - name: Browser smoke test living sculptures
+        timeout-minutes: 5
+        run: |
+          npm install --prefix "$RUNNER_TEMP/evil-browser" --no-audit --no-fund --save-exact playwright-core@1.58.2
+          export NODE_PATH="$RUNNER_TEMP/evil-browser/node_modules"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          test -x "$CHROME_PATH"
+          node tool/living_home_browser_test.cjs

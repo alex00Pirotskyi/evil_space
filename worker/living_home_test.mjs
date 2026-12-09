@@ -30,10 +30,12 @@ test('private room has hourly rate and private office only offers contact',()=>{
 
 test('motion remains demand-driven with touch, keyboard and reduced motion support',()=>{
   assert.match(html,/pointerdown/);
-  assert.match(html,/pointerType==='touch'/);
+  assert.match(html,/e\.pointerType!=='touch'/);
   assert.match(html,/touch-action:pan-y/);
   assert.match(html,/if\(unsettled\(\)\)request\(\);else last=0/);
   assert.match(html,/Canvas 2D'&&last&&now-last<31/);
+  assert.match(html,/smooth=reduced\?1:/);
+  assert.match(html,/function beginInput\(\)/);
   assert.match(html,/prefers-reduced-motion: reduce/);
   assert.match(html,/IntersectionObserver/);
 });

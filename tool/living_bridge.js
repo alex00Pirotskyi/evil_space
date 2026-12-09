@@ -10,7 +10,7 @@
   const sync=()=>{
     if(route==='/'&&!frame){
       frame=document.createElement('iframe');frame.title='Evil Space coworking and café';frame.src='/living-home';
-      frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;z-index:2147483647;display:none';
+      frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;z-index:2147483647;pointer-events:auto;display:none';
       frame.setAttribute('aria-hidden','true');
       document.body.append(frame);
     }
