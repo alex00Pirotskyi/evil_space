@@ -1624,6 +1624,9 @@ const _menuCopy = <String, Map<String, String>>{
     'promo': 'Promo',
     'transfer_reference': 'Transfer reference',
     'waiting_bank': 'Waiting for staff to confirm the bank payment…',
+    'staff_only': 'STAFF ONLY · Verify received payment',
+    'staff_confirm_cash': 'Cash received',
+    'staff_confirm_qr': 'Payment confirmed',
     'pay_cash': 'Pay cash',
     'cash_title': 'Pay cash at counter',
     'cash_instruction':
@@ -1680,6 +1683,9 @@ const _menuCopy = <String, Map<String, String>>{
     'promo': 'Промо',
     'transfer_reference': 'Назначение перевода',
     'waiting_bank': 'Ожидаем подтверждение банковского перевода сотрудником…',
+    'staff_only': 'ТОЛЬКО ДЛЯ ПЕРСОНАЛА · Проверьте оплату',
+    'staff_confirm_cash': 'Наличные получены',
+    'staff_confirm_qr': 'Оплата подтверждена',
     'pay_cash': 'Оплатить наличными',
     'cash_title': 'Оплата наличными',
     'cash_instruction':
@@ -1736,6 +1742,9 @@ const _menuCopy = <String, Map<String, String>>{
     'promo': 'Khuyến mãi',
     'transfer_reference': 'Nội dung chuyển khoản',
     'waiting_bank': 'Đang chờ nhân viên xác nhận chuyển khoản…',
+    'staff_only': 'CHỈ NHÂN VIÊN · Kiểm tra đã nhận tiền',
+    'staff_confirm_cash': 'Đã nhận tiền mặt',
+    'staff_confirm_qr': 'Xác nhận thanh toán',
     'pay_cash': 'Thanh toán tiền mặt',
     'cash_title': 'Trả tiền mặt tại quầy',
     'cash_instruction':

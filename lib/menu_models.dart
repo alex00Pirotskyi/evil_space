@@ -302,7 +302,9 @@ class MenuOrderPayment {
     this.promoGrantId,
     this.promoName,
     this.items = const [],
+    this.checkoutRevision = -1,
   });
+  final int checkoutRevision;
   final String token;
   final String orderCode;
   final String itemId;
@@ -326,6 +328,7 @@ class MenuOrderPayment {
     final amount = _asInt(json['amountVnd']) ?? 0;
     final promoName = json['promoName']?.toString().trim();
     return MenuOrderPayment(
+      checkoutRevision: _asInt(json['checkoutRevision']) ?? -1,
       token: json['token']?.toString() ?? '',
       orderCode: json['orderCode']?.toString() ?? '',
       itemId: json['itemId']?.toString() ?? '',

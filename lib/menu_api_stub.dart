@@ -38,6 +38,12 @@ class MenuApi {
     throw const MenuApiException('Menu ordering is available on web.');
   }
 
+  Future<bool> canConfirmCheckout() async => false;
+
+  Future<void> confirmCheckout(MenuOrderPayment order, {required bool cash}) async {
+    throw const MenuApiException('Staff sign-in required.');
+  }
+
   Future<AdminMenuSnapshot> adminSnapshot() {
     throw const MenuApiException('Menu admin is available on web.');
   }
