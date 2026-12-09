@@ -58,6 +58,8 @@ jobs:
           node tool/prepare_v7_web.mjs
           test -f build/debug_web/main.dart.js
           test -f build/debug_web/living-home.html
+          grep -q 'sculpture-drift' build/debug_web/living-home.html
+          grep -q 'noindex,nofollow,noarchive' build/debug_web/living-home.html
           node --check tool/living_bridge.js
           grep -q 'evil-v12-build' build/debug_web/index.html
           node --check build/debug_web/flutter_bootstrap.js
@@ -84,11 +86,20 @@ jobs:
         run: node tool/staging_v7.mjs
       - name: Verify same-origin staging API and private Wi-Fi
         run: |
-          curl -fsS --retry 3 https://test.evils.space/ -o /tmp/stage.html
+          set -x
+          # The deployment may take a moment to propagate to the runner's edge.
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL --retry 3 https://test.evils.space/ -o /tmp/stage.html &&
+              grep -Fq "name=\"evil-v12-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/stage.html; then
+              break
+            fi
+            sleep 3
+          done
           grep -q 'noindex,nofollow,noarchive' /tmp/stage.html
-          grep -q "name=\"evil-v12-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/stage.html
-          ! grep -q 'Evil Space — Paper Study' /tmp/stage.html
-          curl -fsS https://test.evils.space/living-home.html -o /tmp/living-home.html
+          grep -Fq "name=\"evil-v12-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/stage.html
+          if grep -q 'Evil Space — Paper Study' /tmp/stage.html; then exit 1; fi
+          # Workers Assets serves living-home.html at the extensionless URL.
+          curl -fsSL --retry 3 https://test.evils.space/living-home -o /tmp/living-home.html
           grep -q 'sculpture-drift' /tmp/living-home.html
           grep -q 'noindex,nofollow,noarchive' /tmp/living-home.html
           curl -fsS https://test.evils.space/menu -o /tmp/menu.html
