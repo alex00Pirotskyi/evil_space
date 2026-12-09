@@ -43,23 +43,50 @@ async function changed(locator,initial){
    const frame=page.frameLocator('iframe[title="Evil Space coworking and café"]');
    for(const id of ['chair','cup']){
      const art=await sculpture(frame,id);
-     await art.scrollIntoViewIfNeeded();
+     await art.evaluate(el=>el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}));
+     await page.waitForTimeout(100);
      const before=await bitmap(art);assert.ok(before.lit>10,id+' must not be blank');
      const box=await art.boundingBox();assert.ok(box);
-     await page.mouse.move(box.x+box.width*.76,box.y+box.height*.46);
+     await page.mouse.move(box.x+box.width*.53,box.y+box.height*.49);
      const after=await changed(art,before);
      console.log(id+' hover: '+before.renderer+', changed pixels; '+after.draws+' draws');
      await page.mouse.down();
-     await page.mouse.move(box.x+box.width*.38,box.y+box.height*.57,{steps:10});
-     await changed(art,after);await page.mouse.up();await page.mouse.move(5,5);
-     await page.waitForTimeout(1200);
+     await page.mouse.move(box.x+box.width*.61,box.y+box.height*.53,{steps:4});
+     await page.mouse.move(box.x+box.width*.74,box.y+box.height*.57,{steps:4});
+     // Read the last rendered angle while the pointer is still held.
+     const beforeRelease=Number(await art.getAttribute('data-yaw'));
+     await page.mouse.up();
+     await page.mouse.move(5,5);
+     const released=await bitmap(art);
+     await page.waitForTimeout(180);
+     const coast=Number(await art.getAttribute('data-yaw'));
+     assert.ok(Math.abs(coast-beforeRelease)>.04,id+' must coast after release');
+     await changed(art,released);
+     console.log(id+' inertial rotation: '+(coast-beforeRelease).toFixed(3)+' radians');
+     await art.evaluate(el=>new Promise((resolve,reject)=>{
+       const deadline=performance.now()+6500;let prior=el.dataset.drawCount,stableSince=performance.now();
+       function check(){
+         const now=performance.now();
+         if(el.dataset.drawCount!==prior){prior=el.dataset.drawCount;stableSince=now;}
+         if(now-stableSince>400&&el.dataset.spinning==='false')resolve();
+         else if(now>deadline)reject(Error('Inertia did not settle: '+el.id));
+         else requestAnimationFrame(check);
+       }check();
+     }));
      const idle=await bitmap(art);await page.waitForTimeout(350);
      assert.equal((await bitmap(art)).draws,idle.draws,id+' should not redraw at idle');
+     const settledYaw=Number(await art.getAttribute('data-yaw'));
+     assert.ok(Math.abs(settledYaw-(id==='chair'?-.43:-.25))>.15,id+' must retain its new view');
+     await art.evaluate(el=>el.focus());await art.press('r');
+     await art.evaluate(el=>new Promise(resolve=>{
+       const initial=el.id==='chair'?-.43:-.25;
+       function check(){if(Math.abs(Number(el.dataset.yaw)-initial)<.001)resolve();else requestAnimationFrame(check);}check();
+     }));
    }
    await page.emulateMedia({reducedMotion:'reduce'});
    const chair=await sculpture(frame,'chair');
    const old=await bitmap(chair);
-   await chair.focus();await chair.press('ArrowRight');
+   await chair.evaluate(el=>el.focus());await chair.press('ArrowRight');
    await changed(chair,old);
    console.log('Reduced motion: explicit keyboard rotation works');
    await page.close();
@@ -67,6 +94,7 @@ async function changed(locator,initial){
    await mobile.goto(target,{waitUntil:'domcontentloaded'});
    const mob=mobile.frameLocator('iframe[title="Evil Space coworking and café"]');
    const cup=await sculpture(mob,'chair');
+   await cup.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
    const before=await bitmap(cup);const bounds=await cup.boundingBox();assert.ok(bounds);
    await mobile.touchscreen.tap(bounds.x+bounds.width*.6,bounds.y+bounds.height*.5);
    await changed(cup,before);console.log('Mobile touch: visible particle response');

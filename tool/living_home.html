@@ -120,7 +120,7 @@
   <section class="panel work-panel" id="work-panel" aria-label="Coworking">
     <div class="eyebrow"><span>01</span> Coworking</div>
     <div class="home-work" id="home-work">
-    <canvas id="chair" class="art" role="img" tabindex="0" aria-label="Interactive point-cloud office chair. Move, drag, tap or use arrow keys."></canvas>
+    <canvas id="chair" class="art" role="img" tabindex="0" aria-label="Interactive point-cloud office chair. Drag and release to spin; move to disturb particles; double-click or R to reset."></canvas>
     <div class="copy">
       <h1 id="work-title">Your best work.</h1>
       <p>Space to focus. Room to think.</p>
@@ -150,7 +150,7 @@
   </section>
   <section class="panel" aria-labelledby="coffee-title">
     <div class="eyebrow"><span>02</span> Café</div>
-    <canvas id="cup" class="art" role="img" tabindex="0" aria-label="Interactive point-cloud coffee cup. Move, drag, tap or use arrow keys."></canvas>
+    <canvas id="cup" class="art" role="img" tabindex="0" aria-label="Interactive point-cloud coffee cup. Drag and release to spin; move to disturb particles; double-click or R to reset."></canvas>
     <div class="copy">
       <h2 id="coffee-title">A better break.</h2>
       <p>Coffee, delivered to your desk.</p>
@@ -313,38 +313,62 @@ function mount(id,model,yaw,pitch,scale,center){
  canvas.dataset.renderer=renderer.name;canvas.dataset.particles=model.pts.length;
  const panel=canvas.closest('.work-panel');
  const v={yaw,pitch,scale,center,px:0,py:0,power:0,t:0,w:1,h:1,dpr:1};
- let targetPower=0,targetYaw=yaw,targetPitch=pitch,targetPx=0,targetPy=0;
- let frame=0,visible=false,last=0,active=null,lastX=0,lastY=0,needsDraw=true,drawCount=0,pulseTimer=0,dragged=false;
+ // Angular velocity in radians/second. Match the laptop's 0.006
+ // radians/pixel and 0.91 retention per 60 Hz frame, independent of FPS.
+ const friction=-60*Math.log(.91),limitPitch=a=>Math.max(-1.15,Math.min(1.25,a));
+ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ let targetYaw=yaw,targetPitch=pitch,vy=0,vp=0,targetPower=0,targetPx=0,targetPy=0;
+ let frame=0,visible=false,last=0,active=null,lastX=0,lastY=0,lastMove=0,travel=0;
+ let needsDraw=true,drawCount=0,pulseTimer=0,hovering=false;
  const allowed=()=>!document.hidden&&canvas.isConnected&&canvas.clientWidth>0&&canvas.clientHeight>0&&(!panel||(!panel.classList.contains('is-booking')&&!panel.classList.contains('is-morphing')));
  const canDraw=()=>visible&&allowed();
- const unsettled=()=>Math.abs(v.power-targetPower)>.003||Math.abs(v.yaw-targetYaw)>.002||Math.abs(v.pitch-targetPitch)>.002||(targetPower>.01&&(Math.abs(v.px-targetPx)>.005||Math.abs(v.py-targetPy)>.005));
+ const spinning=()=>active===null&&!reduced&&(Math.abs(vy)>.012||Math.abs(vp)>.012);
+ const unsettled=()=>spinning()||Math.abs(v.power-targetPower)>.003||Math.abs(v.yaw-targetYaw)>.0005||Math.abs(v.pitch-targetPitch)>.0005||(targetPower>.01&&(Math.abs(v.px-targetPx)>.005||Math.abs(v.py-targetPy)>.005));
+ function updateMotion(){canvas.classList.toggle('is-interacting',active!==null||spinning()||hovering||v.power>.01||targetPower>.01);}
  function draw(now){
    frame=0;if(!canDraw())return;
-   if(!reduced&&renderer.name==='Canvas 2D'&&last&&now-last<31&&!needsDraw){request();return;}
+   // Software fallback is capped at about 30 FPS, including during drag.
+   if(!reduced&&renderer.name==='Canvas 2D'&&last&&now-last<31){request();return;}
    const dt=Math.min(.05,(now-(last||now-16))/1000);last=now;v.t+=dt;
-   // Reduced motion disables idle/animated transitions, not explicit user manipulation.
-   const smooth=reduced?1:1-Math.exp(-dt*12);
-   v.power+=(targetPower-v.power)*smooth;v.yaw+=(targetYaw-v.yaw)*smooth;v.pitch+=(targetPitch-v.pitch)*smooth;
+   if(spinning()){
+     const decay=Math.exp(-friction*dt),distance=(1-decay)/friction;
+     targetYaw+=vy*distance;
+     const nextPitch=targetPitch+vp*distance;
+     targetPitch=limitPitch(nextPitch);
+     vy*=decay;vp=targetPitch===nextPitch?vp*decay:0;
+     if(Math.abs(vy)<=.012)vy=0;
+     if(Math.abs(vp)<=.012)vp=0;
+   }
+   // Rotation follows the hand directly. Unlike a spring-back animation,
+   // the new orientation is persistent when momentum reaches zero.
+   v.yaw=targetYaw;v.pitch=targetPitch;
+   const smooth=reduced?1:1-Math.exp(-dt*9);
+   v.power+=(targetPower-v.power)*smooth;
    v.px+=(targetPx-v.px)*smooth;v.py+=(targetPy-v.py)*smooth;
+   if(Math.abs(v.power-targetPower)<=.003)v.power=targetPower;
    renderer.draw(v);needsDraw=false;
    canvas.dataset.drawCount=String(++drawCount);
+   canvas.dataset.yaw=String(v.yaw);canvas.dataset.pitch=String(v.pitch);
+   canvas.dataset.spinning=String(spinning());
+   updateMotion();
    if(unsettled())request();else last=0;
  }
  function request(){if(!frame&&canDraw())frame=requestAnimationFrame(draw);}
+ function stopMomentum(){vy=vp=0;canvas.dataset.spinning='false';}
  function syncVisibility(){
    const on=canDraw();canvas.classList.toggle('is-in-view',on&&!reduced);
    if(!on){
      if(frame)cancelAnimationFrame(frame);frame=0;last=0;
-     clearTimeout(pulseTimer);active=null;
-     targetPower=0;targetYaw=yaw;targetPitch=pitch;
-     canvas.classList.remove('is-interacting');return;
+     clearTimeout(pulseTimer);active=null;hovering=false;stopMomentum();
+     targetPower=0;needsDraw=true;canvas.classList.remove('is-interacting');return;
    }
    if(needsDraw||unsettled())request();
  }
  function resize(){
-   v.w=canvas.clientWidth;v.h=canvas.clientHeight;v.dpr=Math.min(devicePixelRatio||1,2);
+   v.w=Math.max(1,canvas.clientWidth);v.h=Math.max(1,canvas.clientHeight);
+   v.dpr=Math.min(devicePixelRatio||1,renderer.name==='WebGL'?2:1.5);
    const width=Math.max(1,Math.round(v.w*v.dpr)),height=Math.max(1,Math.round(v.h*v.dpr));
-   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;needsDraw=true;}
+   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;needsDraw=true;last=0;}
    if(needsDraw)request();
  }
  new ResizeObserver(resize).observe(canvas);
@@ -352,13 +376,10 @@ function mount(id,model,yaw,pitch,scale,center){
  if(panel)new MutationObserver(syncVisibility).observe(panel,{attributes:true,attributeFilter:['class']});
  document.addEventListener('visibilitychange',syncVisibility);
  motionPreference.addEventListener('change',()=>{
-   clearTimeout(pulseTimer);active=null;targetPower=0;targetYaw=yaw;targetPitch=pitch;
-   if(reduced){v.power=0;v.yaw=yaw;v.pitch=pitch;needsDraw=true;}
-   canvas.classList.remove('is-interacting');syncVisibility();
+   clearTimeout(pulseTimer);active=null;hovering=false;targetPower=0;stopMomentum();
+   needsDraw=true;updateMotion();syncVisibility();
  });
  resize();
- // A genuine pointer event proves the artwork is visible. In particular, do
- // not discard input just because an iframe intersection callback is late.
  function beginInput(){
    if(!allowed())return false;
    visible=true;clearTimeout(pulseTimer);canvas.classList.add('is-interacting');
@@ -366,66 +387,74 @@ function mount(id,model,yaw,pitch,scale,center){
  }
  function locate(e){
    const r=canvas.getBoundingClientRect();
-   targetPx=Math.max(-1,Math.min(1,(e.clientX-r.left)/Math.max(1,r.width)*2-1));
-   targetPy=Math.max(-1,Math.min(1,1-(e.clientY-r.top)/Math.max(1,r.height)*2));
+   targetPx=clamp((e.clientX-r.left)/Math.max(1,r.width)*2-1,-1,1);
+   targetPy=clamp(1-(e.clientY-r.top)/Math.max(1,r.height)*2,-1,1);
  }
- function rest(){
-   clearTimeout(pulseTimer);active=null;
-   targetPower=0;targetYaw=yaw;targetPitch=pitch;
-   canvas.classList.remove('is-interacting');request();
+ function inside(e){const r=canvas.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;}
+ function endHover(){clearTimeout(pulseTimer);hovering=false;targetPower=0;updateMotion();request();}
+ function cancel(){active=null;stopMomentum();endHover();}
+ function reset(){
+   cancel();targetYaw=yaw;targetPitch=pitch;needsDraw=true;request();
  }
  function hover(e){
    if(reduced||active!==null||!['mouse','pen'].includes(e.pointerType)||!beginInput())return;
-   locate(e);
-   targetYaw=yaw+targetPx*.48;targetPitch=pitch-targetPy*.25;targetPower=1.15;
-   needsDraw=true;request();
+   // Like the laptop, hover disturbs nearby points without rotating the view.
+   locate(e);hovering=true;targetPower=1.15;needsDraw=true;request();
  }
  canvas.addEventListener('pointerenter',hover);
  canvas.addEventListener('pointermove',e=>{
    if(active===null){hover(e);return;}
    if(active!==e.pointerId||!allowed())return;
    locate(e);
-   const dx=e.clientX-lastX,dy=e.clientY-lastY;
-   if(Math.abs(dx)+Math.abs(dy)>1)dragged=true;
-   // Touch keeps vertical page scrolling (touch-action: pan-y). Horizontal
-   // swipes and mouse drags directly rotate the point-cloud object.
-   targetYaw+=dx*.009;
-   targetPitch=Math.max(-.70,Math.min(1.10,targetPitch+dy*.005));
-   targetPower=reduced?0:1.0;lastX=e.clientX;lastY=e.clientY;
-   needsDraw=true;request();
+   const dx=e.clientX-lastX,dy=e.clientY-lastY,now=performance.now();
+   const dt=clamp((now-lastMove)/1000,1/120,.08);
+   travel+=Math.abs(dx)+Math.abs(dy);
+   const da=dx*.006,db=dy*.006,nextPitch=limitPitch(targetPitch+db);
+   targetYaw+=da;
+   // Blend measured event velocities to avoid noisy flicks on high-Hz mice.
+   if(!reduced){vy=clamp(.25*vy+.75*da/dt,-12,12);vp=clamp(.25*vp+.75*(nextPitch-targetPitch)/dt,-10,10);}
+   targetPitch=nextPitch;lastX=e.clientX;lastY=e.clientY;lastMove=now;
+   targetPower=reduced?0:.55;needsDraw=true;request();
  });
  canvas.addEventListener('pointerdown',e=>{
-   if(e.isPrimary===false||!beginInput())return;
-   active=e.pointerId;dragged=false;lastX=e.clientX;lastY=e.clientY;locate(e);
-   targetPower=reduced?0:1.55;
-   // A click/tap has an immediate visual response, including with reduced
-   // motion: the directly requested orientation changes without interpolation.
-   if(reduced){targetYaw=yaw+targetPx*.22+.18;targetPitch=pitch-targetPy*.12;}
-   else {v.px=targetPx;v.py=targetPy;v.power=Math.max(v.power,.55);}
-   if(e.pointerType!=='touch')try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+   if(e.isPrimary===false||(e.pointerType==='mouse'&&e.button!==0)||!beginInput())return;
+   stopMomentum();active=e.pointerId;travel=0;lastX=e.clientX;lastY=e.clientY;lastMove=performance.now();locate(e);
+   hovering=e.pointerType==='mouse'||e.pointerType==='pen';
+   targetPower=reduced?0:.55;
+   if(!reduced){v.px=targetPx;v.py=targetPy;v.power=Math.max(v.power,.35);}
+   // Explicit capture also supports horizontal touch drags; pan-y still
+   // permits a vertical page scroll to issue pointercancel normally.
+   try{canvas.setPointerCapture(e.pointerId);}catch(_){}
    needsDraw=true;request();
  });
  canvas.addEventListener('pointerup',e=>{
    if(active!==e.pointerId)return;
    active=null;
-   if(reduced){targetPower=0;request();return;}
-   if(dragged){rest();return;}
-   // Allow a short, visible particle pulse after a quick tap or click.
-   targetPower=1.55;needsDraw=true;request();
-   pulseTimer=setTimeout(rest,260);
+   hovering=(e.pointerType==='mouse'||e.pointerType==='pen')&&inside(e)&&!reduced;
+   const age=performance.now()-lastMove;
+   if(reduced||travel<3||age>100)stopMomentum();
+   else {const attenuation=Math.exp(-friction*age/1000);vy*=attenuation;vp*=attenuation;}
+   targetPower=hovering?1.15:0;
+   if(travel<3){
+     if(reduced){targetYaw+=.18;}
+     else {targetPower=1.55;pulseTimer=setTimeout(()=>{targetPower=hovering?1.15:0;request();},260);}
+   }
+   needsDraw=true;updateMotion();request();
  });
- canvas.addEventListener('pointerleave',()=>{if(active===null)rest();});
- canvas.addEventListener('pointercancel',rest);
- canvas.addEventListener('lostpointercapture',()=>{if(active!==null)rest();});
- canvas.addEventListener('blur',rest);
+ canvas.addEventListener('pointerleave',()=>{if(active===null)endHover();});
+ canvas.addEventListener('pointercancel',cancel);
+ canvas.addEventListener('lostpointercapture',e=>{if(active===e.pointerId)cancel();});
+ canvas.addEventListener('blur',()=>{if(active!==null)cancel();else endHover();});
+ canvas.addEventListener('dblclick',reset);
  canvas.addEventListener('keydown',e=>{
-   if(e.key==='Escape'){rest();return;}
-   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)||!beginInput())return;
-   e.preventDefault();targetPower=0;
-   if(e.key==='ArrowLeft')targetYaw-=.24;
-   if(e.key==='ArrowRight')targetYaw+=.24;
-   if(e.key==='ArrowUp')targetPitch=Math.min(1.1,targetPitch+.15);
-   if(e.key==='ArrowDown')targetPitch=Math.max(-.7,targetPitch-.15);
+   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Escape','r','R'].includes(e.key)||!beginInput())return;
+   e.preventDefault();
+   if(['Escape','r','R'].includes(e.key)){reset();return;}
+   stopMomentum();targetPower=0;
+   if(e.key==='ArrowLeft')targetYaw-=.15;
+   if(e.key==='ArrowRight')targetYaw+=.15;
+   if(e.key==='ArrowUp')targetPitch=limitPitch(targetPitch-.15);
+   if(e.key==='ArrowDown')targetPitch=limitPitch(targetPitch+.15);
    needsDraw=true;request();
  });
 }
@@ -458,9 +487,9 @@ mount('chair',makeChair(),-.43,.17,3.43,.10);mount('cup',makeCup(),-.25,.34,4.38
   'use strict';
   const embedded=parent!==window;
   const copy={
-    en:{work:'Your best work.',workSub:'Space to focus. Room to think.',coffee:'A better break.',coffeeSub:'Coffee, delivered to your desk.',book:'Book a desk',menu:'Go to menu',back:'Back',reserve:'Reserve for free',title:'Make time for work.',desc:'Choose your pass when you arrive.',labels:['4 hours','Day pass','Monthly membership','Monthly + coffee','Monitor rental','Private room','Private office'],hour:'/ hour',inquire:'Inquire ↗',privateNote:'Private spaces: contact our team to arrange a booking.',amenities:'Amenities',facilities:[['Ergonomic chairs','Korean design'],['Fiber Wi-Fi','Up to 800 Mbps'],['Large desks','140 × 70 cm'],['Air conditioning','Climate control'],['Acoustic panels','Between desks'],['Coffee bar','To your desk']],artLabels:['Interactive point-cloud office chair. Move, drag, tap or use arrow keys.','Interactive point-cloud coffee cup. Move, drag, tap or use arrow keys.'],access:'Workspace access',drink:'Drink included',month:'/ month',workday:'/ workday',day:'/ day',note:'No deposit. Pay on arrival. Monthly estimates use 22 workdays.',reference:'Reference rates until live prices are loaded.',account:'Account',reviews:'Reviews',workLabel:'Coworking',cafeLabel:'Café',city:'Nha Trang, Vietnam',loading:'Opening…',failed:'Could not open. Please try again.'},
-    ru:{work:'Ваша лучшая работа.',workSub:'Пространство для концентрации.',coffee:'Лучший перерыв.',coffeeSub:'Кофе с доставкой к вашему столу.',book:'Забронировать место',menu:'Открыть меню',back:'Назад',reserve:'Забронировать бесплатно',title:'Время для работы.',desc:'Выберите тариф по прибытии.',labels:['4 часа','День','Абонемент на месяц','Месяц + кофе','Аренда монитора','Приватная комната','Отдельный офис'],hour:'/ час',inquire:'Уточнить ↗',privateNote:'Приватные помещения: свяжитесь с нами для бронирования.',amenities:'Удобства',facilities:[['Эргокресла','Корейские'],['Оптоволокно','До 800 Мбит/с'],['Большие столы','140 × 70 см'],['Кондиционер','Комфортный климат'],['Акустические панели','Между столами'],['Кофе-бар','Доставка к столу']],artLabels:['Интерактивное кресло из частиц. Двигайте, перетаскивайте или используйте стрелки.','Интерактивная чашка из частиц. Двигайте, перетаскивайте или используйте стрелки.'],access:'Доступ к рабочему месту',drink:'Напиток включён',month:'/ месяц',workday:'/ раб. день',day:'/ день',note:'Без депозита. Оплата по прибытии. Расчёт на 22 рабочих дня.',reference:'Справочные тарифы до загрузки актуальных цен.',account:'Личный кабинет',reviews:'Отзывы',workLabel:'Коворкинг',cafeLabel:'Кафе',city:'Нячанг, Вьетнам',loading:'Открываем…',failed:'Не удалось открыть. Попробуйте снова.'},
-    vi:{work:'Làm việc tốt nhất.',workSub:'Không gian để tập trung.',coffee:'Giờ nghỉ tuyệt vời.',coffeeSub:'Cà phê phục vụ tận bàn.',book:'Đặt chỗ',menu:'Xem thực đơn',back:'Quay lại',reserve:'Đặt chỗ miễn phí',title:'Thời gian làm việc.',desc:'Chọn gói làm việc khi bạn đến.',labels:['4 giờ','Vé ngày','Gói thành viên tháng','Gói tháng + cà phê','Thuê màn hình','Phòng riêng','Văn phòng riêng'],hour:'/ giờ',inquire:'Liên hệ ↗',privateNote:'Vui lòng liên hệ để đặt phòng hoặc văn phòng riêng.',amenities:'Tiện ích',facilities:[['Ghế công thái học','Hàn Quốc'],['Wi-Fi cáp quang','Lên đến 800 Mbps'],['Bàn rộng','140 × 70 cm'],['Máy lạnh','Không gian mát mẻ'],['Vách tiêu âm','Giữa các bàn'],['Quầy cà phê','Phục vụ tận bàn']],artLabels:['Ghế tương tác từ các hạt. Di chuyển, kéo, chạm hoặc dùng phím mũi tên.','Tách cà phê tương tác từ các hạt. Di chuyển, kéo, chạm hoặc dùng phím mũi tên.'],access:'Sử dụng không gian làm việc',drink:'Bao gồm đồ uống',month:'/ tháng',workday:'/ ngày làm việc',day:'/ ngày',note:'Không đặt cọc. Thanh toán khi đến. Tính theo 22 ngày làm việc.',reference:'Giá tham khảo cho đến khi tải giá hiện tại.',account:'Tài khoản',reviews:'Đánh giá',workLabel:'Coworking',cafeLabel:'Cà phê',city:'Nha Trang, Việt Nam',loading:'Đang mở…',failed:'Không thể mở. Vui lòng thử lại.'}
+    en:{work:'Your best work.',workSub:'Space to focus. Room to think.',coffee:'A better break.',coffeeSub:'Coffee, delivered to your desk.',book:'Book a desk',menu:'Go to menu',back:'Back',reserve:'Reserve for free',title:'Make time for work.',desc:'Choose your pass when you arrive.',labels:['4 hours','Day pass','Monthly membership','Monthly + coffee','Monitor rental','Private room','Private office'],hour:'/ hour',inquire:'Inquire ↗',privateNote:'Private spaces: contact our team to arrange a booking.',amenities:'Amenities',facilities:[['Ergonomic chairs','Korean design'],['Fiber Wi-Fi','Up to 800 Mbps'],['Large desks','140 × 70 cm'],['Air conditioning','Climate control'],['Acoustic panels','Between desks'],['Coffee bar','To your desk']],artLabels:['Interactive point-cloud office chair. Drag and release to spin; move to disturb particles; double-click or R to reset.','Interactive point-cloud coffee cup. Drag and release to spin; move to disturb particles; double-click or R to reset.'],access:'Workspace access',drink:'Drink included',month:'/ month',workday:'/ workday',day:'/ day',note:'No deposit. Pay on arrival. Monthly estimates use 22 workdays.',reference:'Reference rates until live prices are loaded.',account:'Account',reviews:'Reviews',workLabel:'Coworking',cafeLabel:'Café',city:'Nha Trang, Vietnam',loading:'Opening…',failed:'Could not open. Please try again.'},
+    ru:{work:'Ваша лучшая работа.',workSub:'Пространство для концентрации.',coffee:'Лучший перерыв.',coffeeSub:'Кофе с доставкой к вашему столу.',book:'Забронировать место',menu:'Открыть меню',back:'Назад',reserve:'Забронировать бесплатно',title:'Время для работы.',desc:'Выберите тариф по прибытии.',labels:['4 часа','День','Абонемент на месяц','Месяц + кофе','Аренда монитора','Приватная комната','Отдельный офис'],hour:'/ час',inquire:'Уточнить ↗',privateNote:'Приватные помещения: свяжитесь с нами для бронирования.',amenities:'Удобства',facilities:[['Эргокресла','Корейские'],['Оптоволокно','До 800 Мбит/с'],['Большие столы','140 × 70 см'],['Кондиционер','Комфортный климат'],['Акустические панели','Между столами'],['Кофе-бар','Доставка к столу']],artLabels:['Интерактивное кресло из частиц. Перетащите и отпустите для вращения; двойное нажатие или R — сброс.','Интерактивная чашка из частиц. Перетащите и отпустите для вращения; двойное нажатие или R — сброс.'],access:'Доступ к рабочему месту',drink:'Напиток включён',month:'/ месяц',workday:'/ раб. день',day:'/ день',note:'Без депозита. Оплата по прибытии. Расчёт на 22 рабочих дня.',reference:'Справочные тарифы до загрузки актуальных цен.',account:'Личный кабинет',reviews:'Отзывы',workLabel:'Коворкинг',cafeLabel:'Кафе',city:'Нячанг, Вьетнам',loading:'Открываем…',failed:'Не удалось открыть. Попробуйте снова.'},
+    vi:{work:'Làm việc tốt nhất.',workSub:'Không gian để tập trung.',coffee:'Giờ nghỉ tuyệt vời.',coffeeSub:'Cà phê phục vụ tận bàn.',book:'Đặt chỗ',menu:'Xem thực đơn',back:'Quay lại',reserve:'Đặt chỗ miễn phí',title:'Thời gian làm việc.',desc:'Chọn gói làm việc khi bạn đến.',labels:['4 giờ','Vé ngày','Gói thành viên tháng','Gói tháng + cà phê','Thuê màn hình','Phòng riêng','Văn phòng riêng'],hour:'/ giờ',inquire:'Liên hệ ↗',privateNote:'Vui lòng liên hệ để đặt phòng hoặc văn phòng riêng.',amenities:'Tiện ích',facilities:[['Ghế công thái học','Hàn Quốc'],['Wi-Fi cáp quang','Lên đến 800 Mbps'],['Bàn rộng','140 × 70 cm'],['Máy lạnh','Không gian mát mẻ'],['Vách tiêu âm','Giữa các bàn'],['Quầy cà phê','Phục vụ tận bàn']],artLabels:['Ghế tương tác từ các hạt. Kéo và thả để xoay; nhấp đúp hoặc nhấn R để đặt lại.','Tách cà phê tương tác từ các hạt. Kéo và thả để xoay; nhấp đúp hoặc nhấn R để đặt lại.'],access:'Sử dụng không gian làm việc',drink:'Bao gồm đồ uống',month:'/ tháng',workday:'/ ngày làm việc',day:'/ ngày',note:'Không đặt cọc. Thanh toán khi đến. Tính theo 22 ngày làm việc.',reference:'Giá tham khảo cho đến khi tải giá hiện tại.',account:'Tài khoản',reviews:'Đánh giá',workLabel:'Coworking',cafeLabel:'Cà phê',city:'Nha Trang, Việt Nam',loading:'Đang mở…',failed:'Không thể mở. Vui lòng thử lại.'}
   };
   const q=s=>document.querySelector(s);
   const rows=[...document.querySelectorAll('.rate')];

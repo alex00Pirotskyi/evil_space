@@ -30,7 +30,7 @@ test('private room has hourly rate and private office only offers contact',()=>{
 
 test('motion remains demand-driven with touch, keyboard and reduced motion support',()=>{
   assert.match(html,/pointerdown/);
-  assert.match(html,/e\.pointerType!=='touch'/);
+  assert.match(html,/setPointerCapture\(e\.pointerId\)/);
   assert.match(html,/touch-action:pan-y/);
   assert.match(html,/if\(unsettled\(\)\)request\(\);else last=0/);
   assert.match(html,/Canvas 2D'&&last&&now-last<31/);
@@ -56,4 +56,18 @@ test('contact shortcuts have accessible labels, safe external links and local SV
   assert.match(links[5][2],/^https:\/\/maps\.app\.goo\.gl\//);
   assert.match(html,/id="footer-reviews"/);
   assert.match(html,/data-action="wifi"/);
+});
+
+
+test('rotation retains laptop-style inertia and stops rendering when settled',()=>{
+  assert.match(html,/friction=-60\*Math\.log\(\.91\)/);
+  assert.match(html,/targetYaw\+=vy\*distance/);
+  assert.match(html,/vy\*=decay/);
+  assert.match(html,/targetYaw\+=da/);
+  assert.match(html,/canvas\.dataset\.spinning/);
+  assert.match(html,/addEventListener\('dblclick',reset\)/);
+  assert.match(html,/active===null&&!reduced/);
+  const leave=html.match(/function endHover\(\)\{[^}]+\}/)?.[0];
+  assert.ok(leave);
+  assert.doesNotMatch(leave,/targetYaw=yaw|stopMomentum\(/);
 });
