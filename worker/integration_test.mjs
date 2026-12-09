@@ -66,6 +66,13 @@ try {
 }
 
 function resolveNpxInvocation() {
+  // CI installs the pinned CLI before running tests, so npm download time is
+  // never charged against the local database operation's timeout.
+  const cli = process.env.WRANGLER_CLI_PATH;
+  if (cli) {
+    if (!existsSync(cli)) throw new Error('WRANGLER_CLI_PATH does not exist: ' + cli);
+    return { executable: process.execPath, prefixArgs: [cli], direct: true };
+  }
   if (process.platform !== 'win32') {
     return { executable: 'npx', prefixArgs: [] };
   }
@@ -90,6 +97,7 @@ function resolveNpxInvocation() {
 }
 
 function wranglerArgs(args) {
+  if (npxInvocation.direct) return [...npxInvocation.prefixArgs, ...args];
   return [
     ...npxInvocation.prefixArgs,
     '--yes',
@@ -98,7 +106,8 @@ function wranglerArgs(args) {
   ];
 }
 
-async function runWrangler(args, { timeoutMs = 120000 } = {}) {
+async function runWrangler(args, { timeoutMs = 240000 } = {}) {
+  console.log('Integration: Wrangler ' + args.slice(0, 3).join(' '));
   const result = await runProcess(
     npxInvocation.executable,
     wranglerArgs(args),
@@ -289,7 +298,8 @@ function startDev() {
 }
 
 async function waitForServer() {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  const deadline = Date.now() + 60000;
+  while (Date.now() < deadline) {
     if (dev?.exitCode !== null) {
       throw new Error(`Wrangler dev exited early.\n${devOutput}`);
     }

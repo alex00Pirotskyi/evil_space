@@ -1,0 +1,39 @@
+name = "evil-space-test"
+main = "worker/staging_v7.js"
+compatibility_date = "2026-08-29"
+workers_dev = false
+
+[assets]
+directory = "./build/debug_web"
+binding = "ASSETS"
+not_found_handling = "404-page"
+run_worker_first = true
+
+[[routes]]
+pattern = "test.evils.space"
+custom_domain = true
+
+[[d1_databases]]
+binding = "evil_space"
+database_name = "evil-space-test-v7"
+database_id = "__STAGING_DB_ID__"
+migrations_dir = "migrations"
+
+[[ratelimits]]
+name = "AUTH_RATE_LIMITER"
+namespace_id = "486217011"
+  [ratelimits.simple]
+  limit = 8
+  period = 60
+
+[[ratelimits]]
+name = "PUBLIC_BOOKING_RATE_LIMITER"
+namespace_id = "486217012"
+  [ratelimits.simple]
+  limit = 6
+  period = 60
+
+[vars]
+EVIL_SPACE_STAGING = "1"
+EVIL_SPACE_DISABLE_STATUS_CACHE = "1"
+EVIL_SPACE_SIMPLE_MENU = "1"

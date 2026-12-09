@@ -57,10 +57,16 @@ jobs:
           flutter pub get
           git diff --exit-code -- pubspec.lock
 
+      - name: Install pinned browser smoke test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/evil-browser" --no-audit --no-fund --save-exact playwright-core@1.58.2
+          echo "NODE_PATH=$RUNNER_TEMP/evil-browser/node_modules" >> "$GITHUB_ENV"
+          echo "CHROME_PATH=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
       - name: Build, test and deploy Flutter app, Worker and SEO pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EVIL_RELEASE_BROWSER_TEST: '1'
         run: dart run tool/release.dart
 
       - name: Verify public URLs after deployment
@@ -75,3 +81,18 @@ jobs:
           done
           curl -fsSL --max-time 20 https://evils.space/en/coworking-nha-trang/ | grep -q 'Coworking space in Nha Trang'
           curl -fsSL --max-time 20 https://evils.space/sitemap.xml | grep -q '<loc>https://evils.space/vi/khong-gian-lam-viec-nha-trang/</loc>'
+          curl -fsSL --max-time 20 https://evils.space/ -o /tmp/evil-release.html
+          grep -Fq "name=\"evil-v12-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/evil-release.html
+          grep -Fq 'name="robots" content="index,follow"' /tmp/evil-release.html
+          curl -fsSL --max-time 20 https://evils.space/living-home -o /tmp/evil-living.html
+          grep -q 'sculpture-drift' /tmp/evil-living.html
+          test "$(curl -sS -L --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/book)" = 200
+          curl -fsS --max-time 20 https://evils.space/api/public/status | jq -e '.ok and .status.baseDayPassPrice > 0'
+          curl -fsS --max-time 20 https://evils.space/api/public/menu | jq -e '.ok and (.menu.groups | length > 0)'
+          test "$(curl -sS --max-time 20 -o /tmp/evil-wifi.json -w '%{http_code}' https://evils.space/api/public/account/wifi)" = 401
+          jq -e '.ok == false and (has("password") | not) and (has("qrPayload") | not)' /tmp/evil-wifi.json
+      - name: Verify deployed browser interaction
+        timeout-minutes: 5
+        env:
+          LIVING_TEST_URL: https://evils.space/
+        run: node tool/living_home_browser_test.cjs

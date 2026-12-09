@@ -102,13 +102,15 @@ jobs:
         run: flutter test --no-pub
 
       - name: Build optimized Wasm web
-        run: flutter build web --release --wasm --no-pub --dart-define=EVIL_SPACE_ADMIN_PREVIEW=true
+        run: flutter build web --release --wasm --no-pub --no-web-resources-cdn --dart-define=EVIL_SPACE_ADMIN_PREVIEW=true --dart-define=EVIL_FRAMELESS=true --dart-define=EVIL_SPACE_STAGING=false
 
       - name: Check generated bootstrap syntax
         run: node --check build/web/flutter_bootstrap.js
 
       - name: Build root sitemap and share image
-        run: node tool/build_seo.mjs build/web
+        run: |
+          node tool/build_seo.mjs build/web
+          node tool/prepare_living_release.mjs build/web
 
       - name: Verify release contract and bundle budget
         run: dart run tool/verify_release.dart build/web

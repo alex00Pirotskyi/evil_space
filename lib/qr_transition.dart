@@ -11,17 +11,17 @@ import 'prepared_view_layers.dart';
 class PaymentQrData {
   PaymentQrData(this.payload)
       : code = QrCode.fromData(data: payload,
-          errorCorrectLevel: QrErrorCorrectLevel.L) {
-    final image = QrImage(code);
-    matrix = QrMatrix(image.moduleCount, Float32List.fromList([
-      for (var row = 0; row < image.moduleCount; row++)
-        for (var col = 0; col < image.moduleCount; col++)
-          image.isDark(row, col) ? 1 : 0,
-    ]));
-  }
+          errorCorrectLevel: QrErrorCorrectLevel.L);
   final String payload;
   final QrCode code;
-  late final QrMatrix matrix;
+  late final QrImage _image = QrImage(code);
+  int get moduleCount => _image.moduleCount;
+  // Legacy animation only: V12 uses the actual payment QR and never requests this.
+  late final QrMatrix matrix = QrMatrix(moduleCount, Float32List.fromList([
+    for (var row = 0; row < moduleCount; row++)
+      for (var col = 0; col < moduleCount; col++)
+        _image.isDark(row, col) ? 1 : 0,
+  ]));
 }
 
 class QrMatrix {
@@ -207,7 +207,7 @@ class _QrTransitionPainter extends CustomPainter {
     for (final group in paths) {
       final alpha = (group.from * (1 - progress) + group.to * progress) * opacity;
       if (alpha <= 0) continue;
-      paint.color = BrandPalette.ink.withValues(alpha: alpha);
+      paint.color = PublicPalette.ink.withValues(alpha: alpha);
       canvas.drawPath(group.path, paint);
     }
     canvas.restore();

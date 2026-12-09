@@ -25,3 +25,23 @@ class BrandPaper extends StatelessWidget {
     );
   }
 }
+
+const evilFrameless = bool.fromEnvironment('EVIL_FRAMELESS');
+
+class PublicPalette {
+  static const paper = evilFrameless ? Color(0xFF000000) : BrandPalette.paper;
+  static const paperDeep = evilFrameless ? Color(0xFF181818) : BrandPalette.paperDeep;
+  static const paperLift = evilFrameless ? Color(0xFF101010) : BrandPalette.paperLift;
+  static const ink = evilFrameless ? Color(0xFFF2F2F2) : BrandPalette.ink;
+  static const inkMuted = evilFrameless ? Color(0xFFABABAB) : BrandPalette.inkMuted;
+  static const inkFaint = evilFrameless ? Color(0xFF888888) : BrandPalette.inkFaint;
+  static const rule = evilFrameless ? Color(0xFF333333) : BrandPalette.rule;
+}
+
+class PublicPaper extends StatelessWidget {
+  const PublicPaper({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => evilFrameless
+      ? child : BrandPaper(child: child);
+}

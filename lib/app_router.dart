@@ -14,6 +14,7 @@ import 'package:evil_space/public_telegram_connector.dart';
 import 'package:evil_space/prepared_view_layers.dart';
 import 'package:evil_space/menu_header.dart';
 import 'package:evil_space/brand_surface.dart';
+import 'package:evil_space/v12_boot_intent.dart';
 
 class EvilSpaceRouteParser extends RouteInformationParser<AppRoute> {
   const EvilSpaceRouteParser();
@@ -43,6 +44,7 @@ class EvilSpaceRouterDelegate extends RouterDelegate<AppRoute>
   void navigate(AppRoute route) {
     if (_currentRoute == route) return;
     _currentRoute = route;
+    if (evilFrameless) notifyV7Route(route.path);
     notifyListeners();
   }
 
@@ -87,16 +89,26 @@ class EvilSpaceRouterDelegate extends RouterDelegate<AppRoute>
       );
     }
 
-    return Navigator(
+    final navigator = Navigator(
       key: _navigatorKey,
       pages: [activePage],
       onDidRemovePage: (_) {},
     );
+    // Do not recolor administration with the public staging identity.
+    if (evilFrameless && (_currentRoute == AppRoute.admin || _currentRoute == AppRoute.adminMenu)) {
+      return Theme(data: ThemeData.light(useMaterial3: true).copyWith(
+        scaffoldBackgroundColor: BrandPalette.paper,
+        colorScheme: const ColorScheme.light(primary: BrandPalette.ink,
+          onPrimary: BrandPalette.paperLift, surface: BrandPalette.paper,
+          onSurface: BrandPalette.ink)), child: navigator);
+    }
+    return navigator;
   }
 
   @override
   Future<void> setNewRoutePath(AppRoute configuration) {
     _currentRoute = configuration;
+    if (evilFrameless) notifyV7Route(configuration.path);
     return SynchronousFuture<void>(null);
   }
 
@@ -178,6 +190,7 @@ class _PublicWithMenuButtonState extends State<_PublicWithMenuButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (evilFrameless) return widget.child;
     return Stack(
       children: [
         Positioned.fill(child: widget.child),
@@ -264,12 +277,42 @@ class _PublicViewsState extends State<_PublicViews>
   late final AnimationController _transition;
   late final MenuApi _api;
   MenuCatalog? _catalog;
+  MenuCatalog? _homeCatalog;
+  final _v12MenuAction = GlobalKey();
+  bool _v7Refreshing = false;
+  Future<MenuCatalog>? _v12CatalogRequest;
+
+  Future<MenuCatalog> _v12FetchCatalog() {
+    return _v12CatalogRequest ??= _api.menu().timeout(const Duration(seconds: 12)).then((catalog) {
+      if (catalog.groups.isEmpty) throw StateError('Empty live menu');
+      if (mounted) setState(() => _homeCatalog = catalog);
+      return catalog;
+    }).whenComplete(() => _v12CatalogRequest = null);
+  }
+
+  Future<void> _refreshV7Menu() async {
+    if (!evilFrameless || _v7Refreshing || !mounted) return;
+    if (widget.route == AppRoute.menu && !_ready) { await _prepare(); return; }
+    _v7Refreshing = true;
+    try { await _v12FetchCatalog(); }
+    catch (_) { /* Keep the last verified prices and explicit retry. */ }
+    finally { _v7Refreshing = false; }
+  }
   bool _preparing = false;
   bool _failed = false;
   bool _ready = false;
   late final bool _directMenu;
   bool _initialReveal = false;
   AppRoute _homeRoute = AppRoute.home;
+  String? _requestedItem;
+  String? _requestedSize;
+  int _requestSerial = 0;
+
+  void _selectMenuItem(String id, String? size) {
+    setState(() { _requestedItem = id; _requestedSize = size; _requestSerial++; });
+    if (_failed) unawaited(_prepare());
+    widget.onNavigate(AppRoute.menu);
+  }
 
   @override
   void initState() {
@@ -286,7 +329,9 @@ class _PublicViewsState extends State<_PublicViews>
     });
     if (widget.route == AppRoute.qr) _homeRoute = AppRoute.qr;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_prepare());
+      if (!mounted) return;
+      if (!evilFrameless || widget.route == AppRoute.menu) unawaited(_prepare());
+      else if (widget.route == AppRoute.book) unawaited(_refreshV7Menu());
     });
   }
 
@@ -294,8 +339,11 @@ class _PublicViewsState extends State<_PublicViews>
     if (_preparing || _ready) return;
     setState(() { _preparing = true; _failed = false; });
     try {
+      final Future<MenuCatalog> catalogFuture = evilFrameless
+        ? _homeCatalog != null ? Future.value(_homeCatalog!) : _v12FetchCatalog()
+        : _api.menu();
       final prepared = await Future.wait<Object>([
-        menu_screen.loadLibrary().then<Object>((_) => true), _api.menu(),
+        evilFrameless ? menu_screen.loadLibrary().timeout(const Duration(seconds: 18)).then<Object>((_) => true) : menu_screen.loadLibrary().then<Object>((_) => true), catalogFuture,
       ]);
       final catalog = prepared[1] as MenuCatalog;
       if (!mounted) return;
@@ -304,7 +352,7 @@ class _PublicViewsState extends State<_PublicViews>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() { _ready = true; _preparing = false; });
-        _navigateView();
+        if (!evilFrameless) _navigateView();
       });
     } catch (_) {
       if (mounted) setState(() { _failed = true; _preparing = false; });
@@ -329,7 +377,14 @@ class _PublicViewsState extends State<_PublicViews>
       _homeRoute = widget.route;
       _initialReveal = false;
     }
-    if (oldWidget.route != widget.route) _navigateView();
+    if (oldWidget.route != widget.route) {
+      if (evilFrameless) {
+        if (widget.route == AppRoute.menu && !_ready) unawaited(_prepare());
+        else if (widget.route == AppRoute.book) unawaited(_refreshV7Menu());
+      } else {
+        _navigateView();
+      }
+    }
   }
 
   @override
@@ -350,25 +405,51 @@ class _PublicViewsState extends State<_PublicViews>
 
   @override
   Widget build(BuildContext context) {
+    if (evilFrameless) {
+      return PublicTelegramConnector(localization: widget.localization,
+        child: DailyScreen(currentRoute: widget.route,
+          localization: widget.localization,
+          isActive: widget.route != AppRoute.menu,
+          v7Catalog: _homeCatalog ?? _catalog,
+          onMenuItem: _selectMenuItem,
+          onRefreshMenu: () => unawaited(_refreshV7Menu()),
+          v12CoffeeTarget: _v12MenuAction,
+          v12Menu: _catalog == null ? null : menu_screen.MenuScreen(
+            key: const ValueKey('v12-live-menu'), api: _api, initialMenu: _catalog,
+            isActive: widget.route == AppRoute.menu,
+            localization: widget.localization,
+            requestedItemId: _requestedItem, requestedSize: _requestedSize,
+            requestSerial: _requestSerial,
+            embeddedV12: true, v12ActionKey: _v12MenuAction,
+            onBack: () => widget.onNavigate(AppRoute.home)),
+          onNavigate: (route) {
+            if (route == AppRoute.menu && _failed) unawaited(_prepare());
+            widget.onNavigate(route);
+          }));
+    }
     final pending = widget.route == AppRoute.menu && !_ready;
-    return ColoredBox(color: const Color(0xFFF2F0E8),
-      child: PreparedViewLayers(controller: _transition,
+    final layers = PreparedViewLayers(controller: _transition,
         first: _PublicWithMenuButton(localization: widget.localization,
           onOpenMenu: _menuAction, preparing: pending && !_failed,
           failed: _failed,
-          child: _initialReveal && widget.route == AppRoute.menu
+          child: (_initialReveal || evilFrameless) && pending
             ? _MenuPreparationShell(localization: widget.localization,
                 failed: _failed, onRetry: _menuAction,
                 onBack: () => widget.onNavigate(AppRoute.home))
             : PublicTelegramConnector(localization: widget.localization,
             child: DailyScreen(currentRoute: _homeRoute,
               isActive: widget.route != AppRoute.menu || !_ready,
-              localization: widget.localization, onNavigate: widget.onNavigate))),
+              localization: widget.localization,
+              v7Catalog: _homeCatalog ?? _catalog, onMenuItem: _selectMenuItem,
+              onRefreshMenu: () => unawaited(_refreshV7Menu()),
+              onNavigate: (route) { if (evilFrameless && route == AppRoute.menu) { _menuAction(); } else { widget.onNavigate(route); } }))),
         second: _catalog == null ? null : menu_screen.MenuScreen(
           key: const ValueKey('prepared-menu'), api: _api, initialMenu: _catalog,
           isActive: widget.route == AppRoute.menu && _ready,
           localization: widget.localization,
-          onBack: () => widget.onNavigate(AppRoute.home))));
+          requestedItemId: _requestedItem, requestedSize: _requestedSize, requestSerial: _requestSerial,
+          onBack: () => widget.onNavigate(AppRoute.home)));
+    return ColoredBox(color: BrandPalette.paper, child: layers);
   }
 }
 
@@ -381,18 +462,19 @@ class _MenuPreparationShell extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onBack;
   @override
-  Widget build(BuildContext context) => Material(color: BrandPalette.paper,
+  Widget build(BuildContext context) => Material(color: evilFrameless ? Colors.transparent : BrandPalette.paper,
     child: ListenableBuilder(listenable: localization,
     builder: (context, _) => SafeArea(child: Column(children: [
       MenuHeader(localization: localization, onBack: onBack),
       SizedBox(height: 56, width: double.infinity,
-        child: ColoredBox(color: BrandPalette.paperDeep,
+        child: ColoredBox(color: PublicPalette.paperDeep,
           child: Center(child: Text('${switch (localization.language) {
             AppLanguage.en => 'PAY', AppLanguage.ru => 'ОПЛАТИТЬ',
             AppLanguage.vi => 'THANH TOÁN',
           }}: 0 VND', style: const TextStyle(fontFamily: 'Courier New',
             fontSize: 14, fontWeight: FontWeight.w700,
-            letterSpacing: 0.7, color: BrandPalette.inkMuted))))),
+            letterSpacing: 0.7, color: PublicPalette.inkMuted))))),
+      if (!failed && evilFrameless) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: PublicPalette.ink))),
       if (failed) TextButton(onPressed: onRetry,
         child: Text(switch (localization.language) {
           AppLanguage.ru => 'ПОВТОРИТЬ', AppLanguage.vi => 'THỬ LẠI',

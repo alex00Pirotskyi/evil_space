@@ -43,3 +43,11 @@
 
 /seo/site.css
   Cache-Control: public, max-age=300, s-maxage=3600
+
+/living-home
+  Cache-Control: no-store, max-age=0
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/living-home.html
+  Cache-Control: no-store, max-age=0
+  X-Robots-Tag: noindex, nofollow, noarchive

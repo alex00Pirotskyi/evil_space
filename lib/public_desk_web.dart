@@ -25,7 +25,8 @@ class PublicDeskApi {
 
     _markBootstrapStatusConsumed();
     try {
-      final response = await web.window.fetch('/api/public/status'.toJS).toDart;
+      final response = await web.window.fetch('/api/public/status'.toJS,
+        web.RequestInit(cache: 'no-store', credentials: 'same-origin')).toDart;
       if (!response.ok) return null;
       final raw = (await response.text().toDart).toDart;
       return _decodeStatus(raw);

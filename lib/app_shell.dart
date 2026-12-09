@@ -8,11 +8,20 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:evil_space/app_route.dart';
 import 'package:evil_space/brand_logo.dart';
 import 'package:evil_space/brand_surface.dart';
+import 'package:evil_space/v12_transition.dart';
+import 'package:evil_space/v12_boot_intent.dart';
 import 'package:evil_space/coworking_model.dart';
 import 'package:evil_space/language_icon.dart';
 import 'package:evil_space/localization.dart';
 import 'package:evil_space/public_account_bar.dart';
 import 'package:evil_space/public_desk.dart';
+import 'package:evil_space/customer_account.dart';
+import 'package:evil_space/menu_api.dart';
+import 'package:evil_space/v7_haptic.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+part 'frameless_home.dart';
+part 'editorial_components.dart';
 
 typedef AppRouteCallback = void Function(AppRoute route);
 
@@ -23,12 +32,22 @@ class DailyScreen extends StatefulWidget {
     required this.localization,
     required this.onNavigate,
     this.isActive = true,
+    this.v7Catalog,
+    this.onMenuItem,
+    this.onRefreshMenu,
+    this.v12Menu,
+    this.v12CoffeeTarget,
   });
 
   final AppRoute currentRoute;
   final LocalizationController localization;
   final AppRouteCallback onNavigate;
   final bool isActive;
+  final MenuCatalog? v7Catalog;
+  final void Function(String, String?)? onMenuItem;
+  final VoidCallback? onRefreshMenu;
+  final Widget? v12Menu;
+  final GlobalKey? v12CoffeeTarget;
 
   @override
   State<DailyScreen> createState() => _DailyScreenState();
@@ -47,7 +66,46 @@ class _DailyScreenState extends State<DailyScreen>
       'https://t.me/CoworkingEvilAdminBot?start=book_';
 
   final ScrollController _scrollController = ScrollController();
+  final _v12BookingScroll = ScrollController();
+  final _v12BookOrigin = GlobalKey();
+  final _v12CoffeeOrigin = GlobalKey();
+  final _v12BookTarget = GlobalKey();
+  final _v12FallbackCoffeeTarget = GlobalKey();
+  GlobalKey get _v12CoffeeTarget => widget.v12CoffeeTarget ?? _v12FallbackCoffeeTarget;
+  int _v12SelectedDay = 0;
+  bool _v12OpeningReservation = false;
+
+  void _v12SelectDay(int day) {
+    _v7Haptic();
+    setState(() => _v12SelectedDay = day);
+  }
+
+  Future<void> _v12Reserve(String date) async {
+    if (_bookingBusy || _v12OpeningReservation || !_isWeekdayDate(date) ||
+        _bookingFor(date) != null || _liveStatus == null) return;
+    _v7Haptic();
+    setState(() => _v12OpeningReservation = true);
+    try {
+      try {
+        final account = await CustomerAccountApi().snapshot().timeout(const Duration(seconds: 5));
+        if (!mounted) return;
+        final customer = account.customer;
+        final phone = customer?.phone;
+        if (account.authenticated && customer != null && customer.name.trim().isNotEmpty &&
+            customer.hasProvider('phone') && phone != null && phone.trim().isNotEmpty) {
+          await _sendDeskRequest(DeskBookingProfile(name:customer.name,contactType:'phone',
+            contactValue:phone,serviceDate:date));
+          return;
+        }
+      } catch (_) { /* Continue with the existing verified guest contact flow. */ }
+      if (mounted) await _requestDesk(date);
+    } finally {
+      if (mounted) setState(() => _v12OpeningReservation = false);
+    }
+  }
+
   final GlobalKey _visitKey = GlobalKey();
+  final _v7WifiKey = GlobalKey<_V7WifiState>();
   final PublicDeskApi _deskApi = PublicDeskApi();
 
   Timer? _statusTimer;
@@ -60,6 +118,8 @@ class _DailyScreenState extends State<DailyScreen>
   bool _publicRefreshQueued = false;
   bool _appActive = true;
   int _statusPollTick = 0;
+  void Function()? _removeV12Intent;
+  bool get _needsPublicState => !evilFrameless || widget.currentRoute == AppRoute.book || _bookings.isNotEmpty;
 
   @override
   void initState() {
@@ -67,10 +127,26 @@ class _DailyScreenState extends State<DailyScreen>
     WidgetsBinding.instance.addObserver(this);
     widget.localization.addListener(_handleLocalizationChanged);
     _bookings = _deskApi.savedBookings();
-    unawaited(_loadContent());
-    unawaited(_loadPublicState());
+    if (!evilFrameless) unawaited(_loadContent());
+    if (_needsPublicState) unawaited(_loadPublicState());
+    if (evilFrameless) _removeV12Intent = listenV12BootIntent(_v12BootAction);
     _updatePolling();
     _scheduleQrScrollIfNeeded();
+  }
+
+  void _v12BootAction(String value) {
+    if (!mounted) return;
+    final parts = value.split('|');
+    if (parts.length != 2) return;
+    for (final language in AppLanguage.values) {
+      if (language.code == parts.first) widget.localization.setLanguage(language);
+    }
+    switch (parts.last) {
+      case 'book': widget.onNavigate(AppRoute.book); break;
+      case 'menu': widget.onNavigate(AppRoute.menu); break;
+      case 'account': unawaited(_v7Account().whenComplete(notifyV7ModalClosed)); break;
+      case 'wifi': unawaited((_v7WifiKey.currentState?._open() ?? Future<void>.value()).whenComplete(notifyV7ModalClosed)); break;
+    }
   }
 
   @override
@@ -82,11 +158,16 @@ class _DailyScreenState extends State<DailyScreen>
     }
     if (oldWidget.currentRoute != widget.currentRoute) {
       _qrScrollScheduled = false;
+      if (evilFrameless) {
+        _updatePolling();
+        if (widget.currentRoute == AppRoute.book) unawaited(_loadPublicState());
+      }
+      if (widget.currentRoute == AppRoute.book && _v12BookingScroll.hasClients) _v12BookingScroll.jumpTo(0);
       _scheduleQrScrollIfNeeded();
     }
     if (oldWidget.isActive != widget.isActive) {
       _updatePolling();
-      if (widget.isActive && _appActive) unawaited(_loadPublicState());
+      if (widget.isActive && _appActive && _needsPublicState) unawaited(_loadPublicState());
     }
   }
 
@@ -95,7 +176,9 @@ class _DailyScreenState extends State<DailyScreen>
     WidgetsBinding.instance.removeObserver(this);
     widget.localization.removeListener(_handleLocalizationChanged);
     _statusTimer?.cancel();
+    _removeV12Intent?.call();
     _scrollController.dispose();
+    _v12BookingScroll.dispose();
     super.dispose();
   }
 
@@ -104,7 +187,7 @@ class _DailyScreenState extends State<DailyScreen>
 
   void _updatePolling() {
     _statusTimer?.cancel();
-    _statusTimer = widget.isActive && _appActive
+    _statusTimer = widget.isActive && _appActive && _needsPublicState
         ? Timer.periodic(const Duration(seconds: 10), (_) => _pollPublicState())
         : null;
   }
@@ -112,7 +195,7 @@ class _DailyScreenState extends State<DailyScreen>
   void _pollPublicState() {
     if (!_appActive || !widget.isActive) return;
     _statusPollTick += 1;
-    if (_hasPendingBooking || _statusPollTick % 3 == 0) {
+    if (_hasPendingBooking || (evilFrameless && _liveStatus == null) || _statusPollTick % 3 == 0) {
       unawaited(_loadPublicState());
     }
   }
@@ -123,7 +206,7 @@ class _DailyScreenState extends State<DailyScreen>
     if (active == _appActive) return;
     _appActive = active;
     _updatePolling();
-    if (active && widget.isActive) {
+    if (active && widget.isActive && _needsPublicState) {
       _statusPollTick = 0;
       unawaited(_loadPublicState());
     }
@@ -195,6 +278,8 @@ class _DailyScreenState extends State<DailyScreen>
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
     return a.todayPrice == b.todayPrice &&
+        a.baseDayPassPrice == b.baseDayPassPrice &&
+        a.baseMonthPassPrice == b.baseMonthPassPrice &&
         a.tomorrowPrice == b.tomorrowPrice &&
         a.todayDate == b.todayDate &&
         a.tomorrowDate == b.tomorrowDate &&
@@ -253,8 +338,21 @@ class _DailyScreenState extends State<DailyScreen>
       serviceDate.replaceAll('-', '');
 
   Future<void> _launchTelegramBooking(String serviceDate) async {
-    final url =
-        '$_bookingBotBaseUrl${_compactServiceDate(serviceDate)}_${widget.localization.language.code}';
+    var botBase = _bookingBotBaseUrl;
+    if (evilFrameless) {
+      try {
+        final account = await CustomerAccountApi().snapshot();
+        if (!mounted) return;
+        if (!account.providers.telegram ||
+            (const bool.fromEnvironment('EVIL_SPACE_STAGING', defaultValue: true) &&
+              account.providers.telegramBotUsername == 'CoworkingEvilAdminBot')) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Telegram is not configured. Use phone booking.')));
+          return;
+        }
+        botBase = 'https://t.me/${account.providers.telegramBotUsername}?start=book_';
+      } catch (_) { return; }
+    }
+    final url = '$botBase${_compactServiceDate(serviceDate)}_${widget.localization.language.code}';
     try {
       final opened = await launchUrl(
         Uri.parse(url),
@@ -406,9 +504,10 @@ class _DailyScreenState extends State<DailyScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (evilFrameless) return _buildFrameless(context);
     return Scaffold(
-      backgroundColor: BrandPalette.paper,
-      body: BrandPaper(
+      backgroundColor: PublicPalette.paper,
+      body: PublicPaper(
         child: Stack(
           children: [
             Positioned.fill(
@@ -488,7 +587,7 @@ class _DailyScreenState extends State<DailyScreen>
           children: [
             Text(
               '${widget.localization.t('brand_daily')}  ·  ${_dateLabel(now)}  ·  NO. ${_issueNumber(now).toString().padLeft(3, '0')}',
-              style: _mono(10.5, color: BrandPalette.inkMuted, spacing: 0.65),
+              style: _mono(10.5, color: PublicPalette.inkMuted, spacing: 0.65),
             ),
             _languagePicker(),
           ],
@@ -507,7 +606,7 @@ class _DailyScreenState extends State<DailyScreen>
         const SizedBox(height: 14),
         Text(
           widget.localization.t('hero_kicker'),
-          style: _mono(11, color: BrandPalette.inkMuted, spacing: 1.35),
+          style: _mono(11, color: PublicPalette.inkMuted, spacing: 1.35),
         ),
       ],
     );
@@ -529,12 +628,12 @@ class _DailyScreenState extends State<DailyScreen>
                 child: TextButton(
                   onPressed: () => widget.localization.setLanguage(language),
                   style: TextButton.styleFrom(
-                    foregroundColor: BrandPalette.ink,
+                    foregroundColor: PublicPalette.ink,
                     minimumSize: const Size(44, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     shape: const RoundedRectangleBorder(),
                     side: selected
-                        ? const BorderSide(color: BrandPalette.ink)
+                        ? const BorderSide(color: PublicPalette.ink)
                         : BorderSide.none,
                   ),
                   child: Text(
@@ -608,7 +707,7 @@ class _DailyScreenState extends State<DailyScreen>
         ),
         if (!todayBookable || !tomorrowBookable) ...[
           const SizedBox(height: 12),
-          Text(widget.localization.t('booking_weekend_note'), style: _mono(10, color: BrandPalette.inkMuted)),
+          Text(widget.localization.t('booking_weekend_note'), style: _mono(10, color: PublicPalette.inkMuted)),
           if (!todayBookable && !tomorrowBookable) ...[
             const SizedBox(height: 8),
             _CompactLink(
@@ -651,8 +750,8 @@ class _DailyScreenState extends State<DailyScreen>
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: BrandPalette.paperDeep,
-        border: Border.all(color: BrandPalette.ink),
+        color: PublicPalette.paperDeep,
+        border: Border.all(color: PublicPalette.ink),
       ),
       child: Text(
         '${widget.localization.t('promo_label')} · $dayLabel · $description',
@@ -681,9 +780,9 @@ class _DailyScreenState extends State<DailyScreen>
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: booking.accepted
-            ? BrandPalette.paperDeep
-            : BrandPalette.paperLift,
-        border: Border.all(color: BrandPalette.ink),
+            ? PublicPalette.paperDeep
+            : PublicPalette.paperLift,
+        border: Border.all(color: PublicPalette.ink),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -698,14 +797,14 @@ class _DailyScreenState extends State<DailyScreen>
                   style: _mono(11.5, spacing: 0.55),
                 ),
               ),
-              Text(_moneyLabel(booking.amountVnd), style: _serif(18)),
+              Text(evilFrameless ? _v7K(booking.amountVnd) + ' VND' : _moneyLabel(booking.amountVnd), style: _serif(18)),
             ],
           ),
           if (booking.telegramLinked) ...[
             const SizedBox(height: 10),
             Text(
               widget.localization.t('booking_telegram_connected'),
-              style: _mono(9, color: BrandPalette.inkMuted),
+              style: _mono(9, color: PublicPalette.inkMuted),
             ),
           ] else if (booking.canConnectTelegram && !booking.finished) ...[
             const SizedBox(height: 10),
@@ -717,9 +816,9 @@ class _DailyScreenState extends State<DailyScreen>
                 style: _mono(9.5),
               ),
               style: OutlinedButton.styleFrom(
-                foregroundColor: BrandPalette.ink,
+                foregroundColor: PublicPalette.ink,
                 minimumSize: const Size.fromHeight(46),
-                side: const BorderSide(color: BrandPalette.ink),
+                side: const BorderSide(color: PublicPalette.ink),
                 shape: const RoundedRectangleBorder(),
               ),
             ),
@@ -744,9 +843,9 @@ class _DailyScreenState extends State<DailyScreen>
               style: _mono(9.5),
             ),
             style: OutlinedButton.styleFrom(
-              foregroundColor: BrandPalette.ink,
+              foregroundColor: PublicPalette.ink,
               minimumSize: const Size.fromHeight(46),
-              side: const BorderSide(color: BrandPalette.ink),
+              side: const BorderSide(color: PublicPalette.ink),
               shape: const RoundedRectangleBorder(),
             ),
           ),
@@ -774,14 +873,14 @@ class _DailyScreenState extends State<DailyScreen>
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(widget.localization.t('prices_title').toUpperCase(),
-        style: _mono(10, color: BrandPalette.inkMuted, spacing: 0.7)),
+        style: _mono(10, color: PublicPalette.inkMuted, spacing: 0.7)),
       const SizedBox(height: 12),
       LayoutBuilder(builder: (_, constraints) {
         final narrow = constraints.maxWidth < 330;
         Widget pass((String, int) entry) => Container(
           key: ValueKey('coworking-pass-${entry.$1}'),
           constraints: const BoxConstraints(minHeight: 96),
-          decoration: BoxDecoration(border: Border.all(color: BrandPalette.rule)),
+          decoration: BoxDecoration(border: Border.all(color: PublicPalette.rule)),
           padding: const EdgeInsets.fromLTRB(12, 14, 10, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -879,7 +978,7 @@ class _DailyScreenState extends State<DailyScreen>
           header: true,
           child: Text(
             '$number  /  ${widget.localization.t(zoneKey)}',
-            style: _mono(10, color: BrandPalette.inkMuted, spacing: 0.7),
+            style: _mono(10, color: PublicPalette.inkMuted, spacing: 0.7),
           ),
         ),
         const SizedBox(height: 12),
@@ -898,8 +997,8 @@ class _DailyScreenState extends State<DailyScreen>
                     child: ExcludeSemantics(
                       child: Tooltip(
                         message: widget.localization.t(amenities[i].$3),
-                        decoration: const BoxDecoration(color: BrandPalette.ink),
-                        textStyle: _mono(10, color: BrandPalette.paperLift),
+                        decoration: const BoxDecoration(color: PublicPalette.ink),
+                        textStyle: _mono(10, color: PublicPalette.paperLift),
                         child: InkWell(
                           onTap: amenities[i].$4
                               ? () => widget.onNavigate(AppRoute.menu)
@@ -914,12 +1013,12 @@ class _DailyScreenState extends State<DailyScreen>
                             ),
                             decoration: BoxDecoration(
                               border: Border(
-                                top: const BorderSide(color: BrandPalette.rule),
+                                top: const BorderSide(color: PublicPalette.rule),
                                 right: i % columns == columns - 1
                                     ? BorderSide.none
-                                    : const BorderSide(color: BrandPalette.rule),
+                                    : const BorderSide(color: PublicPalette.rule),
                                 bottom: i >= amenities.length - columns
-                                    ? const BorderSide(color: BrandPalette.rule)
+                                    ? const BorderSide(color: PublicPalette.rule)
                                     : BorderSide.none,
                               ),
                             ),
@@ -927,7 +1026,7 @@ class _DailyScreenState extends State<DailyScreen>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Icon(amenities[i].$1, size: 26, color: BrandPalette.ink),
+                                Icon(amenities[i].$1, size: 26, color: PublicPalette.ink),
                                 Text(
                                   widget.localization.t(amenities[i].$2),
                                   maxLines: 2,
@@ -959,7 +1058,7 @@ class _DailyScreenState extends State<DailyScreen>
                 constraints: const BoxConstraints(minHeight: 70),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 decoration: const BoxDecoration(
-                  border: Border(bottom: BorderSide(color: BrandPalette.rule)),
+                  border: Border(bottom: BorderSide(color: PublicPalette.rule)),
                 ),
                 child: Row(
                   children: [
@@ -969,9 +1068,9 @@ class _DailyScreenState extends State<DailyScreen>
                       margin: const EdgeInsets.only(right: 14),
                       decoration: BoxDecoration(
                         color: opening.isOpen
-                            ? BrandPalette.ink
+                            ? PublicPalette.ink
                             : Colors.transparent,
-                        border: Border.all(color: BrandPalette.ink),
+                        border: Border.all(color: PublicPalette.ink),
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -988,7 +1087,7 @@ class _DailyScreenState extends State<DailyScreen>
                       ),
                       style: _mono(
                         9.5,
-                        color: BrandPalette.inkMuted,
+                        color: PublicPalette.inkMuted,
                         spacing: 0.6,
                       ),
                     ),
@@ -1008,7 +1107,7 @@ class _DailyScreenState extends State<DailyScreen>
       child: Container(
         padding: EdgeInsets.symmetric(vertical: compact ? 24 : 30),
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: BrandPalette.ink)),
+          border: Border(bottom: BorderSide(color: PublicPalette.ink)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1017,7 +1116,7 @@ class _DailyScreenState extends State<DailyScreen>
               width: compact ? 62 : 86,
               child: Text(
                 announcement.date,
-                style: _mono(10, color: BrandPalette.inkMuted, spacing: 0.7),
+                style: _mono(10, color: PublicPalette.inkMuted, spacing: 0.7),
               ),
             ),
             Expanded(
@@ -1042,8 +1141,8 @@ class _DailyScreenState extends State<DailyScreen>
           Container(
             height: compact ? 170 : 190,
             decoration: BoxDecoration(
-              color: BrandPalette.paperDeep,
-              border: Border.all(color: BrandPalette.ink),
+              color: PublicPalette.paperDeep,
+              border: Border.all(color: PublicPalette.ink),
             ),
             child: Stack(
               children: [
@@ -1055,7 +1154,7 @@ class _DailyScreenState extends State<DailyScreen>
                   right: compact ? 18 : 26,
                   bottom: compact ? 16 : 22,
                   child: Container(
-                    color: BrandPalette.paperLift,
+                    color: PublicPalette.paperLift,
                     padding: const EdgeInsets.all(12),
                     child: Text(
                       widget.localization.t('contact_location'),
@@ -1115,7 +1214,7 @@ class _DailyScreenState extends State<DailyScreen>
       children: [
         const _Rule(),
         const SizedBox(height: 12),
-        Text(widget.localization.t('local_guides'), style: _mono(9.5, color: BrandPalette.inkMuted)),
+        Text(widget.localization.t('local_guides'), style: _mono(9.5, color: PublicPalette.inkMuted)),
         Wrap(
           spacing: 14,
           runSpacing: 1,
@@ -1133,12 +1232,12 @@ class _DailyScreenState extends State<DailyScreen>
             Expanded(
               child: Text(
                 'EVIL SPACE  ·  NHA TRANG',
-                style: _mono(9.5, color: BrandPalette.inkMuted, spacing: 0.75),
+                style: _mono(9.5, color: PublicPalette.inkMuted, spacing: 0.75),
               ),
             ),
             Text(
               widget.localization.t('page_one'),
-              style: _mono(9.5, color: BrandPalette.inkMuted, spacing: 0.75),
+              style: _mono(9.5, color: PublicPalette.inkMuted, spacing: 0.75),
             ),
           ],
         ),
@@ -1149,15 +1248,15 @@ class _DailyScreenState extends State<DailyScreen>
   Widget _guideLink(String label, String url) => TextButton(
     onPressed: () => _launch(url),
     style: TextButton.styleFrom(
-      foregroundColor: BrandPalette.ink,
+      foregroundColor: PublicPalette.ink,
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
     ),
-    child: Text(label, style: _mono(9.5, color: BrandPalette.inkMuted)),
+    child: Text(label, style: _mono(9.5, color: PublicPalette.inkMuted)),
   );
 
   Widget _sectionKicker(String text) => Text(
     text,
-    style: _mono(10.5, color: BrandPalette.inkMuted, spacing: 1.05),
+    style: _mono(10.5, color: PublicPalette.inkMuted, spacing: 1.05),
   );
 
   DateTime _nhaTrangNow() =>
@@ -1224,7 +1323,7 @@ class _DeskBookingDialogState extends State<_DeskBookingDialog> {
   Widget build(BuildContext context) {
     final l = widget.localization;
     return AlertDialog(
-      backgroundColor: BrandPalette.paper,
+      backgroundColor: PublicPalette.paper,
       shape: const RoundedRectangleBorder(),
       title: Text(
         l.t(
@@ -1243,11 +1342,11 @@ class _DeskBookingDialogState extends State<_DeskBookingDialog> {
               icon: const Icon(Icons.send_outlined, size: 20),
               label: Text(
                 l.t('booking_tg_button'),
-                style: _mono(10, color: BrandPalette.paperLift),
+                style: _mono(10, color: PublicPalette.paperLift),
               ),
               style: FilledButton.styleFrom(
-                foregroundColor: BrandPalette.paperLift,
-                backgroundColor: BrandPalette.ink,
+                foregroundColor: PublicPalette.paperLift,
+                backgroundColor: PublicPalette.ink,
                 minimumSize: const Size.fromHeight(54),
                 shape: const RoundedRectangleBorder(),
               ),
@@ -1256,24 +1355,24 @@ class _DeskBookingDialogState extends State<_DeskBookingDialog> {
             Text(
               l.t('booking_tg_copy'),
               textAlign: TextAlign.center,
-              style: _mono(8.5, color: BrandPalette.inkMuted, height: 1.35),
+              style: _mono(8.5, color: PublicPalette.inkMuted, height: 1.35),
             ),
             const SizedBox(height: 18),
             Row(
               children: [
-                const Expanded(child: Divider(color: BrandPalette.rule)),
+                const Expanded(child: Divider(color: PublicPalette.rule)),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Text(l.t('booking_or'), style: _mono(9)),
                 ),
-                const Expanded(child: Divider(color: BrandPalette.rule)),
+                const Expanded(child: Divider(color: PublicPalette.rule)),
               ],
             ),
             const SizedBox(height: 14),
             Text(
               l.t('booking_phone_copy'),
               textAlign: TextAlign.center,
-              style: _mono(8.5, color: BrandPalette.inkMuted, height: 1.35),
+              style: _mono(8.5, color: PublicPalette.inkMuted, height: 1.35),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -1298,14 +1397,14 @@ class _DeskBookingDialogState extends State<_DeskBookingDialog> {
         FilledButton(
           onPressed: _submitPhone,
           style: FilledButton.styleFrom(
-            backgroundColor: BrandPalette.ink,
-            foregroundColor: BrandPalette.paperLift,
+            backgroundColor: PublicPalette.ink,
+            foregroundColor: PublicPalette.paperLift,
             minimumSize: const Size(160, 48),
             shape: const RoundedRectangleBorder(),
           ),
           child: Text(
             l.t('booking_send'),
-            style: _mono(9.5, color: BrandPalette.paperLift),
+            style: _mono(9.5, color: PublicPalette.paperLift),
           ),
         ),
       ],
@@ -1365,17 +1464,17 @@ class _PaperButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = filled ? BrandPalette.paperLift : BrandPalette.ink;
+    final foreground = filled ? PublicPalette.paperLift : PublicPalette.ink;
     return Semantics(
       button: true,
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
           foregroundColor: foreground,
-          backgroundColor: filled ? BrandPalette.ink : Colors.transparent,
+          backgroundColor: filled ? PublicPalette.ink : Colors.transparent,
           minimumSize: const Size.fromHeight(58),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          side: const BorderSide(color: BrandPalette.ink),
+          side: const BorderSide(color: PublicPalette.ink),
           shape: const RoundedRectangleBorder(),
         ),
         child: Row(
@@ -1421,10 +1520,10 @@ class _CompactLink extends StatelessWidget {
       icon: Icon(icon, size: 18),
       label: Text(label, style: _mono(10, spacing: 0.55)),
       style: OutlinedButton.styleFrom(
-        foregroundColor: BrandPalette.ink,
+        foregroundColor: PublicPalette.ink,
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        side: const BorderSide(color: BrandPalette.ink),
+        side: const BorderSide(color: PublicPalette.ink),
         shape: const RoundedRectangleBorder(),
       ),
     );
@@ -1447,21 +1546,21 @@ class _ContactLink extends StatelessWidget {
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        foregroundColor: BrandPalette.ink,
+        foregroundColor: PublicPalette.ink,
         minimumSize: const Size.fromHeight(58),
         padding: EdgeInsets.zero,
         shape: const RoundedRectangleBorder(),
       ),
       child: Container(
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: BrandPalette.rule)),
+          border: Border(bottom: BorderSide(color: PublicPalette.rule)),
         ),
         child: Row(
           children: [
             Expanded(child: Text(label, style: _mono(10.5, spacing: 0.7))),
             Text(
               detail,
-              style: _mono(10, color: BrandPalette.inkMuted, spacing: 0.25),
+              style: _mono(10, color: PublicPalette.inkMuted, spacing: 0.25),
             ),
             const SizedBox(width: 12),
             const Icon(Icons.arrow_outward, size: 18),
@@ -1477,7 +1576,7 @@ class _Rule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const SizedBox(height: 1, child: ColoredBox(color: BrandPalette.ink));
+      const SizedBox(height: 1, child: ColoredBox(color: PublicPalette.ink));
 }
 
 class _LocationPlatePainter extends CustomPainter {
@@ -1486,11 +1585,11 @@ class _LocationPlatePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final secondary = Paint()
-      ..color = BrandPalette.inkFaint
+      ..color = PublicPalette.inkFaint
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
     final primary = Paint()
-      ..color = BrandPalette.ink
+      ..color = PublicPalette.ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
 
@@ -1519,7 +1618,7 @@ class _LocationPlatePainter extends CustomPainter {
 
     final center = Offset(size.width * 0.7, size.height * 0.38);
     canvas.drawCircle(center, 18, primary);
-    canvas.drawCircle(center, 5, Paint()..color = BrandPalette.ink);
+    canvas.drawCircle(center, 5, Paint()..color = PublicPalette.ink);
     canvas.drawLine(
       center + const Offset(0, 18),
       center + const Offset(0, 36),
@@ -1536,17 +1635,17 @@ InputDecoration _bookingInput(String label) {
     labelText: label,
     labelStyle: _mono(9),
     filled: true,
-    fillColor: BrandPalette.paperLift,
+    fillColor: PublicPalette.paperLift,
     border: const OutlineInputBorder(
-      borderSide: BorderSide(color: BrandPalette.ink),
+      borderSide: BorderSide(color: PublicPalette.ink),
       borderRadius: BorderRadius.zero,
     ),
     enabledBorder: const OutlineInputBorder(
-      borderSide: BorderSide(color: BrandPalette.ink),
+      borderSide: BorderSide(color: PublicPalette.ink),
       borderRadius: BorderRadius.zero,
     ),
     focusedBorder: const OutlineInputBorder(
-      borderSide: BorderSide(color: BrandPalette.ink, width: 2),
+      borderSide: BorderSide(color: PublicPalette.ink, width: 2),
       borderRadius: BorderRadius.zero,
     ),
   );
@@ -1554,12 +1653,12 @@ InputDecoration _bookingInput(String label) {
 
 TextStyle _serif(
   double size, {
-  Color color = BrandPalette.ink,
+  Color color = PublicPalette.ink,
   double height = 1.05,
 }) {
   return TextStyle(
     color: color,
-    fontFamily: 'Georgia',
+    fontFamily: evilFrameless ? 'Inter' : 'Georgia',
     fontFamilyFallback: const ['Times New Roman', 'serif'],
     fontSize: size,
     fontWeight: FontWeight.w400,
@@ -1570,13 +1669,13 @@ TextStyle _serif(
 
 TextStyle _mono(
   double size, {
-  Color color = BrandPalette.ink,
+  Color color = PublicPalette.ink,
   double spacing = 0,
   double height = 1.2,
 }) {
   return TextStyle(
     color: color,
-    fontFamily: 'Courier New',
+    fontFamily: evilFrameless ? 'Inter' : 'Courier New',
     fontFamilyFallback: const ['monospace'],
     fontSize: size,
     fontWeight: FontWeight.w700,

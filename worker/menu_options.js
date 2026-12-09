@@ -99,6 +99,22 @@ export function parseMenuOptions(value) {
   return checked.error ? [] : checked.options;
 }
 
+// Customer ordering policy, opt-in per environment. Only the first two
+// configured sizes and distinct packaged-drink choices remain purchasable.
+export function orderingMenuOptions(env, raw, itemKey) {
+  const options = parseMenuOptions(raw);
+  if (env.EVIL_SPACE_SIMPLE_MENU !== '1') return options;
+  const choice = options.find(option => option.type === 'single' &&
+    (option.id === 'size' ||
+      (itemKey === 'beverage' && option.id === 'drink') ||
+      (itemKey === 'energy-drink' && option.id === 'brand')));
+  if (!choice) return [];
+  if (choice.id !== 'size') return [choice];
+  const values = choice.values.slice(0, 2);
+  return [{ ...choice, required: true, values,
+    default: values.some(value => value.id === choice.default) ? choice.default : values[0].id }];
+}
+
 export function resolveMenuSelection({
   itemName,
   basePriceVnd,

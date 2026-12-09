@@ -1,6 +1,8 @@
 import 'customer_account_models.dart';
 
 class CustomerAccountApi {
+  Future<WifiDetails> wifi() async => throw const CustomerAccountException('Wi-Fi is available on web.', statusCode: 401);
+
   Future<CustomerAccountSnapshot> snapshot() {
     throw const CustomerAccountException('Customer accounts are available on web.');
   }

@@ -10,6 +10,7 @@ void main(List<String> args) {
 
   final requiredFiles = [
     'index.html',
+    'living-home.html',
     'flutter_bootstrap.js',
     'google_sign_in.js',
     'manifest.json',
@@ -38,6 +39,12 @@ void main(List<String> args) {
     '${root.path}${Platform.pathSeparator}google_sign_in.js',
   ).readAsStringSync();
 
+  final living = File('${root.path}${Platform.pathSeparator}living-home.html').readAsStringSync();
+  if (!living.contains('sculpture-drift') || !living.contains('noindex,nofollow,noarchive') ||
+      !index.contains('evil-native-shell-ready') || !index.contains('evil-living-action') ||
+      !index.contains('name="robots" content="index,follow"')) {
+    _fail('Production artwork shell or root indexing contract is missing.');
+  }
   if (!index.contains('id="evil-space-boot"')) {
     _fail('The instant startup shell is missing from index.html.');
   }

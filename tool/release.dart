@@ -25,6 +25,7 @@ Future<void> main(List<String> args) async {
   await _run('flutter', ['pub', 'get']);
   await _run('flutter', ['analyze', '--no-pub', '--no-fatal-infos']);
   await _run('flutter', ['test', '--no-pub']);
+  await _run('flutter', ['test', '--no-pub', '--dart-define=EVIL_FRAMELESS=true', 'test/v12_unfolding_test.dart', 'test/v12_menu_test.dart']);
   await _run('node', ['--check', 'worker/index.js']);
   await _run('node', ['--check', 'worker/entry.js']);
   await _run('node', ['--check', 'worker/app.js']);
@@ -80,6 +81,7 @@ Future<void> main(List<String> args) async {
   await _run('node', ['--test', 'worker/menu_catalog_policy_test.mjs']);
   await _run('node', ['worker/integration_test.mjs']);
   await _run('node', ['--test', 'test/seo_site_test.mjs']);
+  await _run('node', ['--test', 'worker/wifi_test.mjs', 'worker/living_home_test.mjs']);
 
   if (verifyOnly) {
     stdout.writeln('Verification complete. No build or deployment performed.');
@@ -98,10 +100,18 @@ Future<void> main(List<String> args) async {
     '--wasm',
     '--no-pub',
     '--dart-define=EVIL_SPACE_ADMIN_PREVIEW=true',
+    '--dart-define=EVIL_FRAMELESS=true',
+    '--dart-define=EVIL_SPACE_STAGING=false',
+    '--no-web-resources-cdn',
   ]);
   await _run('node', ['--check', 'build/web/flutter_bootstrap.js']);
   await _run('node', ['tool/build_seo.mjs', 'build/web']);
+  await _run('node', ['tool/prepare_living_release.mjs', 'build/web']);
   await _run('dart', ['run', 'tool/verify_release.dart', 'build/web']);
+
+  if (Platform.environment['EVIL_RELEASE_BROWSER_TEST'] == '1') {
+    await _run('node', ['tool/living_release_smoke.cjs']);
+  }
 
   if (buildOnly) {
     stdout.writeln('Optimized Wasm release build is ready in build/web.');

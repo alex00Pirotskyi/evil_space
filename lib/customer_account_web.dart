@@ -17,6 +17,8 @@ external void _evilGoogleDisableAutoSelect();
 class CustomerAccountApi {
   static const _deviceStorageKey = 'evil_space_device_id_v1';
 
+  Future<WifiDetails> wifi() async => WifiDetails.fromJson(await _request('GET', '/api/public/account/wifi'));
+
   Future<CustomerAccountSnapshot> snapshot() async {
     final data = await _request('GET', '/api/public/account');
     return CustomerAccountSnapshot.fromJson(data);

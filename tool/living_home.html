@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Evil Space — Coworking &amp; Café</title>
+<style>
+:root{--paper:#000;--ink:#f2f2f2;--muted:#999;--rule:#262626;--gold:#ddd}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--paper);color:var(--ink);font-family:Arial,Helvetica,sans-serif}body{min-height:100svh;display:flex;flex-direction:column}a{color:inherit;text-decoration:none}a:focus-visible{outline:2px solid var(--gold);outline-offset:5px}.header,.footer{margin:0 5.2vw;display:flex;align-items:center;justify-content:space-between;gap:18px}.header{min-height:82px;border-bottom:1px solid var(--rule)}.wordmark{font-weight:800;font-size:21px;letter-spacing:-1.3px;white-space:nowrap;line-height:.95}.wordmark small{display:block;font-size:8px;letter-spacing:2.8px;margin-top:6px;font-weight:700}.meta,.footer,.eyebrow{font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted)}.meta{display:flex;align-items:center;gap:18px}.meta i{height:3px;width:3px;border-radius:50%;background:var(--gold)}.split{display:grid;grid-template-columns:1fr 1fr;flex:1;min-height:570px;margin:0 5.2vw}.panel{min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px 20px 42px}.panel+.panel{border-left:1px solid var(--rule)}.eyebrow{position:absolute;top:27px;left:27px;display:flex;align-items:center;gap:10px;font-weight:600;font-size:10px}.eyebrow span{color:var(--gold);font-variant-numeric:tabular-nums}.art{width:min(100%,570px);height:clamp(270px,47vh,480px);display:block;flex:none;touch-action:pan-y;cursor:crosshair}.copy{position:relative;z-index:1;margin-top:8px;display:flex;flex-direction:column;align-items:center}.copy h1,.copy h2{font-size:clamp(32px,4.2vw,65px);font-weight:500;letter-spacing:-.065em;line-height:1.02;margin:0 0 12px}.copy p{font-size:14px;color:var(--muted);margin:0 0 25px;line-height:1.5}.cta{width:min(260px,100%);min-height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:var(--ink);color:#080808;font-size:15px;font-weight:600;letter-spacing:-.2px;transition:background .18s,transform .18s}.cta:hover{background:#c9c9c9;transform:translateY(-2px)}.cta svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.4;fill:none}.footer{min-height:65px;border-top:1px solid var(--rule);letter-spacing:1.1px}.footer .right{display:flex;gap:22px}.footer a:hover{text-decoration:underline;text-underline-offset:4px}.footer .location{display:flex;align-items:center;gap:7px}.footer .location svg{width:13px;height:13px;fill:none;stroke:var(--muted);stroke-width:1.4}.footer .brand{font-weight:600}.mobile-only{display:none}
+@media(min-width:760px) and (max-height:760px){.header{min-height:64px}.footer{min-height:52px}.split{min-height:510px}.panel{padding-bottom:27px}.art{height:clamp(230px,42vh,340px)}.copy p{margin-bottom:18px}.cta{min-height:52px}}
+@media(max-width:759px){.header,.footer,.split{margin-left:20px;margin-right:20px}.header{min-height:64px}.wordmark{font-size:18px}.wordmark small{font-size:7px;letter-spacing:2.4px}.meta{font-size:9px;letter-spacing:.7px;gap:7px;white-space:nowrap}.meta .hours{display:none}.meta i{display:none}.split{grid-template-columns:1fr;min-height:0}.panel{padding:34px 12px 30px;min-height:390px}.panel+.panel{border-left:0;border-top:1px solid var(--rule)}.eyebrow{top:18px;left:0;font-size:9px;letter-spacing:1.2px}.art{height:265px;max-width:390px}.copy h1,.copy h2{font-size:36px;margin:0 0 7px}.copy p{font-size:12px;margin-bottom:14px}.cta{min-height:48px;width:230px;font-size:14px;padding:0 16px}.footer{min-height:60px;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:9px;letter-spacing:.5px}.footer .right{gap:14px}.footer .brand{display:none}}
+@media(prefers-reduced-motion:reduce){.cta{transition:none}.cta:hover{transform:none}}
+
+/* The booking view shares the coworking half; the cafe remains independent. */
+.work-panel{isolation:isolate}
+.home-work{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;transition:opacity .18s ease;}
+.home-work .copy{width:100%}
+.work-panel.is-booking .home-work,.work-panel.is-morphing .home-work{opacity:0;pointer-events:none}
+.book-view{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:52px 36px 32px;text-align:left;opacity:0;visibility:hidden;pointer-events:none;z-index:2;transition:opacity .24s ease}
+.work-panel.is-booking:not(.is-morphing) .book-view{opacity:1;visibility:visible;pointer-events:auto}
+.book-inner{width:min(100%,430px)}
+.book-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.back{border:0;background:none;color:#aaa;font:inherit;font-size:12px;padding:8px 0;cursor:pointer;display:flex;align-items:center;gap:7px;transition:color .2s}
+.back:hover{color:white}.back:focus-visible{outline:1px solid white;outline-offset:4px}
+.back svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5}
+.currency{color:#909090;font-size:10px;letter-spacing:1.6px}
+.book-title{font-size:clamp(33px,3.8vw,53px);line-height:1.03;font-weight:500;letter-spacing:-.06em;margin:0 0 8px}
+.book-desc{font-size:13px;color:#a1a1a1;margin:0 0 20px;line-height:1.45}
+.rates{border-top:1px solid #555;list-style:none;margin:0;padding:0}
+.rate{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:57px;padding:10px 0;border-bottom:1px solid #282828}
+.rate .label{font-size:15px;font-weight:500;line-height:1.22;display:block;white-space:nowrap}
+.rate .detail{display:block;margin-top:4px;color:#999;font-size:11px;line-height:1.25}
+.rate .price{display:flex;flex-direction:column;align-items:flex-end;flex:none;line-height:1.04;text-align:right}
+.rate .value{font-size:25px;letter-spacing:-.045em;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rate .unit{color:#a0a0a0;font-size:10px;margin-top:4px;white-space:nowrap}
+.reserve{width:100%;margin-top:20px}
+.book-note{color:#929292;font-size:10px;line-height:1.5;margin:10px 0 0}
+.morph{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;display:block;opacity:0}
+.work-panel.is-morphing .morph{opacity:1}
+.cta{border:0;font-family:inherit;text-align:left;cursor:pointer}
+@media(min-width:760px) and (max-height:760px){.book-view{padding:42px 27px 20px}.book-top{margin-bottom:9px}.book-title{font-size:38px}.book-desc{margin-bottom:12px}.rate{min-height:48px;padding:7px 0}.rate .value{font-size:22px}.reserve{margin-top:14px}.book-note{margin-top:7px}}
+@media(max-width:759px){.work-panel.is-booking{min-height:580px}.book-view{padding:44px 0 22px}.book-inner{width:min(100%,370px)}.book-top{margin-bottom:12px}.book-title{font-size:39px}.book-desc{margin-bottom:15px;font-size:12px}.rate{min-height:54px;padding:8px 0}.rate .label{font-size:14px}.rate .value{font-size:23px}.reserve{width:100%;margin-top:16px}.book-note{font-size:10px}.home-work .art{width:100%}}
+@media(max-width:345px){.work-panel.is-booking{min-height:625px}.rate .label{font-size:13px}.rate .detail{font-size:10px}.rate .value{font-size:21px}}
+@media(prefers-reduced-motion:reduce){.home-work,.book-view{transition:none}}
+
+/* Idle motion is composited: the existing canvas bitmap moves as one layer.
+   No continuous particle projection, depth calculations, or canvas redraws. */
+@keyframes sculpture-drift {
+  0%,100% { transform:translate3d(0,0,0) scale(1); }
+  25% { transform:translate3d(3px,-5px,0) scale(1.006); }
+  50% { transform:translate3d(0,-10px,0) scale(1.014); }
+  75% { transform:translate3d(-3px,-5px,0) scale(1.006); }
+}
+.art { transform-origin:50% 50%; animation:sculpture-drift 10s ease-in-out infinite; animation-play-state:paused; }
+#cup { animation-duration:12s; animation-delay:-3s; }
+.art.is-in-view { animation-play-state:running; will-change:transform; }
+.art.is-interacting,.work-panel.is-morphing #chair,.work-panel.is-booking #chair {animation-play-state:paused;}
+@media(max-width:759px) {
+  @keyframes sculpture-drift {0%,100%{transform:translate3d(0,0,0) scale(1)}25%{transform:translate3d(2px,-3px,0) scale(1.004)}50%{transform:translate3d(0,-6px,0) scale(1.01)}75%{transform:translate3d(-2px,-3px,0) scale(1.004)}}
+}
+@media(prefers-reduced-motion:reduce) {.art{animation:none!important;will-change:auto!important;transform:none!important}}
+
+.wordmark svg{width:128px;height:auto;display:block}.header{gap:10px}.languages{display:flex;align-items:center;gap:2px}.languages button,.utility{border:0;background:transparent;color:var(--muted);font:inherit;cursor:pointer;padding:10px 6px}.languages button{font-size:11px;min-width:30px;min-height:42px}.languages button[aria-pressed="true"]{color:var(--ink);text-decoration:underline;text-underline-offset:5px}.languages #account{width:36px;padding:8px}.languages svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.5;fill:none}.languages button:focus-visible,.utility:focus-visible{outline:1px solid white;outline-offset:2px}.utility{font-size:inherit;letter-spacing:inherit;text-transform:inherit;padding:0}.rate .label{white-space:normal}.book-title{overflow-wrap:anywhere}.footer .right{align-items:center;flex-wrap:wrap}.footer .brand{white-space:nowrap}.copy{max-width:100%}.copy h1,.copy h2{overflow-wrap:anywhere}.cta[aria-busy="true"]{opacity:.65;pointer-events:none}.staging-status{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:5;background:#161616;padding:9px 14px;font-size:12px;border:1px solid #333;color:#fff;max-width:90vw}.staging-status[hidden]{display:none}
+@media(max-width:759px){.wordmark svg{width:100px}.header{min-height:76px}.meta{display:none}.languages button{padding:8px 4px}.languages #account{width:32px}.work-panel.is-booking{min-height:640px}.footer .right{gap:12px}.footer{padding-block:12px}.copy h1,.copy h2{font-size:clamp(28px,8.5vw,36px)}.book-view{padding-top:46px}}
+@media(max-width:345px){.header,.footer,.split{margin-inline:14px}.wordmark svg{width:92px}.languages button{min-width:27px}.work-panel.is-booking{min-height:690px}}
+
+/* Compact facilities strip and two additional, inquiry-only private spaces. */
+.amenities{margin:0 5.2vw;border-top:1px solid var(--rule);display:grid;grid-template-columns:92px repeat(6,minmax(0,1fr));align-items:center;gap:18px;padding:18px 0 19px}
+.amenities h2{font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin:0}
+.amenity{display:flex;align-items:center;gap:9px;min-width:0}
+.amenity svg{width:23px;height:23px;flex:none;stroke:#e4e4e4;fill:none;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+.amenity b{font-weight:500;font-size:12px;line-height:1.3;display:block}
+.amenity small{color:var(--muted);font-size:10px;line-height:1.3;display:block;margin-top:3px}
+.private-inquiry{color:var(--ink);font-size:13px;white-space:normal;line-height:1.4;text-underline-offset:4px}
+.private-inquiry:hover,.private-inquiry:focus-visible,.rate a.label:hover{text-decoration:underline}
+.rate a.label{cursor:pointer}
+.rate .value.private-inquiry{font-size:13px;letter-spacing:0;white-space:normal}
+.private-note{color:var(--muted);font-size:11px;line-height:1.4;margin:8px 0 0}
+.work-panel.is-booking,.work-panel.is-morphing{min-height:700px}
+.book-view{padding-block:40px 24px;align-items:safe center}
+.book-top{margin-bottom:12px}
+.book-title{font-size:clamp(32px,3.5vw,48px)}
+.book-desc{margin-bottom:14px}
+.rate{min-height:49px;padding:8px 0}
+.rate .value{font-size:23px}
+.reserve{margin-top:15px}
+.art{cursor:grab;pointer-events:auto;touch-action:pan-y}
+.art:active{cursor:grabbing}
+.art:focus-visible{outline:1px solid #555;outline-offset:2px}
+@media(min-width:760px) and (max-width:1090px){.amenities{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 24px}.amenities h2{grid-column:1/-1}.amenity b{font-size:12px}}
+@media(max-width:759px){.amenities{margin-inline:20px;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px;padding-block:20px 26px}.amenities h2{grid-column:1/-1}.amenity b{font-size:12px}.amenity small{font-size:10px}.work-panel.is-booking,.work-panel.is-morphing{min-height:720px}.book-view{padding:38px 0 24px}.book-title{font-size:36px}.rate{min-height:49px}.rate .value{font-size:22px}}
+@media(max-width:345px){.amenities{margin-inline:14px}.amenity svg{width:20px;height:20px}.work-panel.is-booking,.work-panel.is-morphing{min-height:780px}.book-title{font-size:32px}}
+
+/* Contact shortcuts: monochrome, inline artwork, touch-sized targets. */
+.footer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;min-height:80px;padding-block:12px}
+.footer-address{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}
+.footer-address .location{line-height:1.45}
+.footer .contacts{display:grid;grid-template-columns:repeat(6,44px);gap:5px;align-items:center;justify-content:center}
+.contact-icon{display:grid;place-items:center;width:44px;height:44px;color:#d9d9d9;border:1px solid #2d2d2d;border-radius:50%;transition:color .16s,border-color .16s,background .16s}
+.contact-icon svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.contact-icon:hover,.contact-icon:focus-visible{background:#f2f2f2;border-color:#f2f2f2;color:#000;--contact-cut:#f2f2f2;text-decoration:none!important}
+.contact-icon:focus-visible{outline:1px solid #fff;outline-offset:3px}
+.footer .right{justify-content:flex-end}
+@media(max-width:950px){.footer{grid-template-columns:1fr auto;row-gap:12px}.footer .contacts{grid-column:1/-1;grid-row:1;justify-self:center}.footer-address{grid-column:1;grid-row:2}.footer .right{grid-column:2;grid-row:2}}
+@media(max-width:759px){.footer{padding-block:17px 20px;column-gap:10px;row-gap:16px}.footer .contacts{width:100%;max-width:340px;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;justify-items:center}.footer-address .location{font-size:9px;letter-spacing:.1px}.footer .right{gap:10px;flex-wrap:nowrap}.footer .right a,.footer .utility{font-size:9px}.footer .contact-icon{width:44px;height:44px}}
+@media(max-width:345px){.footer .right{gap:7px}.footer .contacts{gap:2px}.footer .contact-icon{width:42px;height:44px}}
+@media(prefers-reduced-motion:reduce){.contact-icon{transition:none}}
+</style>
+</head>
+<body>
+<header class="header">
+  <a class="wordmark" href="/" target="_top" aria-label="Evil Space home"><svg viewBox="0 0 586 259" role="img" aria-label="Evil Space"><path d="@@LOGO@@" fill="currentColor" fill-rule="evenodd"/></svg></a>
+  <div class="meta"><span>Nha Trang, Vietnam</span><i></i><span class="hours">10:00 — 23:00</span></div>
+  <nav class="languages" aria-label="Language and account"><button type="button" data-lang="en">EN</button><button type="button" data-lang="ru">RU</button><button type="button" data-lang="vi">VN</button><button type="button" id="account" aria-label="Account" data-action="account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></button></nav>
+</header>
+<main class="split">
+  <section class="panel work-panel" id="work-panel" aria-label="Coworking">
+    <div class="eyebrow"><span>01</span> Coworking</div>
+    <div class="home-work" id="home-work">
+    <canvas id="chair" class="art" role="img" tabindex="0" aria-label="Interactive point-cloud office chair. Drag and release to spin; move to disturb particles; double-click or R to reset."></canvas>
+    <div class="copy">
+      <h1 id="work-title">Your best work.</h1>
+      <p>Space to focus. Room to think.</p>
+      <button class="cta" id="show-rates" type="button" aria-controls="book-view" aria-expanded="false">Book a desk <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+    </div>
+    <div class="book-view" id="book-view" aria-hidden="true" inert>
+      <div class="book-inner">
+        <div class="book-top"><button type="button" class="back" id="back-home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg> Back</button><span class="currency">VND / RATES</span></div>
+        <h2 class="book-title" data-morph tabindex="-1" id="rates-title">Make time for work.</h2>
+        <p class="book-desc">Choose your pass when you arrive.</p>
+        <ul class="rates" aria-label="Workspace reference rates">
+          <li class="rate"><div><span class="label" data-morph>4 hours</span><span class="detail">Workspace access</span></div><div class="price"><span class="value" data-morph>100k</span></div></li>
+          <li class="rate"><div><span class="label" data-morph>Day pass</span><span class="detail">Drink included</span></div><div class="price"><span class="value" data-morph>150k</span></div></li>
+          <li class="rate"><div><span class="label" data-morph>Monthly membership</span><span class="detail">2,500,000 VND / month</span></div><div class="price"><span class="value" data-morph>114k</span><span class="unit">/ workday</span></div></li>
+          <li class="rate"><div><span class="label" data-morph>Monthly + coffee</span><span class="detail">3,000,000 VND / month</span></div><div class="price"><span class="value" data-morph>136k</span><span class="unit">/ workday</span></div></li>
+          <li class="rate"><div><span class="label" data-morph>Monitor rental</span></div><div class="price"><span class="value" data-morph>50k</span><span class="unit">/ day</span></div></li>
+          <li class="rate" data-private-room><div><a class="label" data-morph href="https://t.me/your_evil_space" target="_blank" rel="noopener">Private room</a></div><div class="price"><span class="value" data-morph>100k</span><span class="unit">/ hour</span></div></li>
+          <li class="rate" data-private-office><div><span class="label" data-morph>Private office</span></div><div class="price"><a class="value private-inquiry" data-morph href="https://t.me/your_evil_space" target="_blank" rel="noopener">Inquire ↗</a></div></li>
+        </ul>
+        <p class="private-note">Private spaces: contact our team to arrange a booking.</p>
+        <a class="cta reserve" href="/book" target="_top" data-action="book">Reserve for free <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <p class="book-note">No deposit. Pay on arrival. Reference rates; monthly estimates use 22 workdays.</p>
+      </div>
+    </div>
+    <canvas id="morph-canvas" class="morph" aria-hidden="true"></canvas>
+  </section>
+  <section class="panel" aria-labelledby="coffee-title">
+    <div class="eyebrow"><span>02</span> Café</div>
+    <canvas id="cup" class="art" role="img" tabindex="0" aria-label="Interactive point-cloud coffee cup. Drag and release to spin; move to disturb particles; double-click or R to reset."></canvas>
+    <div class="copy">
+      <h2 id="coffee-title">A better break.</h2>
+      <p>Coffee, delivered to your desk.</p>
+      <a class="cta" href="/menu" target="_top" data-action="menu">Go to menu <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </div>
+  </section>
+</main>
+<section class="amenities" aria-labelledby="amenities-title">
+  <h2 id="amenities-title">Amenities</h2>
+  <div class="amenity" data-amenity="chairs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h7a2 2 0 0 1 2 2v8H6V5a2 2 0 0 1 2-2ZM6 13v3h11v-3M12 16v4M7 21l5-1 5 1M4 9v5h2m11-5h2v5h-2"/></svg><div><b>Ergonomic chairs</b><small>Korean design</small></div></div>
+  <div class="amenity" data-amenity="wifi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 15a6 6 0 0 1 8 0"/><circle cx="12" cy="19" r="1"/></svg><div><b>Fiber Wi-Fi</b><small>Up to 800 Mbps</small></div></div>
+  <div class="amenity" data-amenity="desks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v3H3zM5 10v11m14-11v11M5 17h14"/></svg><div><b>Large desks</b><small>140 × 70 cm</small></div></div>
+  <div class="amenity" data-amenity="air"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v8H3zM6 9h12M7 15c0 2-2 2-2 4m7-4c0 2-2 2-2 4m7-4c0 2-2 2-2 4"/></svg><div><b>Air conditioning</b><small>Climate control</small></div></div>
+  <div class="amenity" data-amenity="panels"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7v10m4-12v14m4-12v10"/></svg><div><b>Acoustic panels</b><small>Between desks</small></div></div>
+  <div class="amenity" data-amenity="coffee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h13v8a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 7h2a3 3 0 0 1 0 6h-2M2 21h19"/></svg><div><b>Coffee bar</b><small>To your desk</small></div></div>
+</section>
+<footer class="footer">
+  <div class="footer-address"><span class="brand">Evil Space © 2026</span><a class="location" href="https://maps.app.goo.gl/5AFFB2AzszcsFvSz5?g_st=ic" target="_blank" rel="noopener noreferrer">60 Cao Văn Bé, Nha Trang</a></div>
+  <nav class="contacts" aria-label="Contact Evil Space">
+    <a class="contact-icon" data-contact="whatsapp" href="https://wa.me/84565056748" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 11.7a8.3 8.3 0 0 1-8.4 8.4 8.4 8.4 0 0 1-4.2-1.1L3 20.3l1.3-4.5a8.4 8.4 0 1 1 16-4.1Z"/><path d="M8.6 7.5c-.7-.2-1.5.6-1.5 1.6 0 2.9 3.7 6.5 6.6 6.8 1 .1 2.2-.6 2.2-1.5l-2.3-1.2-.9 1c-1.7-.7-3-2-3.5-3.5l.8-.9-1.1-2.3Z" stroke-width="1.25"/></svg></a>
+    <a class="contact-icon" data-contact="telegram" href="https://t.me/your_evil_space" target="_blank" rel="noopener noreferrer" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.8 11.2 17.6-7.1-3.3 16-5.4-4.2-3 2.8.7-5.2 8.5-6.6-10.5 5.6Z" fill="currentColor" stroke="none"/><path d="m9.4 13.5 2.3 2.4" stroke="var(--contact-cut,#000)" stroke-width="1"/></svg></a>
+    <a class="contact-icon" data-contact="instagram" href="https://www.instagram.com/evil_space_coworking" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.9" r="1" fill="currentColor" stroke="none"/></svg></a>
+    <a class="contact-icon" data-contact="facebook" href="https://www.facebook.com/search/pages/?q=Evil%20Space%20Coworking%20Nha%20Trang" target="_blank" rel="noopener noreferrer" aria-label="Find Evil Space on Facebook (page search)" title="Find Evil Space on Facebook (page search)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.8 21v-8h2.7l.4-3.2h-3.1V7.7c0-.9.3-1.6 1.6-1.6h1.7V3.2a21 21 0 0 0-2.5-.2c-2.6 0-4.4 1.6-4.4 4.5v2.3H7.5V13h2.7v8Z" fill="currentColor" stroke="none"/></svg></a>
+    <a class="contact-icon" data-contact="zalo" href="https://zalo.me/84565056748" target="_blank" rel="noopener noreferrer" aria-label="Zalo" title="Zalo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18.5 3 20l1-4a8.7 8.7 0 0 1-1.2-4.3c0-4.7 4-8.4 9.2-8.4s9.2 3.7 9.2 8.4-4 8.3-9.2 8.3c-2.2 0-4.3-.5-6-1.5Z"/><text x="12" y="14.1" fill="currentColor" stroke="none" font-size="6.5" font-family="Arial,sans-serif" font-weight="700" text-anchor="middle" letter-spacing="-.3">Zalo</text></svg></a>
+    <a class="contact-icon" data-contact="map" href="https://maps.app.goo.gl/5AFFB2AzszcsFvSz5?g_st=ic" target="_blank" rel="noopener noreferrer" aria-label="Google Maps" title="Google Maps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-7 7-11a7 7 0 0 0-14 0c0 4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.4"/></svg></a>
+  </nav>
+  <div class="right"><a id="footer-reviews" href="https://maps.app.goo.gl/5AFFB2AzszcsFvSz5?g_st=ic" target="_blank" rel="noopener noreferrer">Reviews ↗</a><button type="button" class="utility" data-action="wifi">Wi-Fi ↗</button></div>
+</footer>
+<div id="staging-status" class="staging-status" role="status" hidden></div>
+<script>
+// Original procedural geometry. No external assets or libraries.
+const PI=Math.PI, TAU=2*PI;
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function model(seed){const random=rng(seed),pts=[],triangles=[];
+ const add=(x,y,z,shade=.22,alpha=.8,r=1,nx=0,ny=0,nz=1)=>pts.push({x,y,z,shade,alpha,r,nx,ny,nz,seed:random()});
+ function mesh(fn,nu=20,nv=32){let grid=[];for(let i=0;i<=nu;i++){let row=[];for(let j=0;j<=nv;j++)row.push(fn(i/nu,j/nv));grid.push(row);}for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){let a=grid[i][j],b=grid[i+1][j],c=grid[i+1][j+1],d=grid[i][j+1];if(a&&b&&c&&d)triangles.push(...a,...b,...c,...a,...c,...d);}}
+ function surface(n,fn,shade=.22,alpha=.8,r=1,nu=20,nv=32){mesh(fn,nu,nv);n=Math.ceil(n*2.8);const u0=random(),v0=random();for(let i=0;i<n;i++){const a=(u0+i*.7548776662466927+(random()-.5)*.009+1)%1,b=(v0+i*.5698402909980532+(random()-.5)*.009+1)%1;const p=fn(a,b);if(!p)continue;const j=.0006,pa=fn(Math.min(1,a+j),b),pb=fn(a,Math.min(1,b+j));let nx=0,ny=0,nz=1;if(pa&&pb){const ux=pa[0]-p[0],uy=pa[1]-p[1],uz=pa[2]-p[2],vx=pb[0]-p[0],vy=pb[1]-p[1],vz=pb[2]-p[2];nx=uy*vz-uz*vy;ny=uz*vx-ux*vz;nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;}add(...p,shade+(random()-.5)*.08,alpha*(.82+.18*random()),r*(.68+.35*random()),nx,ny,nz);}}
+ function ellipsoid(cx,cy,cz,rx,ry,rz,n,shade=.2,alpha=.85){surface(n,(a,b)=>{let v=2*a-1,h=Math.sqrt(Math.max(0,1-v*v)),t=TAU*b;return[cx+rx*h*Math.cos(t),cy+ry*v,cz+rz*h*Math.sin(t)];},shade,alpha);}
+ function tube(a,b,rad,n,shade=.16,alpha=.9){let v=b.map((x,i)=>x-a[i]),len=Math.hypot(...v);if(len<.000001)return;v=v.map(x=>x/len);let t=Math.abs(v[1])<.9?[0,1,0]:[1,0,0];let u=[v[1]*t[2]-v[2]*t[1],v[2]*t[0]-v[0]*t[2],v[0]*t[1]-v[1]*t[0]];let l=Math.hypot(...u);u=u.map(x=>x/l);let w=[v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]];surface(n,(s,t)=>a.map((x,i)=>x+v[i]*len*s+rad*(Math.cos(t*TAU)*u[i]+Math.sin(t*TAU)*w[i])),shade,alpha,1,1,12);}
+ function path(fn,rad,n,segments=50,shade=.18,alpha=.9){for(let i=0;i<segments;i++)tube(fn(i/segments),fn((i+1)/segments),rad,Math.max(3,Math.ceil(n/segments)),shade,alpha);}
+ function shadow(){} // No ground shadow: floating sculptures.
+ return {pts,triangles,add,surface,mesh,ellipsoid,tube,path,shadow,random};}
+// Minimal geometric objects: ordered surface lattices and precise contour curves.
+// Each point belongs to a parametric surface; no random surface speckle.
+function geometricModel(seed){
+ const m=model(seed),{add,mesh}=m;
+ function grid(fn,nu,nv,shade=.20,alpha=.78,r=.77,wrap=false,mask=null){
+   mesh(fn,nu,nv);
+   for(let i=0;i<=nu;i++)for(let j=0;j<(wrap?nv:nv+1);j++){
+     const u=i/nu,v=j/nv;if(mask&&!mask(u,v))continue;
+     const p=fn(u,v);if(!p)continue;
+     const e=.0002,a=fn(Math.min(1,u+e),v),b=fn(Math.max(0,u-e),v),c=fn(u,Math.min(1,v+e)),d=fn(u,Math.max(0,v-e));
+     const U=a.map((x,k)=>x-b[k]),V=c.map((x,k)=>x-d[k]);
+     let N=[U[1]*V[2]-U[2]*V[1],U[2]*V[0]-U[0]*V[2],U[0]*V[1]-U[1]*V[0]];const l=Math.hypot(...N)||1;N=N.map(x=>x/l);
+     add(...p,shade,alpha,r,...N);
+   }
+ }
+ function contour(fn,n=130,alpha=.78,r=.52,shade=.10){for(let i=0;i<=n;i++)add(...fn(i/n),shade,alpha,r,0,0,1);}
+ function bar(a,b,rad,steps=34,sides=8){let delta=b.map((x,i)=>x-a[i]),len=Math.hypot(...delta),v=delta.map(x=>x/len),t=Math.abs(v[1])<.9?[0,1,0]:[1,0,0];let u=[v[1]*t[2]-v[2]*t[1],v[2]*t[0]-v[0]*t[2],v[0]*t[1]-v[1]*t[0]],l=Math.hypot(...u);u=u.map(x=>x/l);let w=[v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]];grid((s,t)=>a.map((x,i)=>x+delta[i]*s+rad*(Math.cos(TAU*t)*u[i]+Math.sin(TAU*t)*w[i])),steps,sides,.22,.74,.62,true);}
+ function superellipse(t,power=.46){let a=TAU*t;return [Math.sign(Math.cos(a))*Math.pow(Math.abs(Math.cos(a)),power),Math.sign(Math.sin(a))*Math.pow(Math.abs(Math.sin(a)),power)];}
+ return {...m,grid,contour,bar,superellipse};
+}
+// Iconic silhouettes built from regularly spaced curves, not realistic CAD meshes.
+function makeChair(){
+ const m=geometricModel(82),{add,mesh}=m;
+ const dot=(p,tone=.08,alpha=.88,r=.95,n=[0,0,1])=>add(...p,tone,alpha,r,...n);
+ const curve=(fn,count,alpha=.82,r=.87,tone=.08)=>{for(let k=0;k<=count;k++)dot(fn(k/count),tone,alpha,r);};
+ const line=(a,b,n,alpha=.85,r=.9)=>curve(t=>a.map((v,i)=>v+(b[i]-v)*t),n,alpha,r);
+ // A single airy, bowed mesh backrest with smooth rounded shoulders.
+ const back=(x,y)=>[x*(.76-.045*y),.60+.79*y,-.61-.18*y+.16*x*x+.035*Math.cos(y*PI)];
+ function width(y){return Math.pow(Math.max(0,1-Math.pow(Math.abs(y),6)),1/6);}
+ for(let j=0;j<=28;j++){
+   const y=-.985+j*1.97/28,w=width(y),n=Math.max(4,Math.round(26*w));
+   for(let i=0;i<=n;i++){let x=w*(2*i/n-1);dot(back(x,y),.07,.91,1.00,[-.36*x,.18,1]);}
+ }
+ // Restrict the occluder to the actual backrest shape.
+ mesh((u,v)=>{let y=-.999+1.998*v;return back((2*u-1)*width(y),y);},28,32);
+ const shape=t=>{let a=t*TAU;return [Math.sign(Math.cos(a))*Math.pow(Math.abs(Math.cos(a)),1/3),Math.sign(Math.sin(a))*Math.pow(Math.abs(Math.sin(a)),1/3)];};
+ curve(t=>back(...shape(t)),154,.98,.77,.025);
+ // An abstract thin, floating seat, formed from one regular cross-section grid.
+ const seat=(x,z)=>[x*.81,-.29+.045*x*x+.055*z*z,.14+z*.74];
+ function sw(z){return Math.pow(Math.max(0,1-Math.pow(Math.abs(z),4)),.25);}
+ for(let j=0;j<=20;j++){let z=-.98+1.96*j/20,w=sw(z),n=Math.max(4,Math.round(28*w));for(let i=0;i<=n;i++)dot(seat(w*(2*i/n-1),z),.08,.82,.92,[0,1,0]);}
+ mesh((u,v)=>{let z=-.999+1.998*v;return seat((2*u-1)*sw(z),z);},24,24);
+ const seatEdge=t=>{let a=t*TAU;return seat(Math.sign(Math.cos(a))*Math.sqrt(Math.abs(Math.cos(a))),Math.sign(Math.sin(a))*Math.sqrt(Math.abs(Math.sin(a))));};
+ curve(seatEdge,144,.97,.81,.035);
+ curve(t=>{let p=seatEdge(t);p[1]-=.055;return p;},144,.50,.68,.16);
+ // Fine arm and support lines: visible structure, without busy cylinders.
+ for(let sign of [-1,1]){
+  const arm=t=>[sign*(.82+.035*Math.sin(PI*t)),.17+.025*Math.sin(PI*t),-.29+.68*t];
+  curve(arm,31,.97,.94);curve(t=>{let p=arm(t);p[1]-=.038;return p;},31,.62,.73);
+  curve(t=>[sign*(.60+.25*Math.sin(t*PI*.5)),-.33+.48*t,-.07],24,.78,.9);
+ }
+ curve(t=>[0,-.35+.37*t,-.29-.33*t],18,.80,.87);
+ // Minimal five-spoke base. Clean lines and small ring silhouettes, no mechanical detail.
+ for(let t of [-1,1])line([t*.045,-.39,0],[t*.045,-1.19,0],28,.80,.87);
+ for(let i=0;i<5;i++){
+  const a=TAU*i/5+.28,x=Math.cos(a),z=Math.sin(a);
+  curve(t=>[1.02*x*t,-1.18-.12*t*t,1.02*z*t],32,.88,.92);
+  curve(t=>[1.02*x*t,-1.23-.12*t*t,1.02*z*t],32,.52,.73);
+  curve(t=>[1.02*x+.075*x*Math.cos(TAU*t),-1.36+.075*Math.sin(TAU*t),1.02*z+.075*z*Math.cos(TAU*t)],24,.85,.86);
+ }
+ return m;
+}
+function makeCup(){
+ const m=geometricModel(132),{add,mesh}=m;
+ const dot=(p,tone=.08,alpha=.86,r=.96,n=[0,0,1])=>add(...p,tone,alpha,r,...n);
+ const curve=(fn,count,alpha=.85,r=.86,tone=.05)=>{for(let k=0;k<=count;k++)dot(fn(k/count),tone,alpha,r);};
+ // A single pure surface of revolution, no saucer, steam or decoration.
+ const rad=t=>.48+.46*Math.pow(Math.sin(t*PI/2),.77);
+ const body=(t,a)=>[rad(t)*Math.cos(a),-.72+1.46*t,rad(t)*Math.sin(a)];
+ for(let j=0;j<=24;j++){
+  let t=j/24,n=82;
+  for(let i=0;i<n;i++){let a=TAU*i/n;dot(body(t,a),-.08,.91,1.00,[Math.cos(a),-.22,Math.sin(a)]);}
+ }
+ mesh((u,v)=>body(u,TAU*v),28,88);
+ // Thin, exact ellipses at the open rim and at the base.
+ curve(t=>body(1,TAU*t),184,1,.82,.02);
+ curve(t=>[.895*Math.cos(TAU*t),.715,.895*Math.sin(TAU*t)],176,.74,.73,.1);
+ for(let i=0;i<106;i++){let a=TAU*i/106;dot(body(0,a),-.05,.85,.77,[Math.cos(a),0,Math.sin(a)]);}
+ // Three subtle arcs inside the rim evoke the coffee surface, not latte art.
+ for(let j=1;j<=2;j++){let r=.85*j/2;curve(t=>[r*Math.cos(TAU*t),.69,r*Math.sin(TAU*t)],Math.round(65*j/2),.24,.72,.19);}
+ // Elegant open loop, aligned in the plane of the cup.
+ const handle=(t,offset=0)=>{let a=-PI*.5+PI*t;return[.79+(.52+offset)*Math.cos(a),.08+(.48+offset)*Math.sin(a),0];};
+ curve(t=>handle(t,.055),55,.96,.92,.035);
+ curve(t=>handle(t,-.055),48,.72,.86,.09);
+ return m;
+}
+// GPU point rendering based on the earlier procedural laptop experiment.
+// Invisible depth geometry occludes particles behind solid surfaces.
+const common=`precision highp float;uniform vec2 uSize;uniform vec2 uRot;uniform float uScale;uniform float uCenter;
+vec3 rotate(vec3 p){p.y+=uCenter;float c=cos(uRot.x),s=sin(uRot.x);p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);c=cos(uRot.y);s=sin(uRot.y);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
+vec3 normalRotate(vec3 p){float c=cos(uRot.x),s=sin(uRot.x);p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);c=cos(uRot.y);s=sin(uRot.y);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
+vec4 project(vec3 p){float d=6.2-p.z;float asp=uSize.x/uSize.y;vec2 q=p.xy*uScale*vec2(1./asp,1.)*min(1.,asp*1.04);return vec4(q,1.004*d-.2004,d);}`;
+const pVS=common+`attribute vec3 aPos;attribute vec3 aNorm;attribute vec4 aAttr;uniform vec2 uPointer;uniform float uPower;uniform float uTime;uniform float uDpr;uniform float uDensity;varying float vLight;varying float vAlpha;
+void main(){vec3 p=rotate(aPos);vec3 n=normalRotate(aNorm);vec4 clip=project(p);vec2 delta=(clip.xy/clip.w-uPointer)*vec2(uSize.x/uSize.y,1.);float d=length(delta);float force=exp(-d*d/.038)*uPower;vec2 dir=delta/max(d,.015);p.xy+=dir*force*(.20+.28*aAttr.w);p.z+=force*(.15+.08*sin(aAttr.w*143.+uTime*3.));gl_Position=project(p);if(fract(aAttr.w*179.23)>uDensity)gl_Position=vec4(3.,3.,3.,1.);if(aAttr.x<0. && n.z<.10)gl_Position=vec4(3.,3.,3.,1.);if(n.z<0.)n=-n;float diffuse=max(0.,dot(n,normalize(vec3(-.5,.85,1.))));float light=(.26+.74*diffuse)*(1.-clamp(aAttr.x,0.,.95)*.88);vLight=pow(clamp(light*(1.0)+.25*force,0.,1.),.59);vAlpha=min(1.,aAttr.y*1.13);gl_PointSize=uDpr*(1.88+.08*aAttr.w)*clamp(uSize.y/340.,.90,1.15)*aAttr.z*clamp(6.2/clip.w,.77,1.4);}`;
+const pFS=`precision mediump float;varying float vLight;varying float vAlpha;void main(){float d=length(gl_PointCoord-vec2(.5));float a=1.-smoothstep(.12,.5,d);gl_FragColor=vec4(vec3(vLight),a*vAlpha);}`;
+const dVS=common+`attribute vec3 aPos;void main(){gl_Position=project(rotate(aPos));}`;
+const dFS=`precision mediump float;void main(){gl_FragColor=vec4(0.,0.,0.,1.);}`;
+function gpu(canvas,model){const gl=canvas.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:true});if(!gl)return null;
+ function program(vs,fs){const p=gl.createProgram();for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){let sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh);gl.deleteShader(sh);}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
+ const pp=program(pVS,pFS),dp=program(dVS,dFS),data=new Float32Array(model.pts.length*10);let i=0;for(const p of model.pts){data.set([p.x,p.y,p.z,p.nx,p.ny,p.nz,p.shade,p.alpha,p.r,p.seed],i);i+=10;}
+ function buffer(data){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b;}
+ const pb=buffer(data),db=buffer(new Float32Array(model.triangles));const us=new Map();for(const p of [pp,dp]){let u={};for(const name of ['uSize','uRot','uScale','uCenter','uPointer','uPower','uTime','uDpr','uDensity'])u[name]=gl.getUniformLocation(p,name);us.set(p,u);}
+ function attr(p,name,n,stride,offset){let l=gl.getAttribLocation(p,name);if(l>=0){gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,stride,offset);}}
+ gl.clearColor(0,0,0,1);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+ return {name:'WebGL',draw(v){const {w,h,dpr,scale,center,yaw,pitch,px,py,power,t}=v;gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);function common(p){const u=us.get(p);gl.uniform2f(u.uSize,w,h);gl.uniform2f(u.uRot,yaw,pitch);gl.uniform1f(u.uScale,scale);gl.uniform1f(u.uCenter,center);return u;}
+ gl.useProgram(dp);gl.bindBuffer(gl.ARRAY_BUFFER,db);attr(dp,'aPos',3,12,0);common(dp);gl.disable(gl.BLEND);gl.depthMask(true);gl.colorMask(false,false,false,false);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,4);gl.drawArrays(gl.TRIANGLES,0,model.triangles.length/3);gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
+ gl.useProgram(pp);gl.bindBuffer(gl.ARRAY_BUFFER,pb);attr(pp,'aPos',3,40,0);attr(pp,'aNorm',3,40,12);attr(pp,'aAttr',4,40,24);const u=common(pp);gl.uniform2f(u.uPointer,px,py);gl.uniform1f(u.uPower,power);gl.uniform1f(u.uTime,t);gl.uniform1f(u.uDpr,dpr);gl.uniform1f(u.uDensity,1);gl.enable(gl.BLEND);gl.depthMask(false);gl.drawArrays(gl.POINTS,0,model.pts.length);gl.depthMask(true);}};
+}
+// Canvas fallback retains monochrome lighting, perspective, and cursor dispersion.
+function cpu(canvas,model){const ctx=canvas.getContext('2d',{alpha:false});return {name:'Canvas 2D',draw(v){const {w,h,dpr,scale,center,yaw,pitch,px,py,power}=v;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),f=h*.5*scale*Math.min(1,w/h*1.04);const cell=2,gw=Math.ceil(w/cell),gh=Math.ceil(h/cell),depth=new Float32Array(gw*gh);depth.fill(-Infinity);const proj=[];for(const p of model.pts){if((p.seed*179.23)%1>1)continue;if(p.shade<0&&sp*p.ny+cp*(-sy*p.nx+cy*p.nz)<.10)continue;const x=cy*p.x+sy*p.z,d=-sy*p.x+cy*p.z,y=cp*(p.y+center)-sp*d,z=sp*(p.y+center)+cp*d;let X=w/2+x*f/(6.2-z),Y=h/2-y*f/(6.2-z);let dx=(X-w/2-px*w/2)/(h/2),dy=(Y-h/2+py*h/2)/(h/2),r=Math.hypot(dx,dy),force=Math.exp(-r*r/.038)*power;if(r>.001){const shift=Math.min(32,h*.085);X+=dx/r*force*shift;Y+=dy/r*force*shift;}let ix=Math.floor(X/cell),iy=Math.floor(Y/cell),key=ix>=0&&iy>=0&&ix<gw&&iy<gh?iy*gw+ix:-1;if(key>=0)depth[key]=Math.max(depth[key],z);const nx=cy*p.nx+sy*p.nz,nd=-sy*p.nx+cy*p.nz,ny=cp*p.ny-sp*nd,nz=sp*p.ny+cp*nd;if(p.shade<0&&nz<.10)continue;const diff=Math.max(0,(-.5*nx+.85*ny+nz)*(nz<0?-1:1)/1.405);const bright=Math.round(255*Math.pow(Math.min(1,(.26+.74*diff)*(1-Math.max(0,p.shade)*.88)*(1.0)+.25*force),.59));proj.push({p,X,Y,z,key,bright});}for(const a of proj){let gap=a.key<0?0:depth[a.key]-a.z;if(gap>.14)continue;ctx.globalAlpha=Math.min(1,a.p.alpha*1.13);ctx.fillStyle=`rgb(${a.bright},${a.bright},${a.bright})`;ctx.beginPath();ctx.arc(a.X,a.Y,Math.max(.45,a.p.r*1.02*Math.min(1.15,Math.max(.90,h/340))),0,TAU);ctx.fill();}ctx.globalAlpha=1;}};}
+const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+let reduced=motionPreference.matches;
+motionPreference.addEventListener('change',e=>{reduced=e.matches;});
+function mount(id,model,yaw,pitch,scale,center){
+ let canvas=document.getElementById(id),renderer;
+ try{renderer=gpu(canvas,model);}catch(e){console.warn(e);const c=canvas.cloneNode();canvas.replaceWith(c);canvas=c;}
+ if(!renderer)renderer=cpu(canvas,model);
+ canvas.dataset.renderer=renderer.name;canvas.dataset.particles=model.pts.length;
+ const panel=canvas.closest('.work-panel');
+ const v={yaw,pitch,scale,center,px:0,py:0,power:0,t:0,w:1,h:1,dpr:1};
+ // Angular velocity in radians/second. Match the laptop's 0.006
+ // radians/pixel and 0.91 retention per 60 Hz frame, independent of FPS.
+ const friction=-60*Math.log(.91),limitPitch=a=>Math.max(-1.15,Math.min(1.25,a));
+ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ let targetYaw=yaw,targetPitch=pitch,vy=0,vp=0,targetPower=0,targetPx=0,targetPy=0;
+ let frame=0,visible=false,last=0,active=null,lastX=0,lastY=0,lastMove=0,travel=0;
+ let needsDraw=true,drawCount=0,pulseTimer=0,hovering=false;
+ const allowed=()=>!document.hidden&&canvas.isConnected&&canvas.clientWidth>0&&canvas.clientHeight>0&&(!panel||(!panel.classList.contains('is-booking')&&!panel.classList.contains('is-morphing')));
+ const canDraw=()=>visible&&allowed();
+ const spinning=()=>active===null&&!reduced&&(Math.abs(vy)>.012||Math.abs(vp)>.012);
+ const unsettled=()=>spinning()||Math.abs(v.power-targetPower)>.003||Math.abs(v.yaw-targetYaw)>.0005||Math.abs(v.pitch-targetPitch)>.0005||(targetPower>.01&&(Math.abs(v.px-targetPx)>.005||Math.abs(v.py-targetPy)>.005));
+ function updateMotion(){canvas.classList.toggle('is-interacting',active!==null||spinning()||hovering||v.power>.01||targetPower>.01);}
+ function draw(now){
+   frame=0;if(!canDraw())return;
+   // Software fallback is capped at about 30 FPS, including during drag.
+   if(!reduced&&renderer.name==='Canvas 2D'&&last&&now-last<31){request();return;}
+   const dt=Math.min(.05,(now-(last||now-16))/1000);last=now;v.t+=dt;
+   if(spinning()){
+     const decay=Math.exp(-friction*dt),distance=(1-decay)/friction;
+     targetYaw+=vy*distance;
+     const nextPitch=targetPitch+vp*distance;
+     targetPitch=limitPitch(nextPitch);
+     vy*=decay;vp=targetPitch===nextPitch?vp*decay:0;
+     if(Math.abs(vy)<=.012)vy=0;
+     if(Math.abs(vp)<=.012)vp=0;
+   }
+   // Rotation follows the hand directly. Unlike a spring-back animation,
+   // the new orientation is persistent when momentum reaches zero.
+   v.yaw=targetYaw;v.pitch=targetPitch;
+   const smooth=reduced?1:1-Math.exp(-dt*9);
+   v.power+=(targetPower-v.power)*smooth;
+   v.px+=(targetPx-v.px)*smooth;v.py+=(targetPy-v.py)*smooth;
+   if(Math.abs(v.power-targetPower)<=.003)v.power=targetPower;
+   renderer.draw(v);needsDraw=false;
+   canvas.dataset.drawCount=String(++drawCount);
+   canvas.dataset.yaw=String(v.yaw);canvas.dataset.pitch=String(v.pitch);
+   canvas.dataset.spinning=String(spinning());
+   updateMotion();
+   if(unsettled())request();else last=0;
+ }
+ function request(){if(!frame&&canDraw())frame=requestAnimationFrame(draw);}
+ function stopMomentum(){vy=vp=0;canvas.dataset.spinning='false';}
+ function syncVisibility(){
+   const on=canDraw();canvas.classList.toggle('is-in-view',on&&!reduced);
+   if(!on){
+     if(frame)cancelAnimationFrame(frame);frame=0;last=0;
+     clearTimeout(pulseTimer);active=null;hovering=false;stopMomentum();
+     targetPower=0;needsDraw=true;canvas.classList.remove('is-interacting');return;
+   }
+   if(needsDraw||unsettled())request();
+ }
+ function resize(){
+   v.w=Math.max(1,canvas.clientWidth);v.h=Math.max(1,canvas.clientHeight);
+   v.dpr=Math.min(devicePixelRatio||1,renderer.name==='WebGL'?2:1.5);
+   const width=Math.max(1,Math.round(v.w*v.dpr)),height=Math.max(1,Math.round(v.h*v.dpr));
+   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;needsDraw=true;last=0;}
+   if(needsDraw)request();
+ }
+ new ResizeObserver(resize).observe(canvas);
+ new IntersectionObserver(([e])=>{visible=e.isIntersecting&&e.intersectionRatio>0;syncVisibility();},{threshold:[0,.01]}).observe(canvas);
+ if(panel)new MutationObserver(syncVisibility).observe(panel,{attributes:true,attributeFilter:['class']});
+ document.addEventListener('visibilitychange',syncVisibility);
+ motionPreference.addEventListener('change',()=>{
+   clearTimeout(pulseTimer);active=null;hovering=false;targetPower=0;stopMomentum();
+   needsDraw=true;updateMotion();syncVisibility();
+ });
+ resize();
+ function beginInput(){
+   if(!allowed())return false;
+   visible=true;clearTimeout(pulseTimer);canvas.classList.add('is-interacting');
+   return true;
+ }
+ function locate(e){
+   const r=canvas.getBoundingClientRect();
+   targetPx=clamp((e.clientX-r.left)/Math.max(1,r.width)*2-1,-1,1);
+   targetPy=clamp(1-(e.clientY-r.top)/Math.max(1,r.height)*2,-1,1);
+ }
+ function inside(e){const r=canvas.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;}
+ function endHover(){clearTimeout(pulseTimer);hovering=false;targetPower=0;updateMotion();request();}
+ function cancel(){active=null;stopMomentum();endHover();}
+ function reset(){
+   cancel();targetYaw=yaw;targetPitch=pitch;needsDraw=true;request();
+ }
+ function hover(e){
+   if(reduced||active!==null||!['mouse','pen'].includes(e.pointerType)||!beginInput())return;
+   // Like the laptop, hover disturbs nearby points without rotating the view.
+   locate(e);hovering=true;targetPower=1.15;needsDraw=true;request();
+ }
+ canvas.addEventListener('pointerenter',hover);
+ canvas.addEventListener('pointermove',e=>{
+   if(active===null){hover(e);return;}
+   if(active!==e.pointerId||!allowed())return;
+   locate(e);
+   const dx=e.clientX-lastX,dy=e.clientY-lastY,now=performance.now();
+   const dt=clamp((now-lastMove)/1000,1/120,.08);
+   travel+=Math.abs(dx)+Math.abs(dy);
+   const da=dx*.006,db=dy*.006,nextPitch=limitPitch(targetPitch+db);
+   targetYaw+=da;
+   // Blend measured event velocities to avoid noisy flicks on high-Hz mice.
+   if(!reduced){vy=clamp(.25*vy+.75*da/dt,-12,12);vp=clamp(.25*vp+.75*(nextPitch-targetPitch)/dt,-10,10);}
+   targetPitch=nextPitch;lastX=e.clientX;lastY=e.clientY;lastMove=now;
+   targetPower=reduced?0:.55;needsDraw=true;request();
+ });
+ canvas.addEventListener('pointerdown',e=>{
+   if(e.isPrimary===false||(e.pointerType==='mouse'&&e.button!==0)||!beginInput())return;
+   stopMomentum();active=e.pointerId;travel=0;lastX=e.clientX;lastY=e.clientY;lastMove=performance.now();locate(e);
+   hovering=e.pointerType==='mouse'||e.pointerType==='pen';
+   targetPower=reduced?0:.55;
+   if(!reduced){v.px=targetPx;v.py=targetPy;v.power=Math.max(v.power,.35);}
+   // Explicit capture also supports horizontal touch drags; pan-y still
+   // permits a vertical page scroll to issue pointercancel normally.
+   try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+   needsDraw=true;request();
+ });
+ canvas.addEventListener('pointerup',e=>{
+   if(active!==e.pointerId)return;
+   active=null;
+   hovering=(e.pointerType==='mouse'||e.pointerType==='pen')&&inside(e)&&!reduced;
+   const age=performance.now()-lastMove;
+   if(reduced||travel<3||age>100)stopMomentum();
+   else {const attenuation=Math.exp(-friction*age/1000);vy*=attenuation;vp*=attenuation;}
+   targetPower=hovering?1.15:0;
+   if(travel<3){
+     if(reduced){targetYaw+=.18;}
+     else {targetPower=1.55;pulseTimer=setTimeout(()=>{targetPower=hovering?1.15:0;request();},260);}
+   }
+   needsDraw=true;updateMotion();request();
+ });
+ canvas.addEventListener('pointerleave',()=>{if(active===null)endHover();});
+ canvas.addEventListener('pointercancel',cancel);
+ canvas.addEventListener('lostpointercapture',e=>{if(active===e.pointerId)cancel();});
+ canvas.addEventListener('blur',()=>{if(active!==null)cancel();else endHover();});
+ canvas.addEventListener('dblclick',reset);
+ canvas.addEventListener('keydown',e=>{
+   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Escape','r','R'].includes(e.key)||!beginInput())return;
+   e.preventDefault();
+   if(['Escape','r','R'].includes(e.key)){reset();return;}
+   stopMomentum();targetPower=0;
+   if(e.key==='ArrowLeft')targetYaw-=.15;
+   if(e.key==='ArrowRight')targetYaw+=.15;
+   if(e.key==='ArrowUp')targetPitch=limitPitch(targetPitch-.15);
+   if(e.key==='ArrowDown')targetPitch=limitPitch(targetPitch+.15);
+   needsDraw=true;request();
+ });
+}
+mount('chair',makeChair(),-.43,.17,3.43,.10);mount('cup',makeCup(),-.25,.34,4.38,-.03);
+
+// Particle-to-type morph: sample the real projected sculpture, not a second illustration.
+// The final frame is semantic HTML, so the rates stay crisp, selectable and accessible.
+(()=>{
+ const panel=document.getElementById('work-panel'), home=document.getElementById('home-work'), view=document.getElementById('book-view'), button=document.getElementById('show-rates'), back=document.getElementById('back-home'), overlay=document.getElementById('morph-canvas'), ctx=overlay.getContext('2d');
+ let isOpen=false, busy=false, savedChair=null, raf=0, random=rng(1221);
+ const bound=()=>panel.getBoundingClientRect();
+ function setup(){let b=bound(),d=Math.min(devicePixelRatio||1,1.75);overlay.width=Math.round(b.width*d);overlay.height=Math.round(b.height*d);ctx.setTransform(d,0,0,d,0,0);return {w:b.width,h:b.height,d};}
+ function sample(c,offsetX=0,offsetY=0,step=1){let w=c.width,h=c.height,p=c.getContext('2d').getImageData(0,0,w,h).data,arr=[];for(let y=0;y<h;y+=step){for(let x=0;x<w;x+=step){let i=(y*w+x)*4,v=Math.max(p[i],p[i+1],p[i+2])*p[i+3]/255;if(v>33)arr.push({x:x+offsetX+(random()-.5)*.45,y:y+offsetY+(random()-.5)*.45,l:v/255});}}return arr;}
+ function chairSnapshot(){const c=document.getElementById('chair'),r=c.getBoundingClientRect(),b=bound(),tmp=document.createElement('canvas');tmp.width=Math.max(1,Math.round(r.width));tmp.height=Math.max(1,Math.round(r.height));const g=tmp.getContext('2d');g.drawImage(c,0,0,tmp.width,tmp.height);return {points:sample(tmp,r.left-b.left,r.top-b.top),x:r.left-b.left,y:r.top-b.top,w:r.width,h:r.height};}
+ function targetChair(){const b=bound(),r=document.getElementById('chair').getBoundingClientRect();if(!savedChair||!savedChair.points.length)return chairSnapshot().points;return chairSnapshot().points;}
+ function textPoints(){const b=bound(),tmp=document.createElement('canvas');tmp.width=Math.ceil(b.width);tmp.height=Math.ceil(b.height);const g=tmp.getContext('2d');g.fillStyle='white';g.textBaseline='middle';for(const el of view.querySelectorAll('[data-morph]')){const css=getComputedStyle(el),r=el.getBoundingClientRect();g.font=`${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;g.letterSpacing=css.letterSpacing==='normal'?'0px':css.letterSpacing;g.textAlign=css.textAlign==='right'?'right':'left';const x=css.textAlign==='right'?r.right-b.left:r.left-b.left;g.fillText(el.textContent,x,r.top-b.top+r.height*.5);}return sample(tmp);}
+ function spread(points,n){if(!points.length){let b=bound();points=[{x:b.width/2,y:b.height/2,l:.5}];}const a=[];for(let i=0;i<n;i++){let p=points[Math.floor(i*points.length/n)];a.push({x:p.x+(random()-.5)*.7,y:p.y+(random()-.5)*.7,l:p.l});}return a;}
+ // Morton ordering keeps neighboring dots coherent while the curved paths create a fluid transition.
+ function morton(p,w,h){let x=Math.max(0,Math.min(1023,Math.floor(p.x/w*1023))),y=Math.max(0,Math.min(1023,Math.floor(p.y/h*1023))),z=0;for(let i=0;i<10;i++){z|=((x>>i)&1)<<(2*i);z|=((y>>i)&1)<<(2*i+1);}return z;}
+ function animate(from,to,finish){const {w,h}=setup();const n=Math.min(8500,Math.max(1800,from.length,to.length));const a=spread(from,n).sort((p,q)=>morton(p,w,h)-morton(q,w,h)),b=spread(to,n).sort((p,q)=>morton(p,w,h)-morton(q,w,h));const motion=a.map((p,i)=>({x:p.x,y:p.y,l:p.l,to:b[i],phase:random()*.20,arc:(random()-.5)*90,lift:22+random()*85,r:.50+random()*.60}));const start=performance.now(),duration=1250;function frame(now){let t=Math.min(1,(now-start)/duration);ctx.clearRect(0,0,w,h);let fade=1-Math.max(0,(t-.83)/.17);if(t>=.83){const layer=isOpen?view:home;layer.style.transition="none";layer.style.visibility="visible";layer.style.opacity=String(1-fade);}for(let i=0;i<n;i++){let p=motion[i],q=p.to,v=Math.max(0,Math.min(1,(t-p.phase)/(.83-p.phase))),u=v*v*(3-2*v),s=Math.sin(v*Math.PI),x=p.x+(q.x-p.x)*u+s*p.arc,y=p.y+(q.y-p.y)*u-s*p.lift;let lum=p.l+(q.l-p.l)*u;ctx.globalAlpha=Math.min(1,(.36+.64*lum)*fade);ctx.fillStyle='#fff';ctx.fillRect(x,y,p.r,p.r);}ctx.globalAlpha=1;if(t<1)raf=requestAnimationFrame(frame);else{ctx.clearRect(0,0,w,h);finish();}}raf=requestAnimationFrame(frame);}
+ function setState(open){isOpen=open;panel.classList.toggle('is-booking',open);button.setAttribute('aria-expanded',String(open));home.inert=open;view.inert=!open;view.setAttribute('aria-hidden',String(!open));}
+ function complete(open){panel.classList.remove('is-morphing');for(const layer of [view,home]){layer.style.removeProperty("opacity");layer.style.removeProperty("visibility");layer.style.removeProperty("transition");}busy=false;setState(open);if(open)document.getElementById('rates-title').focus({preventScroll:true});else button.focus({preventScroll:true});}
+ function change(open){if(busy||open===isOpen)return;busy=true;let from,to;if(open){savedChair=chairSnapshot();from=savedChair.points;}else from=textPoints();if(reduced){complete(open);return;}panel.classList.add('is-morphing');setState(open);if(open)to=textPoints();else to=targetChair();animate(from,to,()=>complete(open));}
+ button.addEventListener('click',()=>change(true));back.addEventListener('click',()=>change(false));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen)change(false);});
+ window.addEventListener('resize',()=>{if(!busy)return;cancelAnimationFrame(raf);ctx.clearRect(0,0,overlay.width,overlay.height);complete(isOpen);});
+})();
+</script>
+<script>
+(() => {
+  'use strict';
+  const embedded=parent!==window;
+  const copy={
+    en:{work:'Your best work.',workSub:'Space to focus. Room to think.',coffee:'A better break.',coffeeSub:'Coffee, delivered to your desk.',book:'Book a desk',menu:'Go to menu',back:'Back',reserve:'Reserve for free',title:'Make time for work.',desc:'Choose your pass when you arrive.',labels:['4 hours','Day pass','Monthly membership','Monthly + coffee','Monitor rental','Private room','Private office'],hour:'/ hour',inquire:'Inquire ↗',privateNote:'Private spaces: contact our team to arrange a booking.',amenities:'Amenities',facilities:[['Ergonomic chairs','Korean design'],['Fiber Wi-Fi','Up to 800 Mbps'],['Large desks','140 × 70 cm'],['Air conditioning','Climate control'],['Acoustic panels','Between desks'],['Coffee bar','To your desk']],artLabels:['Interactive point-cloud office chair. Drag and release to spin; move to disturb particles; double-click or R to reset.','Interactive point-cloud coffee cup. Drag and release to spin; move to disturb particles; double-click or R to reset.'],access:'Workspace access',drink:'Drink included',month:'/ month',workday:'/ workday',day:'/ day',note:'No deposit. Pay on arrival. Monthly estimates use 22 workdays.',reference:'Reference rates until live prices are loaded.',account:'Account',reviews:'Reviews',workLabel:'Coworking',cafeLabel:'Café',city:'Nha Trang, Vietnam',loading:'Opening…',failed:'Could not open. Please try again.'},
+    ru:{work:'Ваша лучшая работа.',workSub:'Пространство для концентрации.',coffee:'Лучший перерыв.',coffeeSub:'Кофе с доставкой к вашему столу.',book:'Забронировать место',menu:'Открыть меню',back:'Назад',reserve:'Забронировать бесплатно',title:'Время для работы.',desc:'Выберите тариф по прибытии.',labels:['4 часа','День','Абонемент на месяц','Месяц + кофе','Аренда монитора','Приватная комната','Отдельный офис'],hour:'/ час',inquire:'Уточнить ↗',privateNote:'Приватные помещения: свяжитесь с нами для бронирования.',amenities:'Удобства',facilities:[['Эргокресла','Корейские'],['Оптоволокно','До 800 Мбит/с'],['Большие столы','140 × 70 см'],['Кондиционер','Комфортный климат'],['Акустические панели','Между столами'],['Кофе-бар','Доставка к столу']],artLabels:['Интерактивное кресло из частиц. Перетащите и отпустите для вращения; двойное нажатие или R — сброс.','Интерактивная чашка из частиц. Перетащите и отпустите для вращения; двойное нажатие или R — сброс.'],access:'Доступ к рабочему месту',drink:'Напиток включён',month:'/ месяц',workday:'/ раб. день',day:'/ день',note:'Без депозита. Оплата по прибытии. Расчёт на 22 рабочих дня.',reference:'Справочные тарифы до загрузки актуальных цен.',account:'Личный кабинет',reviews:'Отзывы',workLabel:'Коворкинг',cafeLabel:'Кафе',city:'Нячанг, Вьетнам',loading:'Открываем…',failed:'Не удалось открыть. Попробуйте снова.'},
+    vi:{work:'Làm việc tốt nhất.',workSub:'Không gian để tập trung.',coffee:'Giờ nghỉ tuyệt vời.',coffeeSub:'Cà phê phục vụ tận bàn.',book:'Đặt chỗ',menu:'Xem thực đơn',back:'Quay lại',reserve:'Đặt chỗ miễn phí',title:'Thời gian làm việc.',desc:'Chọn gói làm việc khi bạn đến.',labels:['4 giờ','Vé ngày','Gói thành viên tháng','Gói tháng + cà phê','Thuê màn hình','Phòng riêng','Văn phòng riêng'],hour:'/ giờ',inquire:'Liên hệ ↗',privateNote:'Vui lòng liên hệ để đặt phòng hoặc văn phòng riêng.',amenities:'Tiện ích',facilities:[['Ghế công thái học','Hàn Quốc'],['Wi-Fi cáp quang','Lên đến 800 Mbps'],['Bàn rộng','140 × 70 cm'],['Máy lạnh','Không gian mát mẻ'],['Vách tiêu âm','Giữa các bàn'],['Quầy cà phê','Phục vụ tận bàn']],artLabels:['Ghế tương tác từ các hạt. Kéo và thả để xoay; nhấp đúp hoặc nhấn R để đặt lại.','Tách cà phê tương tác từ các hạt. Kéo và thả để xoay; nhấp đúp hoặc nhấn R để đặt lại.'],access:'Sử dụng không gian làm việc',drink:'Bao gồm đồ uống',month:'/ tháng',workday:'/ ngày làm việc',day:'/ ngày',note:'Không đặt cọc. Thanh toán khi đến. Tính theo 22 ngày làm việc.',reference:'Giá tham khảo cho đến khi tải giá hiện tại.',account:'Tài khoản',reviews:'Đánh giá',workLabel:'Coworking',cafeLabel:'Cà phê',city:'Nha Trang, Việt Nam',loading:'Đang mở…',failed:'Không thể mở. Vui lòng thử lại.'}
+  };
+  const q=s=>document.querySelector(s);
+  const rows=[...document.querySelectorAll('.rate')];
+  const status=q('#staging-status');
+  let lang='en', live=false, rateValues=[100000,150000,2500000,3000000,50000,100000], inFlight=false, pendingTimer=0;
+  try{lang=localStorage.getItem('evil_space_language_v1')||'en'}catch(_){}
+  if(!Object.hasOwn(copy,lang))lang='en';
+  const amount=n=>new Intl.NumberFormat('en-US').format(n);
+  const short=n=>n%1000===0?n/1000+'k':(n/1000).toFixed(1)+'k';
+  function label(el,s){
+    if(!el)return;
+    const nodes=[...el.childNodes].filter(n=>n.nodeType===3);
+    for(const node of nodes)node.remove();
+    el.insertBefore(document.createTextNode(s+' '),el.firstChild);
+  }
+  function updateRates(){
+    const t=copy[lang], prices=rateValues;
+    rows.forEach((row,i)=>{
+      row.querySelector('.label').textContent=t.labels[i];
+      row.querySelector('.value').textContent=i===6?t.inquire:short(i===2||i===3?Math.round(prices[i]/22000)*1000:prices[i]);
+      const detail=row.querySelector('.detail');
+      if(detail)detail.textContent=i===0?t.access:i===1?t.drink:amount(prices[i])+' VND '+t.month;
+      const unit=row.querySelector('.unit');if(unit)unit.textContent=i===5?t.hour:i===4?t.day:t.workday;
+    });
+    q('.rates').setAttribute('aria-label',live?'Workspace rates':'Workspace reference rates');
+    q('.book-note').textContent=t.note+(live?'':' '+t.reference);
+    q('.private-note').textContent=t.privateNote;
+  }
+  function apply(next){
+    if(!Object.hasOwn(copy,next))return;
+    lang=next;const t=copy[lang];document.documentElement.lang=lang;
+    try{localStorage.setItem('evil_space_language_v1',lang)}catch(_){}
+    q('#work-title').textContent=t.work;q('.home-work .copy p').textContent=t.workSub;
+    q('#coffee-title').textContent=t.coffee;q('.panel:not(.work-panel) .copy p').textContent=t.coffeeSub;
+    label(q('#show-rates'),t.book);label(q('[data-action=menu]'),t.menu);
+    // Keep the back arrow at the left; text after its SVG.
+    const back=q('#back-home');[...back.childNodes].filter(n=>n.nodeType===3).forEach(n=>n.remove());back.append(document.createTextNode(' '+t.back));
+    label(q('.reserve'),t.reserve);q('#rates-title').textContent=t.title;q('.book-desc').textContent=t.desc;
+    q('#account').setAttribute('aria-label',t.account);
+    q('#footer-reviews').textContent=t.reviews+' ↗';
+    q('.contacts').setAttribute('aria-label',lang==='ru'?'Связаться с Evil Space':lang==='vi'?'Liên hệ Evil Space':'Contact Evil Space');
+    const fbLabel=lang==='ru'?'Найти Evil Space в Facebook (поиск страниц)':lang==='vi'?'Tìm Evil Space trên Facebook (tìm trang)':'Find Evil Space on Facebook (page search)';
+    q('[data-contact=facebook]').setAttribute('aria-label',fbLabel);q('[data-contact=facebook]').title=fbLabel;
+    q('.meta span').textContent=t.city;
+    const eyes=document.querySelectorAll('.eyebrow');for(const [i,el] of [...eyes].entries()){[...el.childNodes].filter(n=>n.nodeType===3).forEach(n=>n.remove());el.append(document.createTextNode(' '+(i===0?t.workLabel:t.cafeLabel)));}
+    document.querySelectorAll('[data-lang]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.lang===lang)));
+    q('#amenities-title').textContent=t.amenities;
+    document.querySelectorAll('.amenity').forEach((el,i)=>{el.querySelector('b').textContent=t.facilities[i][0];el.querySelector('small').textContent=t.facilities[i][1];});
+    q('#chair').setAttribute('aria-label',t.artLabels[0]);q('#cup').setAttribute('aria-label',t.artLabels[1]);
+    updateRates();
+  }
+  function send(action){if(embedded)parent.postMessage({type:'evil-living-action',action,lang},location.origin);}
+  function busy(on,failed=false){
+    clearTimeout(pendingTimer);
+    document.querySelectorAll('[data-action]').forEach(el=>el.setAttribute('aria-busy',String(on)));
+    status.hidden=!on&&!failed;
+    status.textContent=failed?copy[lang].failed:copy[lang].loading;
+    if(on)pendingTimer=setTimeout(()=>busy(false,true),25000);
+    else if(failed)pendingTimer=setTimeout(()=>{status.hidden=true},3500);
+  }
+  document.addEventListener('click',e=>{
+    const language=e.target.closest('[data-lang]');if(language){apply(language.dataset.lang);send('language');return;}
+    const el=e.target.closest('[data-action]');if(!el||!embedded||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+    e.preventDefault();if(el.getAttribute('aria-busy')==='true')return;
+    busy(true);send(el.dataset.action);
+  });
+  window.addEventListener('message',e=>{
+    if(e.origin!==location.origin||e.source!==parent||!e.data||e.data.type!=='evil-living-state')return;
+    if(e.data.lang)apply(e.data.lang);
+    if(e.data.visible||e.data.failed)busy(false,Boolean(e.data.failed));
+  });
+  async function refresh(){
+    if(inFlight)return;inFlight=true;
+    try{
+      const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8000);
+      let s,m;
+      try{[s,m]=await Promise.all(['/api/public/status','/api/public/menu'].map(async url=>{
+        const response=await fetch(url,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+        if(!response.ok)throw Error('Unavailable');return response.json();
+      }));}finally{clearTimeout(timeout);}
+      if(!s.ok||!m.ok)throw Error('Unavailable');
+      const items=m.menu.groups.flatMap(g=>g.items).filter(i=>i.enabled!==false);
+      const price=id=>items.find(i=>i.id===id)?.priceVnd;
+      // A catalog price, if configured later, overrides the supplied display rate.
+      const privateRoom=price('coworking-private-room')??price('private-room')??price('private-room-hour')??100000;
+      const next=[price('coworking-four-hours'),s.status.baseDayPassPrice,s.status.baseMonthPassPrice,price('coworking-month-drink'),price('monitor-rental'),privateRoom];
+      if(!next.every(n=>Number.isFinite(n)&&n>0))throw Error('Incomplete pricing');
+      // Do not change the sampled typography while a morph is in progress.
+      const update=()=>{rateValues=next;live=true;updateRates();};
+      if(q('#work-panel').classList.contains('is-morphing')){
+        const observer=new MutationObserver(()=>{if(!q('#work-panel').classList.contains('is-morphing')){observer.disconnect();update();}});
+        observer.observe(q('#work-panel'),{attributes:true,attributeFilter:['class']});
+      }else update();
+    }catch(_){live=false;updateRates();}finally{inFlight=false;}
+  }
+  q('#show-rates').addEventListener('click',refresh);
+  apply(lang);send('ready');
+})();
+</script>
+</body>
+</html>

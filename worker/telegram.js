@@ -365,7 +365,7 @@ export async function handleAdminTelegramStatus(request, env) {
     purchaseNotifications: Number(link?.purchase_notifications ?? 1) === 1,
     linkedAt: Number(link?.linked_at ?? 0),
     language: normalizeLanguage(link?.language),
-    botUsername: BOT_USERNAME,
+    botUsername: env.TELEGRAM_BOT_USERNAME || BOT_USERNAME,
   });
 }
 
@@ -394,7 +394,7 @@ export async function handleAdminTelegramLink(request, env) {
   return json({
     ok: true,
     expiresAt: now + ADMIN_LINK_TTL,
-    url: `https://t.me/${BOT_USERNAME}?start=a_${token}`,
+    url: `https://t.me/${env.TELEGRAM_BOT_USERNAME || BOT_USERNAME}?start=a_${token}`,
   });
 }
 
@@ -467,7 +467,7 @@ export async function createCustomerTelegramLink(env, bookingId, rawLanguage = '
       `)
       .bind(tokenHash, id, now, expiresAt, language),
   ]);
-  return `https://t.me/${BOT_USERNAME}?start=c_${token}`;
+  return `https://t.me/${env.TELEGRAM_BOT_USERNAME || BOT_USERNAME}?start=c_${token}`;
 }
 
 export async function handleWebAcceptBooking(request, env, ctx) {

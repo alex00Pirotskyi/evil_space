@@ -38,7 +38,7 @@ float snoise(vec2 v){
 // The different fiber frequencies add a faint Y-directed paper grain.
 float paperHeight(vec2 p) {
     float rigidWarp = snoise(p * 1.45) * 0.00030;
-    float fiberTooth = snoise(vec2(p.x * 320.0, p.y * 250.0)) * 0.00045;
+    float fiberTooth = snoise(vec2(p.x * 320.0, p.y * 250.0)) * 0.00012;
     return rigidWarp + fiberTooth;
 }
 
@@ -77,7 +77,7 @@ void main() {
     // Graphite/charcoal stock: enough reflectance to reveal the micro-tooth.
     // Albedo is physical reflectance, not the final displayed RGB value.
     float pigment = snoise(paperUv * 6.0);
-    vec3 albedo = vec3(0.035) * (1.0 + 0.045 * pigment);
+    vec3 albedo = vec3(0.012) * (1.0 + 0.045 * pigment);
 
     // Mostly untouched matte paper. Tiny oil/smudge patches gently lower
     // roughness without creating the slick highlights of a plastic surface.
@@ -120,6 +120,6 @@ void main() {
 
     vec3 finalColor = ambient + diffuse + specular;
     finalColor = finalColor / (finalColor + vec3(1.0));
-    finalColor = pow(finalColor, vec3(1.0 / 2.2));
+    finalColor = pow(finalColor, vec3(1.0 / 2.2)) * 0.77;
     fragColor = vec4(finalColor, 1.0);
 }

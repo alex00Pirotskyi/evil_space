@@ -128,7 +128,7 @@ class _PublicPromoWalletState extends State<PublicPromoWallet> {
     final code = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: BrandPalette.paper,
+        backgroundColor: PublicPalette.paper,
         shape: const RoundedRectangleBorder(),
         title: Text(_copy('claim_title'), style: _serif(24)),
         content: TextField(
@@ -146,7 +146,7 @@ class _PublicPromoWalletState extends State<PublicPromoWallet> {
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
             style: _darkButton(),
-            child: Text(_copy('claim'), style: _mono(9, color: BrandPalette.paperLift)),
+            child: Text(_copy('claim'), style: _mono(9, color: PublicPalette.paperLift)),
           ),
         ],
       ),
@@ -180,7 +180,7 @@ class _PublicPromoWalletState extends State<PublicPromoWallet> {
     return Container(
       padding: const EdgeInsets.only(top: 14, bottom: 18),
       decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: BrandPalette.ink)),
+        border: Border(bottom: BorderSide(color: PublicPalette.ink)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,7 +201,7 @@ class _PublicPromoWalletState extends State<PublicPromoWallet> {
                   ),
                   Text(
                     active.isEmpty ? _copy('none') : _copy('available'),
-                    style: _mono(8.3, color: BrandPalette.inkMuted),
+                    style: _mono(8.3, color: PublicPalette.inkMuted),
                   ),
                   const SizedBox(width: 6),
                   Icon(_expanded ? Icons.expand_less : Icons.expand_more, size: 20),
@@ -212,7 +212,7 @@ class _PublicPromoWalletState extends State<PublicPromoWallet> {
           if (_expanded) ...[
             const SizedBox(height: 10),
             if (_promos.isEmpty)
-              Text(_copy('empty'), style: _serif(15, color: BrandPalette.inkMuted))
+              Text(_copy('empty'), style: _serif(15, color: PublicPalette.inkMuted))
             else
               for (final promo in _promos) _promoRow(promo),
             const SizedBox(height: 8),
@@ -223,12 +223,12 @@ class _PublicPromoWalletState extends State<PublicPromoWallet> {
                 icon: _claiming
                     ? const SizedBox.square(
                         dimension: 14,
-                        child: CircularProgressIndicator(strokeWidth: 1.6, color: BrandPalette.ink),
+                        child: CircularProgressIndicator(strokeWidth: 1.6, color: PublicPalette.ink),
                       )
                     : const Icon(Icons.add, size: 16),
                 label: Text(_copy('claim_code'), style: _mono(8.8)),
                 style: TextButton.styleFrom(
-                  foregroundColor: BrandPalette.ink,
+                  foregroundColor: PublicPalette.ink,
                   padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
                   shape: const RoundedRectangleBorder(),
                 ),
@@ -251,7 +251,7 @@ class _PublicPromoWalletState extends State<PublicPromoWallet> {
     final expiry = promo.expiresAt == null ? _copy('no_expiry') : '${_copy('expires')} ${_date(promo.expiresAt!)}';
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: BrandPalette.rule))),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: PublicPalette.rule))),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -263,7 +263,7 @@ class _PublicPromoWalletState extends State<PublicPromoWallet> {
                 const SizedBox(height: 3),
                 Text('${promo.discountLabel} · $groups', style: _mono(8.6)),
                 const SizedBox(height: 3),
-                Text('$status · $expiry', style: _mono(7.9, color: BrandPalette.inkMuted)),
+                Text('$status · $expiry', style: _mono(7.9, color: PublicPalette.inkMuted)),
               ],
             ),
           ),
@@ -280,13 +280,13 @@ String _date(int timestamp) {
 }
 
 ButtonStyle _darkButton() => FilledButton.styleFrom(
-      foregroundColor: BrandPalette.paperLift,
-      backgroundColor: BrandPalette.ink,
+      foregroundColor: PublicPalette.paperLift,
+      backgroundColor: PublicPalette.ink,
       shape: const RoundedRectangleBorder(),
     );
 
-TextStyle _mono(double size, {Color color = BrandPalette.ink}) => TextStyle(
-      fontFamily: 'Courier New',
+TextStyle _mono(double size, {Color color = PublicPalette.ink}) => TextStyle(
+      fontFamily: evilFrameless ? 'Lora' : 'Courier New',
       fontFamilyFallback: const ['monospace'],
       fontSize: size,
       fontWeight: FontWeight.w700,
@@ -294,8 +294,8 @@ TextStyle _mono(double size, {Color color = BrandPalette.ink}) => TextStyle(
       color: color,
     );
 
-TextStyle _serif(double size, {Color color = BrandPalette.ink}) => TextStyle(
-      fontFamily: 'Georgia',
+TextStyle _serif(double size, {Color color = PublicPalette.ink}) => TextStyle(
+      fontFamily: evilFrameless ? 'Lora' : 'Georgia',
       fontSize: size,
       color: color,
     );

@@ -52,6 +52,7 @@ export async function seoResponse(request, env) {
   // Keep functional Flutter deep links available, but not indexable. Unknown
   // paths must return 404 rather than creating duplicate app shell URLs.
   if (url.pathname === '/admin' || url.pathname.startsWith('/admin/') ||
+      url.pathname === '/book' || url.pathname === '/book/' ||
       url.pathname === '/menu' || url.pathname === '/menu/' ||
       url.pathname === '/qr' || url.pathname === '/qr/') {
     if (request.method !== 'GET' && request.method !== 'HEAD') return null;

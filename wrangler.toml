@@ -6,7 +6,10 @@ compatibility_date = "2026-08-29"
 directory = "./build/web"
 binding = "ASSETS"
 not_found_handling = "404-page"
-run_worker_first = ["/api/*", "/en", "/en/*", "/ru", "/ru/*", "/vi", "/vi/*", "/admin", "/admin/*", "/menu", "/menu/*", "/qr", "/qr/*"]
+run_worker_first = ["/book", "/book/*", "/api/*", "/en", "/en/*", "/ru", "/ru/*", "/vi", "/vi/*", "/admin", "/admin/*", "/menu", "/menu/*", "/qr", "/qr/*"]
+
+[vars]
+EVIL_SPACE_SIMPLE_MENU = "1"
 
 [[routes]]
 pattern = "evils.space"
