@@ -80,3 +80,19 @@ test('transparent sculptures render all points with additive depth attenuation',
   assert.match(html,/nearFade=clamp/);
   assert.doesNotMatch(html,/gl\.drawArrays\(gl\.TRIANGLES/);
 });
+
+
+test('Gami Focus V2 geometry is finite, detailed and bounded',()=>{
+  const start=html.indexOf('const PI=Math.PI');
+  const end=html.indexOf('// Holographic point clouds',start);
+  assert.ok(start>=0&&end>start);
+  const geometry=new Script(html.slice(start,end)+'\nmakeChair();').runInNewContext();
+  assert.equal(geometry.pts.length,4663);
+  for(const p of geometry.pts)assert.ok(Object.values(p).every(Number.isFinite));
+  assert.ok(geometry.pts.some(p=>p.y>1.4),'Separate headrest');
+  assert.ok(geometry.pts.some(p=>p.y< -1.25),'Five-spoke base and casters');
+  assert.match(html,/panel\(back,27,25/);
+  assert.match(html,/panel\(lumbar,11,24/);
+  assert.match(html,/panel\(head,9,25/);
+  assert.match(html,/mount\('chair',makeChair\(\),-\.67/);
+});

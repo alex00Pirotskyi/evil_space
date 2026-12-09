@@ -76,10 +76,10 @@ async function changed(locator,initial){
      const idle=await bitmap(art);await page.waitForTimeout(350);
      assert.equal((await bitmap(art)).draws,idle.draws,id+' should not redraw at idle');
      const settledYaw=Number(await art.getAttribute('data-yaw'));
-     assert.ok(Math.abs(settledYaw-(id==='chair'?-.43:-.25))>.15,id+' must retain its new view');
+     assert.ok(Math.abs(settledYaw-(id==='chair'?-.67:-.25))>.15,id+' must retain its new view');
      await art.evaluate(el=>el.focus());await art.press('r');
      await art.evaluate(el=>new Promise(resolve=>{
-       const initial=el.id==='chair'?-.43:-.25;
+       const initial=el.id==='chair'?-.67:-.25;
        function check(){if(Math.abs(Number(el.dataset.yaw)-initial)<.001)resolve();else requestAnimationFrame(check);}check();
      }));
    }

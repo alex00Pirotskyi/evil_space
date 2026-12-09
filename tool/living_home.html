@@ -120,7 +120,7 @@
   <section class="panel work-panel" id="work-panel" aria-label="Coworking">
     <div class="eyebrow"><span>01</span> Coworking</div>
     <div class="home-work" id="home-work">
-    <canvas id="chair" class="art" role="img" tabindex="0" aria-label="Interactive point-cloud office chair. Drag and release to spin; move to disturb particles; double-click or R to reset."></canvas>
+    <canvas id="chair" class="art" role="img" tabindex="0" aria-label="Interactive point-cloud Gami Focus V2 ergonomic chair. Drag and release to spin; move to disturb particles; double-click or R to reset."></canvas>
     <div class="copy">
       <h1 id="work-title">Your best work.</h1>
       <p>Space to focus. Room to think.</p>
@@ -214,44 +214,74 @@ function geometricModel(seed){
  return {...m,grid,contour,bar,superellipse};
 }
 // Iconic silhouettes built from regularly spaced curves, not realistic CAD meshes.
+// Gami Focus V2: reference-photo-derived, symmetric procedural point model.
 function makeChair(){
- const m=geometricModel(82),{add,mesh}=m;
- const dot=(p,tone=.08,alpha=.88,r=.95,n=[0,0,1])=>add(...p,tone,alpha,r,...n);
- const curve=(fn,count,alpha=.82,r=.87,tone=.08)=>{for(let k=0;k<=count;k++)dot(fn(k/count),tone,alpha,r);};
- const line=(a,b,n,alpha=.85,r=.9)=>curve(t=>a.map((v,i)=>v+(b[i]-v)*t),n,alpha,r);
- // A single airy, bowed mesh backrest with smooth rounded shoulders.
- const back=(x,y)=>[x*(.76-.045*y),.60+.79*y,-.61-.18*y+.16*x*x+.035*Math.cos(y*PI)];
- function width(y){return Math.pow(Math.max(0,1-Math.pow(Math.abs(y),6)),1/6);}
- for(let j=0;j<=28;j++){
-   const y=-.985+j*1.97/28,w=width(y),n=Math.max(4,Math.round(26*w));
-   for(let i=0;i<=n;i++){let x=w*(2*i/n-1);dot(back(x,y),.07,.91,1.00,[-.36*x,.18,1]);}
+ const m=geometricModel(82),{add}=m;
+ const dot=(p,alpha=.82,r=.94,n=[0,0,1])=>add(...p,.07,alpha,r,...n);
+ const mix=(a,b,t)=>a+(b-a)*t;
+ const bez=(a,b,c,d,t)=>{const s=1-t;return a.map((x,i)=>s*s*s*x+3*s*s*t*b[i]+3*s*t*t*c[i]+t*t*t*d[i]);};
+ const curve=(fn,n,alpha=.96,r=.82)=>{for(let i=0;i<n;i++)dot(fn(i/n),alpha,r);dot(fn(1),alpha,r);};
+ const rounded=(y,p=5)=>Math.pow(Math.max(0,1-Math.pow(Math.abs(y),p)),1/p);
+ const shape=t=>{const a=TAU*t;return [Math.sign(Math.cos(a))*Math.pow(Math.abs(Math.cos(a)),.4),Math.sign(Math.sin(a))*Math.pow(Math.abs(Math.sin(a)),.4)];};
+ // Mesh panels: a single regular sheet, plus two fine perimeter seams.
+ function panel(fn,rows,cols,alpha=.83,point=.97,thick=.034){
+   for(let j=0;j<=rows;j++){
+     const y=-.985+1.97*j/rows,w=rounded(y),n=Math.max(4,Math.round(cols*w));
+     for(let i=0;i<=n;i++){const x=w*(2*i/n-1);dot(fn(x,y),alpha,point,[-.26*x,.1,1]);}
+   }
+   const edge=t=>fn(...shape(t));curve(edge,Math.round((rows+cols)*1.8),.99,.95);
+   curve(t=>{const p=edge(t);return [p[0],p[1],p[2]-thick];},Math.round((rows+cols)*1.3),.70,.78);
  }
- // Restrict the occluder to the actual backrest shape.
- mesh((u,v)=>{let y=-.999+1.998*v;return back((2*u-1)*width(y),y);},28,32);
- const shape=t=>{let a=t*TAU;return [Math.sign(Math.cos(a))*Math.pow(Math.abs(Math.cos(a)),1/3),Math.sign(Math.sin(a))*Math.pow(Math.abs(Math.sin(a)),1/3)];};
- curve(t=>back(...shape(t)),154,.98,.77,.025);
- // An abstract thin, floating seat, formed from one regular cross-section grid.
- const seat=(x,z)=>[x*.81,-.29+.045*x*x+.055*z*z,.14+z*.74];
- function sw(z){return Math.pow(Math.max(0,1-Math.pow(Math.abs(z),4)),.25);}
- for(let j=0;j<=20;j++){let z=-.98+1.96*j/20,w=sw(z),n=Math.max(4,Math.round(28*w));for(let i=0;i<=n;i++)dot(seat(w*(2*i/n-1),z),.08,.82,.92,[0,1,0]);}
- mesh((u,v)=>{let z=-.999+1.998*v;return seat((2*u-1)*sw(z),z);},24,24);
- const seatEdge=t=>{let a=t*TAU;return seat(Math.sign(Math.cos(a))*Math.sqrt(Math.abs(Math.cos(a))),Math.sign(Math.sin(a))*Math.sqrt(Math.abs(Math.sin(a))));};
- curve(seatEdge,144,.97,.81,.035);
- curve(t=>{let p=seatEdge(t);p[1]-=.055;return p;},144,.50,.68,.16);
- // Fine arm and support lines: visible structure, without busy cylinders.
- for(let sign of [-1,1]){
-  const arm=t=>[sign*(.82+.035*Math.sin(PI*t)),.17+.025*Math.sin(PI*t),-.29+.68*t];
-  curve(arm,31,.97,.94);curve(t=>{let p=arm(t);p[1]-=.038;return p;},31,.62,.73);
-  curve(t=>[sign*(.60+.25*Math.sin(t*PI*.5)),-.33+.48*t,-.07],24,.78,.9);
+ // Continuous swept tube: the frame is a sparse shell, not a filled solid.
+ function tube(fn,steps,rx,ry,sides=6,alpha=.8,r=.87){
+   for(let i=0;i<=steps;i++){
+     const t=i/steps,p=fn(t),a=fn(Math.max(0,t-.001)),b=fn(Math.min(1,t+.001));
+     const d=b.map((v,k)=>v-a[k]),len=Math.hypot(...d)||1;const v=d.map(x=>x/len);
+     const ref=Math.abs(v[0])<.9?[1,0,0]:[0,1,0];
+     let u=[v[1]*ref[2]-v[2]*ref[1],v[2]*ref[0]-v[0]*ref[2],v[0]*ref[1]-v[1]*ref[0]];
+     const ul=Math.hypot(...u)||1;u=u.map(x=>x/ul);const w=[v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]];
+     for(let j=0;j<sides;j++){const a=TAU*j/sides,c=Math.cos(a),s=Math.sin(a),n=u.map((x,k)=>x*c+w[k]*s);dot(p.map((x,k)=>x+u[k]*rx*c+w[k]*ry*s),alpha,r,n);}
+   }
  }
- curve(t=>[0,-.35+.37*t,-.29-.33*t],18,.80,.87);
- // Minimal five-spoke base. Clean lines and small ring silhouettes, no mechanical detail.
- for(let t of [-1,1])line([t*.045,-.39,0],[t*.045,-1.19,0],28,.80,.87);
+ const line=(a,b)=>t=>a.map((x,k)=>mix(x,b[k],t));
+ // Tall, narrow-waisted main back; side profile follows the supplied photograph.
+ const back=(x,y)=>{const t=(y+1)/2;return [x*(.57+.065*Math.sin(PI*t)-.018*t),.28+.84*t,-.31-.22*t+.08*Math.sin(PI*t)+.13*x*x];};
+ panel(back,27,25,.82,.98,.042);
+ // FlexSupport: visibly independent curved lumbar panel below the main back.
+ const lumbar=(x,y)=>{const t=(y+1)/2;return [x*(.51+.055*Math.sin(PI*t)),-.15+.40*t,-.35+.14*Math.sin(PI*t)+.14*x*x];};
+ panel(lumbar,11,24,.91,.99,.065);
+ // 2D Comfort headrest: shallow C profile, full-width mesh, separate neck stalk.
+ const head=(x,y)=>{const t=(y+1)/2;return [x*(.43+.018*Math.sin(PI*t)),1.22+.29*t,-.42+.17*Math.sin(PI*t)-.09*t+.10*x*x];};
+ panel(head,9,25,.91,.98,.036);
+ tube(t=>bez([0,1.09,-.55],[0,1.15,-.57],[0,1.23,-.57],[0,1.29,-.43],t),13,.036,.06,6,.78);
+ // Sculpted rear support sweeps out behind the lumbar and hooks beneath the seat.
+ for(const s of [-1,1]){
+   tube(t=>bez([s*.49,1.09,-.55],[s*.48,.62,-.62],[s*.39,.36,-.39],[s*.31,.18,-.43],t),27,.035,.048,5,.78);
+   tube(t=>bez([s*.31,.24,-.43],[s*.40,-.04,-.79],[s*.34,-.43,-.69],[s*.19,-.53,-.15],t),26,.060,.071,6,.88);
+ }
+ // Waterfall mesh seat: wide rounded outline, domed surface and separate lower rim.
+ const seat=(x,z)=>[.67*x,-.24+.085*(1-x*x)+.075*(1-z*z)-.025*Math.pow(Math.max(0,z),5),.15+.56*z];
+ for(let j=0;j<=22;j++){const z=-.985+1.97*j/22,w=rounded(z,4),n=Math.max(4,Math.round(27*w));for(let i=0;i<=n;i++){let x=w*(2*i/n-1);dot(seat(x,z),.84,.98,[0,1,0]);}}
+ const edge=t=>seat(...shape(t));curve(edge,126,.99,.93);
+ curve(t=>{const p=edge(t);return [p[0]*.94,p[1]-.115,p[2]*.95];},112,.76,.84);
+ // Flat adjustable arm pads and tapered arm columns, not generic L-shaped bars.
+ for(const s of [-1,1]){
+   const pad=t=>{const [x,z]=shape(t);return [s*.72+.105*x,.155+.009*z,.075+.30*z];};
+   curve(pad,68,.99,.93);curve(t=>{const p=pad(t);p[1]-=.045;return p;},54,.75,.82);
+   tube(t=>bez([s*.57,-.35,-.01],[s*.59,-.22,.01],[s*.72,.035,.07],[s*.72,.12,.075],t),15,.043,.075,6,.91);
+ }
+ // Under-seat mechanism, gas lift and low five-spoke metal base with twin casters.
+ tube(line([0,-.27,0],[0,-.48,0]),6,.17,.17,8,.68,.79);
+ tube(line([0,-.47,0],[0,-.95,0]),14,.038,.038,6,.88);
+ tube(line([0,-.79,0],[0,-1.10,0]),9,.074,.074,8,.90);
  for(let i=0;i<5;i++){
-  const a=TAU*i/5+.28,x=Math.cos(a),z=Math.sin(a);
-  curve(t=>[1.02*x*t,-1.18-.12*t*t,1.02*z*t],32,.88,.92);
-  curve(t=>[1.02*x*t,-1.23-.12*t*t,1.02*z*t],32,.52,.73);
-  curve(t=>[1.02*x+.075*x*Math.cos(TAU*t),-1.36+.075*Math.sin(TAU*t),1.02*z+.075*z*Math.cos(TAU*t)],24,.85,.86);
+   const a=TAU*i/5+.28,x=Math.cos(a),z=Math.sin(a);
+   tube(t=>[.93*x*t,-.95-.22*t-.015*t*t,.93*z*t],21,.028,.042,5,.86);
+   const hub=[.93*x,-1.23,.93*z],perp=[-z,0,x];
+   tube(line([hub[0],-1.14,hub[2]],hub),4,.035,.035,5,.8);
+   for(const s of [-1,1]){
+     curve(t=>[hub[0]+.065*s*perp[0]+.074*x*Math.cos(TAU*t),hub[1]+.074*Math.sin(TAU*t),hub[2]+.065*s*perp[2]+.074*z*Math.cos(TAU*t)],21,.87,.84);
+   }
  }
  return m;
 }
@@ -474,7 +504,7 @@ function mount(id,model,yaw,pitch,scale,center){
    needsDraw=true;request();
  });
 }
-mount('chair',makeChair(),-.43,.17,3.43,.10);mount('cup',makeCup(),-.25,.34,4.38,-.03);
+mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.38,-.03);
 
 // Particle-to-type morph: sample the real projected sculpture, not a second illustration.
 // The final frame is semantic HTML, so the rates stay crisp, selectable and accessible.
@@ -503,9 +533,9 @@ mount('chair',makeChair(),-.43,.17,3.43,.10);mount('cup',makeCup(),-.25,.34,4.38
   'use strict';
   const embedded=parent!==window;
   const copy={
-    en:{work:'Your best work.',workSub:'Space to focus. Room to think.',coffee:'A better break.',coffeeSub:'Coffee, delivered to your desk.',book:'Book a desk',menu:'Go to menu',back:'Back',reserve:'Reserve for free',title:'Make time for work.',desc:'Choose your pass when you arrive.',labels:['4 hours','Day pass','Monthly membership','Monthly + coffee','Monitor rental','Private room','Private office'],hour:'/ hour',inquire:'Inquire ↗',privateNote:'Private spaces: contact our team to arrange a booking.',amenities:'Amenities',facilities:[['Ergonomic chairs','Korean design'],['Fiber Wi-Fi','Up to 800 Mbps'],['Large desks','140 × 70 cm'],['Air conditioning','Climate control'],['Acoustic panels','Between desks'],['Coffee bar','To your desk']],artLabels:['Interactive point-cloud office chair. Drag and release to spin; move to disturb particles; double-click or R to reset.','Interactive point-cloud coffee cup. Drag and release to spin; move to disturb particles; double-click or R to reset.'],access:'Workspace access',drink:'Drink included',month:'/ month',workday:'/ workday',day:'/ day',note:'No deposit. Pay on arrival. Monthly estimates use 22 workdays.',reference:'Reference rates until live prices are loaded.',account:'Account',reviews:'Reviews',workLabel:'Coworking',cafeLabel:'Café',city:'Nha Trang, Vietnam',loading:'Opening…',failed:'Could not open. Please try again.'},
-    ru:{work:'Ваша лучшая работа.',workSub:'Пространство для концентрации.',coffee:'Лучший перерыв.',coffeeSub:'Кофе с доставкой к вашему столу.',book:'Забронировать место',menu:'Открыть меню',back:'Назад',reserve:'Забронировать бесплатно',title:'Время для работы.',desc:'Выберите тариф по прибытии.',labels:['4 часа','День','Абонемент на месяц','Месяц + кофе','Аренда монитора','Приватная комната','Отдельный офис'],hour:'/ час',inquire:'Уточнить ↗',privateNote:'Приватные помещения: свяжитесь с нами для бронирования.',amenities:'Удобства',facilities:[['Эргокресла','Корейские'],['Оптоволокно','До 800 Мбит/с'],['Большие столы','140 × 70 см'],['Кондиционер','Комфортный климат'],['Акустические панели','Между столами'],['Кофе-бар','Доставка к столу']],artLabels:['Интерактивное кресло из частиц. Перетащите и отпустите для вращения; двойное нажатие или R — сброс.','Интерактивная чашка из частиц. Перетащите и отпустите для вращения; двойное нажатие или R — сброс.'],access:'Доступ к рабочему месту',drink:'Напиток включён',month:'/ месяц',workday:'/ раб. день',day:'/ день',note:'Без депозита. Оплата по прибытии. Расчёт на 22 рабочих дня.',reference:'Справочные тарифы до загрузки актуальных цен.',account:'Личный кабинет',reviews:'Отзывы',workLabel:'Коворкинг',cafeLabel:'Кафе',city:'Нячанг, Вьетнам',loading:'Открываем…',failed:'Не удалось открыть. Попробуйте снова.'},
-    vi:{work:'Làm việc tốt nhất.',workSub:'Không gian để tập trung.',coffee:'Giờ nghỉ tuyệt vời.',coffeeSub:'Cà phê phục vụ tận bàn.',book:'Đặt chỗ',menu:'Xem thực đơn',back:'Quay lại',reserve:'Đặt chỗ miễn phí',title:'Thời gian làm việc.',desc:'Chọn gói làm việc khi bạn đến.',labels:['4 giờ','Vé ngày','Gói thành viên tháng','Gói tháng + cà phê','Thuê màn hình','Phòng riêng','Văn phòng riêng'],hour:'/ giờ',inquire:'Liên hệ ↗',privateNote:'Vui lòng liên hệ để đặt phòng hoặc văn phòng riêng.',amenities:'Tiện ích',facilities:[['Ghế công thái học','Hàn Quốc'],['Wi-Fi cáp quang','Lên đến 800 Mbps'],['Bàn rộng','140 × 70 cm'],['Máy lạnh','Không gian mát mẻ'],['Vách tiêu âm','Giữa các bàn'],['Quầy cà phê','Phục vụ tận bàn']],artLabels:['Ghế tương tác từ các hạt. Kéo và thả để xoay; nhấp đúp hoặc nhấn R để đặt lại.','Tách cà phê tương tác từ các hạt. Kéo và thả để xoay; nhấp đúp hoặc nhấn R để đặt lại.'],access:'Sử dụng không gian làm việc',drink:'Bao gồm đồ uống',month:'/ tháng',workday:'/ ngày làm việc',day:'/ ngày',note:'Không đặt cọc. Thanh toán khi đến. Tính theo 22 ngày làm việc.',reference:'Giá tham khảo cho đến khi tải giá hiện tại.',account:'Tài khoản',reviews:'Đánh giá',workLabel:'Coworking',cafeLabel:'Cà phê',city:'Nha Trang, Việt Nam',loading:'Đang mở…',failed:'Không thể mở. Vui lòng thử lại.'}
+    en:{work:'Your best work.',workSub:'Space to focus. Room to think.',coffee:'A better break.',coffeeSub:'Coffee, delivered to your desk.',book:'Book a desk',menu:'Go to menu',back:'Back',reserve:'Reserve for free',title:'Make time for work.',desc:'Choose your pass when you arrive.',labels:['4 hours','Day pass','Monthly membership','Monthly + coffee','Monitor rental','Private room','Private office'],hour:'/ hour',inquire:'Inquire ↗',privateNote:'Private spaces: contact our team to arrange a booking.',amenities:'Amenities',facilities:[['Ergonomic chairs','Korean design'],['Fiber Wi-Fi','Up to 800 Mbps'],['Large desks','140 × 70 cm'],['Air conditioning','Climate control'],['Acoustic panels','Between desks'],['Coffee bar','To your desk']],artLabels:['Interactive point-cloud Gami Focus V2 ergonomic chair. Drag and release to spin; move to disturb particles; double-click or R to reset.','Interactive point-cloud coffee cup. Drag and release to spin; move to disturb particles; double-click or R to reset.'],access:'Workspace access',drink:'Drink included',month:'/ month',workday:'/ workday',day:'/ day',note:'No deposit. Pay on arrival. Monthly estimates use 22 workdays.',reference:'Reference rates until live prices are loaded.',account:'Account',reviews:'Reviews',workLabel:'Coworking',cafeLabel:'Café',city:'Nha Trang, Vietnam',loading:'Opening…',failed:'Could not open. Please try again.'},
+    ru:{work:'Ваша лучшая работа.',workSub:'Пространство для концентрации.',coffee:'Лучший перерыв.',coffeeSub:'Кофе с доставкой к вашему столу.',book:'Забронировать место',menu:'Открыть меню',back:'Назад',reserve:'Забронировать бесплатно',title:'Время для работы.',desc:'Выберите тариф по прибытии.',labels:['4 часа','День','Абонемент на месяц','Месяц + кофе','Аренда монитора','Приватная комната','Отдельный офис'],hour:'/ час',inquire:'Уточнить ↗',privateNote:'Приватные помещения: свяжитесь с нами для бронирования.',amenities:'Удобства',facilities:[['Эргокресла','Корейские'],['Оптоволокно','До 800 Мбит/с'],['Большие столы','140 × 70 см'],['Кондиционер','Комфортный климат'],['Акустические панели','Между столами'],['Кофе-бар','Доставка к столу']],artLabels:['Интерактивное кресло Gami Focus V2 из частиц. Перетащите и отпустите для вращения; двойное нажатие или R — сброс.','Интерактивная чашка из частиц. Перетащите и отпустите для вращения; двойное нажатие или R — сброс.'],access:'Доступ к рабочему месту',drink:'Напиток включён',month:'/ месяц',workday:'/ раб. день',day:'/ день',note:'Без депозита. Оплата по прибытии. Расчёт на 22 рабочих дня.',reference:'Справочные тарифы до загрузки актуальных цен.',account:'Личный кабинет',reviews:'Отзывы',workLabel:'Коворкинг',cafeLabel:'Кафе',city:'Нячанг, Вьетнам',loading:'Открываем…',failed:'Не удалось открыть. Попробуйте снова.'},
+    vi:{work:'Làm việc tốt nhất.',workSub:'Không gian để tập trung.',coffee:'Giờ nghỉ tuyệt vời.',coffeeSub:'Cà phê phục vụ tận bàn.',book:'Đặt chỗ',menu:'Xem thực đơn',back:'Quay lại',reserve:'Đặt chỗ miễn phí',title:'Thời gian làm việc.',desc:'Chọn gói làm việc khi bạn đến.',labels:['4 giờ','Vé ngày','Gói thành viên tháng','Gói tháng + cà phê','Thuê màn hình','Phòng riêng','Văn phòng riêng'],hour:'/ giờ',inquire:'Liên hệ ↗',privateNote:'Vui lòng liên hệ để đặt phòng hoặc văn phòng riêng.',amenities:'Tiện ích',facilities:[['Ghế công thái học','Hàn Quốc'],['Wi-Fi cáp quang','Lên đến 800 Mbps'],['Bàn rộng','140 × 70 cm'],['Máy lạnh','Không gian mát mẻ'],['Vách tiêu âm','Giữa các bàn'],['Quầy cà phê','Phục vụ tận bàn']],artLabels:['Ghế công thái học Gami Focus V2 tương tác từ các hạt. Kéo và thả để xoay; nhấp đúp hoặc nhấn R để đặt lại.','Tách cà phê tương tác từ các hạt. Kéo và thả để xoay; nhấp đúp hoặc nhấn R để đặt lại.'],access:'Sử dụng không gian làm việc',drink:'Bao gồm đồ uống',month:'/ tháng',workday:'/ ngày làm việc',day:'/ ngày',note:'Không đặt cọc. Thanh toán khi đến. Tính theo 22 ngày làm việc.',reference:'Giá tham khảo cho đến khi tải giá hiện tại.',account:'Tài khoản',reviews:'Đánh giá',workLabel:'Coworking',cafeLabel:'Cà phê',city:'Nha Trang, Việt Nam',loading:'Đang mở…',failed:'Không thể mở. Vui lòng thử lại.'}
   };
   const q=s=>document.querySelector(s);
   const rows=[...document.querySelectorAll('.rate')];
