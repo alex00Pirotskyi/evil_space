@@ -48,6 +48,10 @@ void main() {
       expect(find.text('Workspace rates'),findsOneWidget);
       expect(find.text('114k'),findsOneWidget);
       expect(find.text('136k'),findsOneWidget);
+      expect(find.text('Private room'),findsOneWidget);
+      expect(find.text('/ hour'),findsOneWidget);
+      expect(find.text('Private office'),findsOneWidget);
+      expect(find.text('Inquire'),findsOneWidget);
       expect(find.textContaining('2,500,000 VND'),findsOneWidget);
       expect(find.textContaining('3,000,000 VND'),findsOneWidget);
       expect(find.textContaining('Approx.'),findsNothing);

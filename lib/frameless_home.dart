@@ -295,6 +295,7 @@ extension _FramelessHome on _DailyScreenState {
   Widget _v12Rates(bool narrow) {
     final status=_liveStatus;
     final short=_v7Item('coworking-four-hours'),drinks=_v7Item('coworking-month-drink'),monitor=_v7Item('monitor-rental');
+    final room=_v7Item('coworking-private-room')??_v7Item('private-room')??_v7Item('private-room-hour');
     final month=status?.baseMonthPassPrice??2500000,monthDrink=drinks?.priceVnd??3000000;
     final perMonth=_v7('/ month','/ месяц','/ tháng'),perDay=_v7('/ day','/ день','/ ngày');
     final perWorkday=_v7('/ workday','/ рабочий день','/ ngày làm việc');
@@ -312,7 +313,23 @@ extension _FramelessHome on _DailyScreenState {
         _v12Rate(_v7('Monthly + coffee','Месяц + кофе','Gói tháng + cà phê'),
           billing(monthDrink)+'\n'+_v7('A drink every day','Напиток каждый день','Đồ uống mỗi ngày'),
           daily(monthDrink),perWorkday,narrow),
-        _v12Rate(_v7('Monitor rental','Аренда монитора','Thuê màn hình'),'',_v7K(monitor?.priceVnd??50000),perDay,narrow,last:true),
+        _v12Rate(_v7('Monitor rental','Аренда монитора','Thuê màn hình'),'',_v7K(monitor?.priceVnd??50000),perDay,narrow),
+        InkWell(onTap:()=>unawaited(_launch(_DailyScreenState._telegramUrl)),
+          child:_v12Rate(_v7('Private room','Приватная комната','Phòng riêng'),'',
+            _v7K(room?.priceVnd??100000),_v7('/ hour','/ час','/ giờ'),narrow)),
+        InkWell(onTap:()=>unawaited(_launch(_DailyScreenState._telegramUrl)),
+          child:Container(padding:EdgeInsets.symmetric(vertical:narrow?14:17),
+            child:Row(children:[
+              Expanded(child:Text(_v7('Private office','Отдельный офис','Văn phòng riêng'),
+                style:_v12Type(narrow?15:16,weight:FontWeight.w500))),
+              Text(_v7('Inquire','Уточнить','Liên hệ'),style:_v12Type(13,weight:FontWeight.w500)),
+              const SizedBox(width:6),
+              const Icon(Icons.arrow_outward,size:16,color:PublicPalette.ink),
+            ]))),
+        Text(_v7('Private spaces: contact our team to arrange a booking.',
+          'Приватные помещения: свяжитесь с нами для бронирования.',
+          'Vui lòng liên hệ để đặt phòng hoặc văn phòng riêng.'),
+          style:_v12Type(12,color:PublicPalette.inkMuted,height:1.5)),
         const SizedBox(height:13),
         Text(_v7('Membership rates per workday use 22 working days, rounded to the nearest 1,000 VND.',
           'Цена рабочего дня: 22 рабочих дня в месяц, округление до 1 000 VND.','Giá mỗi ngày làm việc tính theo 22 ngày, làm tròn đến 1.000 VND.'),
