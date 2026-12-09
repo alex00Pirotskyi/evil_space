@@ -143,3 +143,17 @@ test('menu builder rejects invalid option ranges', () => {
   ];
   assert.match(validateDraftMenu(menu).error, /Invalid options|dots range/i);
 });
+
+test('only private office can be saved without a price, and never as a free item',()=>{
+  const draft=structuredClone(valid);
+  const item={id:'coworking-private-office',name:{en:'Private office',ru:'Отдельный офис',vi:'Văn phòng riêng'},priceVnd:null,inquiryOnly:true};
+  draft.groups[0].items.push(item);
+  const checked=validateDraftMenu(draft);
+  assert.equal(checked.error,undefined);
+  assert.equal(checked.menu.groups[0].items.at(-1).priceVnd,null);
+  assert.equal(checked.menu.groups[0].items.at(-1).inquiryOnly,true);
+  item.priceVnd=0;
+  assert.match(validateDraftMenu(draft).error,/Invalid price/i);
+  item.priceVnd=null;item.id='coffee';
+  assert.match(validateDraftMenu(draft).error,/Invalid price/i);
+});

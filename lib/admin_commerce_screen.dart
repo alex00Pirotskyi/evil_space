@@ -308,7 +308,7 @@ class _AdminCommerceScreenState extends State<AdminCommerceScreen> {
     final nameEn = TextEditingController(text: current?.name.en ?? '');
     final nameRu = TextEditingController(text: current?.name.ru ?? '');
     final nameVi = TextEditingController(text: current?.name.vi ?? '');
-    final price = TextEditingController(text: current?.priceVnd.toString() ?? '');
+    final price = TextEditingController(text: current?.inquiryOnly == true ? '' : current?.priceVnd.toString() ?? '');
     final descriptionEn = TextEditingController(text: current?.description?.en ?? '');
     final descriptionRu = TextEditingController(text: current?.description?.ru ?? '');
     final descriptionVi = TextEditingController(text: current?.description?.vi ?? '');
@@ -331,7 +331,9 @@ class _AdminCommerceScreenState extends State<AdminCommerceScreen> {
                   _field(nameEn, 'NAME · ENGLISH'),
                   _field(nameRu, 'NAME · RUSSIAN'),
                   _field(nameVi, 'NAME · VIETNAMESE'),
-                  _field(price, 'PRICE VND', keyboardType: TextInputType.number),
+                  if (current?.inquiryOnly == true)
+                    const Text('INQUIRY ONLY · NO PRICE')
+                  else _field(price, 'PRICE VND', keyboardType: TextInputType.number),
                   _field(descriptionEn, 'DESCRIPTION · ENGLISH · OPTIONAL'),
                   _field(descriptionRu, 'DESCRIPTION · RUSSIAN · OPTIONAL'),
                   _field(descriptionVi, 'DESCRIPTION · VIETNAMESE · OPTIONAL'),
@@ -340,7 +342,7 @@ class _AdminCommerceScreenState extends State<AdminCommerceScreen> {
                     children: [
                       Expanded(child: Text('OPTIONS / SETTINGS', style: _mono(10))),
                       TextButton.icon(
-                        onPressed: () async {
+                        onPressed: current?.inquiryOnly == true ? null : () async {
                           final option = await _menuOptionDialog();
                           if (option != null) setLocal(() => options.add(option));
                         },
@@ -395,11 +397,12 @@ class _AdminCommerceScreenState extends State<AdminCommerceScreen> {
               style: _darkButton(),
               onPressed: () {
                 final stableId = _slug(id.text);
-                final value = int.tryParse(price.text.replaceAll(',', '').trim());
+                final inquiryOnly = stableId == 'coworking-private-office';
+                final value = inquiryOnly ? 0 : int.tryParse(price.text.replaceAll(',', '').trim());
                 final en = nameEn.text.trim();
                 final ru = nameRu.text.trim();
                 final vi = nameVi.text.trim();
-                if (stableId.isEmpty || en.isEmpty || ru.isEmpty || vi.isEmpty || value == null || value <= 0) return;
+                if (stableId.isEmpty || en.isEmpty || ru.isEmpty || vi.isEmpty || value == null || (!inquiryOnly && value <= 0)) return;
 
                 final descriptionValues = [
                   descriptionEn.text.trim(),
@@ -424,7 +427,7 @@ class _AdminCommerceScreenState extends State<AdminCommerceScreen> {
                             vi: descriptionValues[2],
                           )
                         : null,
-                    options: List<MenuOptionGroup>.unmodifiable(options),
+                    options: inquiryOnly ? const [] : List<MenuOptionGroup>.unmodifiable(options),
                   ),
                 );
               },
@@ -1203,7 +1206,7 @@ class _AdminCommerceScreenState extends State<AdminCommerceScreen> {
                     ),
                   ),
                   Text(
-                    '${group.items[ii].id} · ${_money(group.items[ii].priceVnd)} · ${group.items[ii].name.ru} · ${group.items[ii].name.vi}',
+                    '${group.items[ii].id} · ${group.items[ii].inquiryOnly ? 'INQUIRY ONLY' : _money(group.items[ii].priceVnd)} · ${group.items[ii].name.ru} · ${group.items[ii].name.vi}',
                     style: _mono(8.5, color: BrandPalette.inkMuted),
                   ),
                 ]),

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {curateLegacyMenuGroups, discontinuedMenuItem,
-  canonicalMenuGroupForItem} from './menu_catalog_policy.js';
+  canonicalMenuGroupForItem, mergeInquiryItems, validInquiryItem} from './menu_catalog_policy.js';
 
 test('legacy published catalog merges Monthly into Coworking without losing original records', () => {
   const legacy=[
@@ -38,11 +38,26 @@ test('existing published catalog without separate Monthly still renders once',()
 
 test('new bundled cafe menu has monthly pass under coworking and no locker category', async()=>{
   const json=JSON.parse(await readFile(new URL('../docs/menu.json',import.meta.url),'utf8'));
-  assert.ok(json.version>=6);
+  assert.ok(json.version>=7);
+  assert.equal(json.groups[0].id,'coworking');
   const group=json.groups.find(g=>g.id==='coworking');
-  assert.deepEqual(group.items.map(x=>x.id),['coworking-day','coworking-month','coworking-four-hours','coworking-month-drink','monitor-rental']);
-  assert.deepEqual(group.items.map(x=>x.priceVnd),[150000,2500000,100000,3000000,50000]);
-  assert.equal(group.items[1].priceVnd,2500000);
+  assert.deepEqual(group.items.map(x=>x.id),['coworking-four-hours','coworking-day','coworking-month','coworking-month-drink','monitor-rental','coworking-private-room','coworking-private-office']);
+  assert.deepEqual(group.items.map(x=>x.priceVnd),[100000,150000,2500000,3000000,50000,100000,null]);
+  assert.equal(group.items[2].priceVnd,2500000);
+  assert.ok(validInquiryItem(group.items.at(-1),'coworking'));
   assert.ok(!json.groups.some(g=>g.id==='membership'||g.id==='storage-locker'));
   assert.ok(!JSON.stringify(json).toLowerCase().includes('locker'));
+});
+
+test('coworking first and contact-only office survives published source without an orderable row',()=>{
+  const office={id:'coworking-private-office',name:'Private office',priceVnd:null,inquiryOnly:true,enabled:true};
+  const groups=[{id:'coffee',items:[{id:'coffee'}]},{id:'coworking',items:[{id:'coworking-day'}]}];
+  const source={groups:[{id:'coworking',name:'Coworking',items:[office]}]};
+  const merged=mergeInquiryItems(groups,JSON.stringify(source));
+  assert.equal(merged[0].id,'coworking');
+  assert.equal(merged[0].items.at(-1).priceVnd,null);
+  assert.equal(merged[0].items.at(-1).inquiryOnly,true);
+  assert.equal(mergeInquiryItems(groups,JSON.stringify({groups:[{id:'coworking',items:[{...office,enabled:false}]}]}))[0].items.length,1);
+  assert.equal(validInquiryItem({...office,priceVnd:0},'coworking'),false);
+  assert.equal(validInquiryItem(office,'coffee'),false);
 });

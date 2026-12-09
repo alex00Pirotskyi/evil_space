@@ -6,6 +6,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'brand_surface.dart';
 import 'gold_inlay.dart';
@@ -296,7 +297,7 @@ class _MenuScreenState extends State<MenuScreen>
       if (!mounted) return;
       final available = {
         for (final group in menu.groups)
-          for (final item in group.items.where((item) => item.enabled)) item.id,
+          for (final item in group.items.where((item) => item.enabled && !item.inquiryOnly)) item.id,
       };
       _cart.removeWhere((line) => !available.contains(line.item.id));
       setState(() {
@@ -316,7 +317,11 @@ class _MenuScreenState extends State<MenuScreen>
 
   Future<void> _addItem(MenuItem item, {String? initialSize,
       MenuOptionValue? directChoice}) async {
-    if (_checkingOut || _editingItem) return;
+    if (_checkingOut || _editingItem || !item.enabled) return;
+    if (item.inquiryOnly) {
+      await launchUrl(Uri.parse('https://t.me/your_evil_space'), mode: LaunchMode.externalApplication);
+      return;
+    }
     if (evilFrameless) v7Haptic();
     if (widget.embeddedV12) {
       await _addV12Item(item,directChoice:directChoice);
@@ -555,8 +560,8 @@ class _MenuScreenState extends State<MenuScreen>
     final language = widget.localization.language.code;
     final enabledGroups = menu?.groups.where((g) => g.items.any((i) => i.enabled)).toList()
       ?? const <MenuGroup>[];
-    final groups = [...enabledGroups.where((g)=>g.id!='coworking'),
-      ...enabledGroups.where((g)=>g.id=='coworking')];
+    final groups = [...enabledGroups.where((g)=>g.id=='coworking'),
+      ...enabledGroups.where((g)=>g.id!='coworking')];
     final menuWidth = wide ? limits.maxWidth-v12OrderSidebarWidth(limits.maxWidth)-49 : limits.maxWidth;
     // Size the grid from its own available space, excluding the fixed cart.
     // Retain the proven V12.4 column breakpoints.
@@ -645,7 +650,7 @@ class _MenuScreenState extends State<MenuScreen>
       .fold<int>(0,(sum,line)=>sum+line.quantity);
     final enabled=!_checkingOut&&!_editingItem;
     final id=variant==null?item.id:'${item.id}-${variant.id}';
-    final price=variant!=null
+    final price=item.inquiryOnly ? _v12Copy('Inquire ↗','Уточнить ↗','Liên hệ ↗') : variant!=null
       ? _v12Price(item.priceVnd+variant.priceDeltaVnd)+' VND'
       : option!=null&&option.id=='size'
         ? option.values.map((v)=>'${v.name.resolve(lang)} ${_v12Price(item.priceVnd+v.priceDeltaVnd)}').join(' · ')+' VND'
@@ -899,7 +904,7 @@ class _MenuScreenState extends State<MenuScreen>
               ],
             ])),
             const SizedBox(width: 10),
-            SizedBox(width: 88, child: Text(item.hasVariablePrice
+            SizedBox(width: 88, child: Text(item.inquiryOnly ? _v12Copy('Inquire','Уточнить','Liên hệ') : item.hasVariablePrice
               ? '${_copy('from')} ${_money(item.priceVnd)}' : _money(item.priceVnd),
               textAlign: TextAlign.right, style: _serif(13, color: GoldInlay.small))),
           ]) : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -909,7 +914,7 @@ class _MenuScreenState extends State<MenuScreen>
               Text(description, style: _serif(15, color: PublicPalette.inkMuted, height: 1.3)),
             ],
             const SizedBox(height: 8),
-            Text(item.hasVariablePrice
+            Text(item.inquiryOnly ? _v12Copy('Inquire','Уточнить','Liên hệ') : item.hasVariablePrice
               ? '${_copy('from').toUpperCase()} ${_money(item.priceVnd)}'
               : _money(item.priceVnd), style: _mono(12)),
           ]))));

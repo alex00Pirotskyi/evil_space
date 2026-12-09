@@ -175,7 +175,7 @@ extension _TabletMenuLayout on _MenuScreenState {
               const Spacer(),
               Row(children: [
                 Expanded(child: Text(
-                  item.hasVariablePrice
+                  item.inquiryOnly ? _v12Copy('Inquire','Уточнить','Liên hệ') : item.hasVariablePrice
                     ? '${_copy('from').toUpperCase()} ${_money(item.priceVnd)}'
                     : _money(item.priceVnd),
                   maxLines: 1, overflow: TextOverflow.ellipsis,
