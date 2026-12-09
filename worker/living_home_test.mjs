@@ -71,3 +71,12 @@ test('rotation retains laptop-style inertia and stops rendering when settled',()
   assert.ok(leave);
   assert.doesNotMatch(leave,/targetYaw=yaw|stopMomentum\(/);
 });
+
+
+test('transparent sculptures render all points with additive depth attenuation',()=>{
+  assert.match(html,/gl\.disable\(gl\.DEPTH_TEST\)/);
+  assert.match(html,/gl\.blendFunc\(gl\.SRC_ALPHA,gl\.ONE\)/);
+  assert.match(html,/globalCompositeOperation='lighter'/);
+  assert.match(html,/nearFade=clamp/);
+  assert.doesNotMatch(html,/gl\.drawArrays\(gl\.TRIANGLES/);
+});

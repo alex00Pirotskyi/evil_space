@@ -279,30 +279,46 @@ function makeCup(){
  curve(t=>handle(t,-.055),48,.72,.86,.09);
  return m;
 }
-// GPU point rendering based on the earlier procedural laptop experiment.
-// Invisible depth geometry occludes particles behind solid surfaces.
+// Holographic point clouds: visible front and back points, additive accumulation,
+// mild depth attenuation. No invisible solid depth pass, no extra particles.
 const common=`precision highp float;uniform vec2 uSize;uniform vec2 uRot;uniform float uScale;uniform float uCenter;
 vec3 rotate(vec3 p){p.y+=uCenter;float c=cos(uRot.x),s=sin(uRot.x);p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);c=cos(uRot.y);s=sin(uRot.y);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
 vec3 normalRotate(vec3 p){float c=cos(uRot.x),s=sin(uRot.x);p=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);c=cos(uRot.y);s=sin(uRot.y);return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z);}
 vec4 project(vec3 p){float d=6.2-p.z;float asp=uSize.x/uSize.y;vec2 q=p.xy*uScale*vec2(1./asp,1.)*min(1.,asp*1.04);return vec4(q,1.004*d-.2004,d);}`;
 const pVS=common+`attribute vec3 aPos;attribute vec3 aNorm;attribute vec4 aAttr;uniform vec2 uPointer;uniform float uPower;uniform float uTime;uniform float uDpr;uniform float uDensity;varying float vLight;varying float vAlpha;
-void main(){vec3 p=rotate(aPos);vec3 n=normalRotate(aNorm);vec4 clip=project(p);vec2 delta=(clip.xy/clip.w-uPointer)*vec2(uSize.x/uSize.y,1.);float d=length(delta);float force=exp(-d*d/.038)*uPower;vec2 dir=delta/max(d,.015);p.xy+=dir*force*(.20+.28*aAttr.w);p.z+=force*(.15+.08*sin(aAttr.w*143.+uTime*3.));gl_Position=project(p);if(fract(aAttr.w*179.23)>uDensity)gl_Position=vec4(3.,3.,3.,1.);if(aAttr.x<0. && n.z<.10)gl_Position=vec4(3.,3.,3.,1.);if(n.z<0.)n=-n;float diffuse=max(0.,dot(n,normalize(vec3(-.5,.85,1.))));float light=(.26+.74*diffuse)*(1.-clamp(aAttr.x,0.,.95)*.88);vLight=pow(clamp(light*(1.0)+.25*force,0.,1.),.59);vAlpha=min(1.,aAttr.y*1.13);gl_PointSize=uDpr*(1.88+.08*aAttr.w)*clamp(uSize.y/340.,.90,1.15)*aAttr.z*clamp(6.2/clip.w,.77,1.4);}`;
-const pFS=`precision mediump float;varying float vLight;varying float vAlpha;void main(){float d=length(gl_PointCoord-vec2(.5));float a=1.-smoothstep(.12,.5,d);gl_FragColor=vec4(vec3(vLight),a*vAlpha);}`;
-const dVS=common+`attribute vec3 aPos;void main(){gl_Position=project(rotate(aPos));}`;
-const dFS=`precision mediump float;void main(){gl_FragColor=vec4(0.,0.,0.,1.);}`;
+void main(){vec3 p=rotate(aPos);vec3 n=normalRotate(aNorm);vec4 clip=project(p);
+vec2 delta=(clip.xy/clip.w-uPointer)*vec2(uSize.x/uSize.y,1.);float d=length(delta);float force=exp(-d*d/.038)*uPower;vec2 dir=delta/max(d,.015);p.xy+=dir*force*(.20+.28*aAttr.w);p.z+=force*(.15+.08*sin(aAttr.w*143.+uTime*3.));gl_Position=project(p);
+float nearFade=clamp(.78+p.z*.095,.52,1.);float contour=pow(1.-abs(n.z),1.5);
+vLight=clamp((.68+.18*contour+.12*force)*(1.-clamp(aAttr.x,0.,.95)*.25),0.,1.);
+vAlpha=clamp(aAttr.y*.64*nearFade,0.,1.);
+gl_PointSize=uDpr*(1.84+.10*aAttr.w)*clamp(uSize.y/340.,.90,1.15)*aAttr.z*clamp(6.2/clip.w,.78,1.18);}`;
+const pFS=`precision mediump float;varying float vLight;varying float vAlpha;void main(){float d=length(gl_PointCoord-vec2(.5));float a=1.-smoothstep(.10,.5,d);gl_FragColor=vec4(vec3(vLight),a*vAlpha);}`;
 function gpu(canvas,model){const gl=canvas.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:true});if(!gl)return null;
  function program(vs,fs){const p=gl.createProgram();for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){let sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh);gl.deleteShader(sh);}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}
- const pp=program(pVS,pFS),dp=program(dVS,dFS),data=new Float32Array(model.pts.length*10);let i=0;for(const p of model.pts){data.set([p.x,p.y,p.z,p.nx,p.ny,p.nz,p.shade,p.alpha,p.r,p.seed],i);i+=10;}
- function buffer(data){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b;}
- const pb=buffer(data),db=buffer(new Float32Array(model.triangles));const us=new Map();for(const p of [pp,dp]){let u={};for(const name of ['uSize','uRot','uScale','uCenter','uPointer','uPower','uTime','uDpr','uDensity'])u[name]=gl.getUniformLocation(p,name);us.set(p,u);}
- function attr(p,name,n,stride,offset){let l=gl.getAttribLocation(p,name);if(l>=0){gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,stride,offset);}}
- gl.clearColor(0,0,0,1);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
- return {name:'WebGL',draw(v){const {w,h,dpr,scale,center,yaw,pitch,px,py,power,t}=v;gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);function common(p){const u=us.get(p);gl.uniform2f(u.uSize,w,h);gl.uniform2f(u.uRot,yaw,pitch);gl.uniform1f(u.uScale,scale);gl.uniform1f(u.uCenter,center);return u;}
- gl.useProgram(dp);gl.bindBuffer(gl.ARRAY_BUFFER,db);attr(dp,'aPos',3,12,0);common(dp);gl.disable(gl.BLEND);gl.depthMask(true);gl.colorMask(false,false,false,false);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,4);gl.drawArrays(gl.TRIANGLES,0,model.triangles.length/3);gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
- gl.useProgram(pp);gl.bindBuffer(gl.ARRAY_BUFFER,pb);attr(pp,'aPos',3,40,0);attr(pp,'aNorm',3,40,12);attr(pp,'aAttr',4,40,24);const u=common(pp);gl.uniform2f(u.uPointer,px,py);gl.uniform1f(u.uPower,power);gl.uniform1f(u.uTime,t);gl.uniform1f(u.uDpr,dpr);gl.uniform1f(u.uDensity,1);gl.enable(gl.BLEND);gl.depthMask(false);gl.drawArrays(gl.POINTS,0,model.pts.length);gl.depthMask(true);}};
+ const pp=program(pVS,pFS),data=new Float32Array(model.pts.length*10);let i=0;
+ for(const p of model.pts){data.set([p.x,p.y,p.z,p.nx,p.ny,p.nz,p.shade,p.alpha,p.r,p.seed],i);i+=10;}
+ const pb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+ const u={};for(const name of ['uSize','uRot','uScale','uCenter','uPointer','uPower','uTime','uDpr','uDensity'])u[name]=gl.getUniformLocation(pp,name);
+ function attr(name,n,offset){let l=gl.getAttribLocation(pp,name);if(l>=0){gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,40,offset);}}
+ gl.clearColor(0,0,0,1);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+ return {name:'WebGL',draw(v){const {w,h,dpr,scale,center,yaw,pitch,px,py,power,t}=v;
+ gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT);
+ gl.useProgram(pp);gl.bindBuffer(gl.ARRAY_BUFFER,pb);attr('aPos',3,0);attr('aNorm',3,12);attr('aAttr',4,24);
+ gl.uniform2f(u.uSize,w,h);gl.uniform2f(u.uRot,yaw,pitch);gl.uniform1f(u.uScale,scale);gl.uniform1f(u.uCenter,center);gl.uniform2f(u.uPointer,px,py);gl.uniform1f(u.uPower,power);gl.uniform1f(u.uTime,t);gl.uniform1f(u.uDpr,dpr);gl.uniform1f(u.uDensity,1);
+ gl.drawArrays(gl.POINTS,0,model.pts.length);}};
 }
-// Canvas fallback retains monochrome lighting, perspective, and cursor dispersion.
-function cpu(canvas,model){const ctx=canvas.getContext('2d',{alpha:false});return {name:'Canvas 2D',draw(v){const {w,h,dpr,scale,center,yaw,pitch,px,py,power}=v;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),f=h*.5*scale*Math.min(1,w/h*1.04);const cell=2,gw=Math.ceil(w/cell),gh=Math.ceil(h/cell),depth=new Float32Array(gw*gh);depth.fill(-Infinity);const proj=[];for(const p of model.pts){if((p.seed*179.23)%1>1)continue;if(p.shade<0&&sp*p.ny+cp*(-sy*p.nx+cy*p.nz)<.10)continue;const x=cy*p.x+sy*p.z,d=-sy*p.x+cy*p.z,y=cp*(p.y+center)-sp*d,z=sp*(p.y+center)+cp*d;let X=w/2+x*f/(6.2-z),Y=h/2-y*f/(6.2-z);let dx=(X-w/2-px*w/2)/(h/2),dy=(Y-h/2+py*h/2)/(h/2),r=Math.hypot(dx,dy),force=Math.exp(-r*r/.038)*power;if(r>.001){const shift=Math.min(32,h*.085);X+=dx/r*force*shift;Y+=dy/r*force*shift;}let ix=Math.floor(X/cell),iy=Math.floor(Y/cell),key=ix>=0&&iy>=0&&ix<gw&&iy<gh?iy*gw+ix:-1;if(key>=0)depth[key]=Math.max(depth[key],z);const nx=cy*p.nx+sy*p.nz,nd=-sy*p.nx+cy*p.nz,ny=cp*p.ny-sp*nd,nz=sp*p.ny+cp*nd;if(p.shade<0&&nz<.10)continue;const diff=Math.max(0,(-.5*nx+.85*ny+nz)*(nz<0?-1:1)/1.405);const bright=Math.round(255*Math.pow(Math.min(1,(.26+.74*diff)*(1-Math.max(0,p.shade)*.88)*(1.0)+.25*force),.59));proj.push({p,X,Y,z,key,bright});}for(const a of proj){let gap=a.key<0?0:depth[a.key]-a.z;if(gap>.14)continue;ctx.globalAlpha=Math.min(1,a.p.alpha*1.13);ctx.fillStyle=`rgb(${a.bright},${a.bright},${a.bright})`;ctx.beginPath();ctx.arc(a.X,a.Y,Math.max(.45,a.p.r*1.02*Math.min(1.15,Math.max(.90,h/340))),0,TAU);ctx.fill();}ctx.globalAlpha=1;}};}
+function cpu(canvas,model){const ctx=canvas.getContext('2d',{alpha:false});return {name:'Canvas 2D',draw(v){
+ const {w,h,dpr,scale,center,yaw,pitch,px,py,power}=v;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);ctx.globalCompositeOperation='lighter';
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),f=h*.5*scale*Math.min(1,w/h*1.04),pointScale=Math.min(1.15,Math.max(.9,h/340));
+ for(const p of model.pts){const x=cy*p.x+sy*p.z,d=-sy*p.x+cy*p.z,y=cp*(p.y+center)-sp*d,z=sp*(p.y+center)+cp*d;
+ let X=w/2+x*f/(6.2-z),Y=h/2-y*f/(6.2-z);let dx=(X-w/2-px*w/2)/(h/2),dy=(Y-h/2+py*h/2)/(h/2),r=Math.hypot(dx,dy),force=Math.exp(-r*r/.038)*power;
+ if(r>.001){const shift=Math.min(32,h*.085);X+=dx/r*force*shift;Y+=dy/r*force*shift;}
+ const nz=sp*p.ny+cp*(-sy*p.nx+cy*p.nz),contour=Math.pow(Math.max(0,1-Math.abs(nz)),1.5);
+ const bright=Math.round(255*Math.min(1,(.68+.18*contour+.12*force)*(1-Math.max(0,Math.min(.95,p.shade))*.25)));
+ ctx.globalAlpha=Math.min(1,p.alpha*.64*Math.max(.52,Math.min(1,.78+z*.095)));ctx.fillStyle=`rgb(${bright},${bright},${bright})`;
+ ctx.beginPath();ctx.arc(X,Y,Math.max(.4,p.r*.98*pointScale*Math.min(1.18,Math.max(.78,6.2/(6.2-z)))),0,TAU);ctx.fill();
+ }
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';}};}
 const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
 let reduced=motionPreference.matches;
 motionPreference.addEventListener('change',e=>{reduced=e.matches;});
