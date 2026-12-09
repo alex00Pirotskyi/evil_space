@@ -18,6 +18,7 @@ on:
       - 'worker/app.js'
       - 'migrations/0022_casso_payments.sql'
       - 'wrangler.toml'
+      - 'docs/menu.json'
       - 'web/index.html'
 
 permissions:
