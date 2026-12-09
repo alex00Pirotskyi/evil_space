@@ -19,8 +19,8 @@ export const landingPages = [
     navLabel: 'ENGLISH',
     workTitle: 'A workspace for a full working day',
     workText: 'Settle in with a Korean ergonomic chair, a 140 × 70 cm desk, air conditioning and acoustic panels between desks. Fiber Wi-Fi is rated up to 800 Mbps. There is also a coffee bar when you need a break.',
-    pricesTitle: 'Day passes, monthly desks and lockers',
-    pricesText: 'The regular day pass is 200,000 VND and the monthly desk plan is 2,500,000 VND. Personal lockers are available at 1,000,000 VND per month. Promotions and live prices can vary: the booking page shows the current amount before you reserve.',
+    pricesTitle: 'Day passes, monthly desks and private rooms',
+    pricesText: 'The regular day pass is 150,000 VND and the monthly desk plan is 2,500,000 VND. Four hours cost 100,000 VND; monthly membership with a daily drink is 3,000,000 VND. Monitor rental is 50,000 VND/day and a private room is 100,000 VND/hour. Contact us for a private office. Promotions and live prices can vary: the booking page shows the current amount before you reserve.',
     directionsTitle: 'Visit Evil Space in North Nha Trang',
     directionsText: 'We are at 60 Cao Văn Bé, Vĩnh Phước, Nha Trang, near the northern part of the city. Open Monday to Friday, 10:00–23:00; closed on Saturday and Sunday. Use Google Maps for the entrance, directions, real photos and visitor reviews.',
     stepsTitle: 'How to reserve a desk',
@@ -37,11 +37,11 @@ export const landingPages = [
       'Air conditioning',
       'Acoustic desk panels',
       'Coffee bar',
-      'Optional personal lockers'
+      'Monitor rental and private rooms'
     ],
     faqTitle: 'Frequently asked questions',
     faq: [
-      ['How much does a coworking day pass cost in Nha Trang?', 'The regular day pass at Evil Space is 200,000 VND. Check the live booking page for today’s price and availability.'],
+      ['How much does a coworking day pass cost in Nha Trang?', 'The regular day pass at Evil Space is 150,000 VND. Check the live booking page for today’s price and availability.'],
       ['Is Evil Space open on weekends?', 'No. Evil Space is open Monday through Friday from 10:00 to 23:00, and closed on Saturdays and Sundays.'],
       ['Can I rent a desk for a month?', 'Yes. The regular one-month desk price is 2,500,000 VND. Contact us for membership details and availability.']
     ],
@@ -65,8 +65,8 @@ export const landingPages = [
     navLabel: 'РУССКИЙ',
     workTitle: 'Всё необходимое для рабочего дня',
     workText: 'Эргономичные корейские кресла, столы 140 × 70 см, кондиционер и акустические перегородки между рабочими местами. Оптоволоконный интернет со скоростью до 800 Мбит/с. Для перерыва есть кофейная зона.',
-    pricesTitle: 'День, месяц и личные шкафчики',
-    pricesText: 'Обычная стоимость дня — 200 000 VND, рабочего места на месяц — 2 500 000 VND. Личный шкафчик можно арендовать за 1 000 000 VND в месяц. Акции и актуальная стоимость могут меняться: перед бронированием проверьте цену на сайте.',
+    pricesTitle: 'День, месяц и приватные помещения',
+    pricesText: 'Обычная стоимость дня — 150 000 VND, рабочего места на месяц — 2 500 000 VND. Четыре часа — 100 000 VND, месяц с напитком каждый день — 3 000 000 VND. Аренда монитора — 50 000 VND в день, приватная комната — 100 000 VND в час. Стоимость отдельного офиса уточняйте у нас. Акции и актуальная стоимость могут меняться: перед бронированием проверьте цену на сайте.',
     directionsTitle: 'Где находится Evil Space',
     directionsText: 'Адрес: 60 Cao Văn Bé, Vĩnh Phước, Нячанг, северная часть города. Работаем с понедельника по пятницу с 10:00 до 23:00. В субботу и воскресенье закрыто. В Google Картах можно посмотреть маршрут, настоящие фотографии и отзывы гостей.',
     stepsTitle: 'Как забронировать стол',
@@ -83,11 +83,11 @@ export const landingPages = [
       'Кондиционер',
       'Акустические перегородки',
       'Кофейная зона',
-      'Личные шкафчики по запросу'
+      'Аренда монитора и приватные комнаты'
     ],
     faqTitle: 'Частые вопросы',
     faq: [
-      ['Сколько стоит коворкинг в Нячанге на день?', 'Обычная стоимость дневного посещения Evil Space — 200 000 VND. Актуальную цену и свободные места проверьте при бронировании.'],
+      ['Сколько стоит коворкинг в Нячанге на день?', 'Обычная стоимость дневного посещения Evil Space — 150 000 VND. Актуальную цену и свободные места проверьте при бронировании.'],
       ['Работает ли Evil Space в выходные?', 'Нет. Коворкинг открыт с понедельника по пятницу с 10:00 до 23:00; суббота и воскресенье — выходные.'],
       ['Можно ли арендовать место на месяц?', 'Да. Обычная цена месячного абонемента — 2 500 000 VND. Детали и доступность мест уточняйте у нас.']
     ],
@@ -111,8 +111,8 @@ export const landingPages = [
     navLabel: 'TIẾNG VIỆT',
     workTitle: 'Không gian phù hợp cho ngày làm việc',
     workText: 'Bàn rộng 140 × 70 cm, ghế công thái học Hàn Quốc, máy lạnh và các tấm tiêu âm ngăn giữa bàn. Internet cáp quang có tốc độ tối đa lên đến 800 Mbps. Có quầy cà phê để nghỉ giải lao.',
-    pricesTitle: 'Giá vé ngày, gói tháng và tủ cá nhân',
-    pricesText: 'Giá thông thường là 200.000đ/ngày và 2.500.000đ/tháng cho bàn làm việc. Tủ cá nhân có giá 1.000.000đ/tháng. Chương trình khuyến mãi và giá thực tế có thể thay đổi; vui lòng xem giá và tình trạng chỗ trống trên trang đặt bàn.',
+    pricesTitle: 'Giá vé ngày, gói tháng và phòng riêng',
+    pricesText: 'Giá thông thường là 150.000đ/ngày và 2.500.000đ/tháng cho bàn làm việc. Gói 4 giờ có giá 100.000đ; gói tháng kèm đồ uống mỗi ngày là 3.000.000đ. Thuê màn hình 50.000đ/ngày, phòng riêng 100.000đ/giờ. Vui lòng liên hệ để biết giá văn phòng riêng. Chương trình khuyến mãi và giá thực tế có thể thay đổi; vui lòng xem giá và tình trạng chỗ trống trên trang đặt bàn.',
     directionsTitle: 'Đến Evil Space ở Bắc Nha Trang',
     directionsText: 'Địa chỉ: 60 Cao Văn Bé, Vĩnh Phước, Nha Trang. Mở cửa từ thứ Hai đến thứ Sáu, 10:00–23:00; nghỉ thứ Bảy và Chủ Nhật. Xem Google Maps để tìm đường, ảnh thực tế và đánh giá từ khách.',
     stepsTitle: 'Cách đặt bàn',
@@ -129,11 +129,11 @@ export const landingPages = [
       'Máy lạnh',
       'Tấm tiêu âm ngăn bàn',
       'Quầy cà phê',
-      'Tủ cá nhân tùy chọn'
+      'Thuê màn hình và phòng riêng'
     ],
     faqTitle: 'Câu hỏi thường gặp',
     faq: [
-      ['Giá thuê chỗ ngồi làm việc theo ngày ở Nha Trang là bao nhiêu?', 'Tại Evil Space, giá vé ngày thông thường là 200.000đ. Vui lòng kiểm tra giá thực tế và tình trạng bàn trống khi đặt chỗ.'],
+      ['Giá thuê chỗ ngồi làm việc theo ngày ở Nha Trang là bao nhiêu?', 'Tại Evil Space, giá vé ngày thông thường là 150.000đ. Vui lòng kiểm tra giá thực tế và tình trạng bàn trống khi đặt chỗ.'],
       ['Evil Space có mở cửa cuối tuần không?', 'Không. Không gian mở cửa từ thứ Hai đến thứ Sáu, 10:00–23:00; nghỉ thứ Bảy và Chủ Nhật.'],
       ['Có thể thuê bàn làm việc theo tháng không?', 'Có. Gói bàn làm việc một tháng có giá thông thường là 2.500.000đ. Hãy liên hệ để biết thông tin chi tiết và số chỗ còn lại.']
     ],

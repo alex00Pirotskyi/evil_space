@@ -15,6 +15,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - name: Verify legacy coworking database migration
+        run: python3 tool/coworking_catalog_migration_test.py
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.2'
@@ -117,6 +120,12 @@ jobs:
           grep -qi 'cache-control:.*immutable' /tmp/app-headers
           test "$(wc -c < /tmp/stage-app.js)" -gt 10000
           curl -fsSI https://test.evils.space/ | grep -qi 'cache-control:.*no-store'
+
+      - name: Verify published coworking prices
+        run: |
+          if git log -1 --format=%B | grep -Fxq 'Verify-Coworking-Catalog: true'; then
+            node tool/verify_coworking_catalog.mjs https://test.evils.space
+          fi
 
       - name: Browser smoke test living sculptures
         timeout-minutes: 5
