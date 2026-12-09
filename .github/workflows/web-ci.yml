@@ -25,6 +25,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verify legacy coworking database migration
+        run: python3 tool/coworking_catalog_migration_test.py
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:

@@ -3,7 +3,7 @@ import {
   serviceDayForOffset,
 } from './booking_rules.js';
 
-export const DEFAULT_DAY_PASS_VND = 200000;
+export const DEFAULT_DAY_PASS_VND = 150000;
 export const DEFAULT_MONTH_PASS_VND = 2500000;
 
 function positivePrice(value, fallback) {

@@ -17,6 +17,7 @@ on:
       - 'worker/casso_webhook.js'
       - 'worker/app.js'
       - 'migrations/0022_casso_payments.sql'
+      - 'migrations/0023_coworking_catalog_v7.sql'
       - 'wrangler.toml'
       - 'docs/menu.json'
       - 'tool/living_home.html'
@@ -39,6 +40,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Verify legacy coworking database migration
+        run: python3 tool/coworking_catalog_migration_test.py
 
       - name: Check Cloudflare credentials
         env:
@@ -115,6 +119,12 @@ jobs:
           curl -fsS --max-time 20 https://evils.space/api/public/menu | jq -e '.ok and (.menu.groups | length > 0)'
           test "$(curl -sS --max-time 20 -o /tmp/evil-wifi.json -w '%{http_code}' https://evils.space/api/public/account/wifi)" = 401
           jq -e '.ok == false and (has("password") | not) and (has("qrPayload") | not)' /tmp/evil-wifi.json
+      - name: Verify published coworking prices
+        run: |
+          if git log -1 --format=%B | grep -Fxq 'Verify-Coworking-Catalog: true'; then
+            node tool/verify_coworking_catalog.mjs https://evils.space
+          fi
+
       - name: Verify deployed browser interaction
         timeout-minutes: 5
         env:
