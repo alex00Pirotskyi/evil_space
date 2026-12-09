@@ -107,3 +107,46 @@ test('refined coffee cup stays lightweight and free of extra geometry',()=>{
   assert.ok(geometry.pts.some(p=>p.x>1.15),'Open loop handle');
   assert.ok(geometry.pts.every(p=>p.y>=-.70&&p.y<=.62),'Cup only, no saucer or steam');
 });
+
+test('inertia uses event time, tolerates short release pauses, and settles without idle redraws',()=>{
+  const start=html.indexOf('function mount('),end=html.indexOf("mount('chair',",start);
+  const mountSource=html.slice(start,end);
+  const simulate=(pause,reduced=false,dispatchLag=0)=>{
+    let clock=0,next=0,renderCount=0;
+    const frames=new Map(),events=new Map();
+    const canvas={dataset:{},clientWidth:500,clientHeight:500,width:0,height:0,isConnected:true,
+      closest:()=>null,addEventListener:(type,handler)=>events.set(type,handler),setPointerCapture:()=>{},
+      getBoundingClientRect:()=>({left:0,top:0,right:500,bottom:500,width:500,height:500}),
+      classList:{toggle(){},add(){},remove(){}}};
+    const globals={document:{hidden:false,getElementById:()=>canvas,addEventListener(){}},
+      gpu:()=>({name:'WebGL',draw(){renderCount++;}}),cpu:()=>null,devicePixelRatio:1,reduced,
+      motionPreference:{addEventListener(){}},
+      ResizeObserver:class{constructor(cb){this.cb=cb;}observe(){this.cb();}},
+      IntersectionObserver:class{constructor(cb){this.cb=cb;}observe(){this.cb([{isIntersecting:true,intersectionRatio:1}]);}},
+      MutationObserver:class{observe(){}},performance:{now:()=>clock},setTimeout:()=>1,clearTimeout(){},
+      requestAnimationFrame:cb=>{const id=++next;frames.set(id,cb);return id;},
+      cancelAnimationFrame:id=>frames.delete(id)};
+    new Script(mountSource+"\nmount('chair',{pts:[0]},-.67,.1,3.43,-.09);").runInNewContext(globals);
+    const frame=()=>{clock+=16.667;const pending=[...frames.values()];frames.clear();for(const cb of pending)cb(clock);};
+    const event=(type,x,timeStamp)=>events.get(type)({clientX:x,clientY:250,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,timeStamp});
+    frame();clock=100;
+    event('pointerdown',200,100);
+    clock=116+dispatchLag;event('pointermove',220,116);
+    clock=132+dispatchLag;event('pointermove',245,132);
+    clock=132+pause+dispatchLag;event('pointerup',245,132+pause);
+    events.get('pointerleave')();
+    const release=Number(canvas.dataset.releaseYaw),speed=Number(canvas.dataset.releaseSpeed);
+    for(let i=0;i<600&&frames.size;i++)frame();
+    const final=Number(canvas.dataset.yaw);
+    assert.equal(frames.size,0,'requestAnimationFrame must stop at rest');
+    const count=renderCount;for(let i=0;i<30;i++)frame();assert.equal(renderCount,count);
+    return {coast:final-release,speed,age:Number(canvas.dataset.releaseAge)};
+  };
+  const flick=simulate(16),shortPause=simulate(160),held=simulate(300),accessible=simulate(16,true),lateDispatch=simulate(16,false,400);
+  assert.ok(flick.coast>.15);
+  assert.ok(shortPause.coast>.04&&shortPause.coast<flick.coast);
+  assert.equal(held.coast,0);
+  assert.equal(accessible.coast,0);
+  assert.equal(lateDispatch.age,16);
+  assert.ok(Math.abs(lateDispatch.coast-flick.coast)<.01);
+});
