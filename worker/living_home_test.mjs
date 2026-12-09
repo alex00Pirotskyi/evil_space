@@ -96,3 +96,14 @@ test('Gami Focus V2 geometry is finite, detailed and bounded',()=>{
   assert.match(html,/panel\(head,9,25/);
   assert.match(html,/mount\('chair',makeChair\(\),-\.67/);
 });
+
+
+test('refined coffee cup stays lightweight and free of extra geometry',()=>{
+  const start=html.indexOf('const PI=Math.PI');
+  const end=html.indexOf('// Holographic point clouds',start);
+  const geometry=new Script(html.slice(start,end)+'\nmakeCup();').runInNewContext();
+  assert.equal(geometry.pts.length,2488);
+  assert.ok(geometry.pts.every(p=>Object.values(p).every(Number.isFinite)));
+  assert.ok(geometry.pts.some(p=>p.x>1.15),'Open loop handle');
+  assert.ok(geometry.pts.every(p=>p.y>=-.70&&p.y<=.62),'Cup only, no saucer or steam');
+});

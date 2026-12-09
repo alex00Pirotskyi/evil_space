@@ -285,28 +285,37 @@ function makeChair(){
  }
  return m;
 }
+// Restrained cafe cup: one curved bowl, one solid-looking open loop, no saucer.
 function makeCup(){
- const m=geometricModel(132),{add,mesh}=m;
- const dot=(p,tone=.08,alpha=.86,r=.96,n=[0,0,1])=>add(...p,tone,alpha,r,...n);
- const curve=(fn,count,alpha=.85,r=.86,tone=.05)=>{for(let k=0;k<=count;k++)dot(fn(k/count),tone,alpha,r);};
- // A single pure surface of revolution, no saucer, steam or decoration.
- const rad=t=>.48+.46*Math.pow(Math.sin(t*PI/2),.77);
- const body=(t,a)=>[rad(t)*Math.cos(a),-.72+1.46*t,rad(t)*Math.sin(a)];
+ const m=geometricModel(132),{add}=m;
+ const dot=(p,alpha=.88,r=1.02,n=[0,0,1])=>add(...p,.025,alpha,r,...n);
+ const curve=(fn,count,alpha=.9,r=.88)=>{for(let i=0;i<count;i++)dot(fn(i/count),alpha,r);};
+ // A real ceramic cup profile: softly rounded foot, full middle and a lightly
+ // flared rim. Ordered dot rings remain visible through the opposite surface.
+ const radius=t=>.48+.45*Math.pow(Math.sin(t*PI*.5),.72)-.028*t*t*t;
+ const body=(t,a)=>[radius(t)*Math.cos(a),-.64+1.25*t,radius(t)*Math.sin(a)];
  for(let j=0;j<=24;j++){
-  let t=j/24,n=82;
-  for(let i=0;i<n;i++){let a=TAU*i/n;dot(body(t,a),-.08,.91,1.00,[Math.cos(a),-.22,Math.sin(a)]);}
+   const t=j/24,rad=radius(t),n=Math.round(80*rad/.91);
+   for(let i=0;i<n;i++){const a=TAU*i/n;dot(body(t,a),.91,1.06,[Math.cos(a),-.14,Math.sin(a)]);}
  }
- mesh((u,v)=>body(u,TAU*v),28,88);
- // Thin, exact ellipses at the open rim and at the base.
- curve(t=>body(1,TAU*t),184,1,.82,.02);
- curve(t=>[.895*Math.cos(TAU*t),.715,.895*Math.sin(TAU*t)],176,.74,.73,.1);
- for(let i=0;i<106;i++){let a=TAU*i/106;dot(body(0,a),-.05,.85,.77,[Math.cos(a),0,Math.sin(a)]);}
- // Three subtle arcs inside the rim evoke the coffee surface, not latte art.
- for(let j=1;j<=2;j++){let r=.85*j/2;curve(t=>[r*Math.cos(TAU*t),.69,r*Math.sin(TAU*t)],Math.round(65*j/2),.24,.72,.19);}
- // Elegant open loop, aligned in the plane of the cup.
- const handle=(t,offset=0)=>{let a=-PI*.5+PI*t;return[.79+(.52+offset)*Math.cos(a),.08+(.48+offset)*Math.sin(a),0];};
- curve(t=>handle(t,.055),55,.96,.92,.035);
- curve(t=>handle(t,-.055),48,.72,.86,.09);
+ // Only the lip and a shallow inside edge: a visibly open cup, not a filled mug.
+ curve(t=>body(1,TAU*t),144,1,1);
+ curve(t=>[.865*Math.cos(TAU*t),.585,.865*Math.sin(TAU*t)],134,.82,.86);
+ curve(t=>[.48*Math.cos(TAU*t),-.64,.48*Math.sin(TAU*t)],76,.86,.88);
+ curve(t=>[.46*Math.cos(TAU*t),-.69,.46*Math.sin(TAU*t)],72,.60,.80);
+ // One narrow swept elliptical handle. A true 3D loop is legible from both
+ // front and side; the shape and the void are more important than detail.
+ for(let i=0;i<=39;i++){
+   const t=i/39,a=-PI*.5+PI*t;
+   const x=.77+.44*Math.cos(a),y=.015+.40*Math.sin(a);
+   const vx=.44*Math.cos(a),vy=.40*Math.sin(a),l=Math.hypot(vx,vy)||1;
+   for(let k=0;k<6;k++){
+     const q=TAU*k/6,c=Math.cos(q),s=Math.sin(q);
+     dot([x+.046*vx/l*c,y+.046*vy/l*c,.050*s],.92,.94,[vx/l*c,vy/l*c,s]);
+   }
+ }
+ // A single understated coffee-surface ellipse, not a decorative pattern.
+ curve(t=>[.81*Math.cos(TAU*t),.50,.81*Math.sin(TAU*t)],100,.39,.77);
  return m;
 }
 // Holographic point clouds: visible front and back points, additive accumulation,
