@@ -112,7 +112,8 @@ extension _FramelessHome on _DailyScreenState {
       color:PublicPalette.inkMuted,spacing:1.05));
     final links = Wrap(spacing:narrow?15:22,runSpacing:8,children:[
       for(final pair in [('Instagram',_DailyScreenState._instagramUrl),('Telegram',_DailyScreenState._telegramUrl),
-        ('Zalo',_DailyScreenState._zaloUrl),('WhatsApp','https://wa.me/84565056748')])
+        ('Zalo',_DailyScreenState._zaloUrl),('WhatsApp','https://wa.me/84565056748'),
+        ('Facebook (search)','https://www.facebook.com/search/pages/?q=Evil%20Space%20Coworking%20Nha%20Trang'),('Map',_DailyScreenState._mapsUrl)])
         InkWell(onTap:()=>unawaited(_launch(pair.$2)),child:Padding(
           padding:const EdgeInsets.symmetric(vertical:6),
           child:Text.rich(TextSpan(children:[
@@ -123,7 +124,7 @@ extension _FramelessHome on _DailyScreenState {
     return Padding(padding:EdgeInsets.only(top:narrow?20:28,bottom:30),
       child:narrow ? Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         links,const SizedBox(height:16),signature,
-      ]) : Row(children:[Expanded(child:signature),links]));
+      ]) : Row(children:[Expanded(child:signature),Flexible(flex:2,child:links)]));
   }
 
   Widget _v12Home(bool narrow) {

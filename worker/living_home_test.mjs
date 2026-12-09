@@ -37,3 +37,21 @@ test('motion remains demand-driven with touch, keyboard and reduced motion suppo
   assert.match(html,/prefers-reduced-motion: reduce/);
   assert.match(html,/IntersectionObserver/);
 });
+
+
+test('contact shortcuts have accessible labels, safe external links and local SVG artwork',()=>{
+  const nav=html.match(/<nav class="contacts"[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(nav);
+  const links=[...nav.matchAll(/<a class="contact-icon" data-contact="([^"]+)" href="([^"]+)" target="_blank" rel="noopener noreferrer" aria-label="([^"]+)" title="[^"]+"><svg[\s\S]*?<\/a>/g)];
+  assert.equal(links.length,6);
+  assert.deepEqual(links.map(m=>m[1]),['whatsapp','telegram','instagram','facebook','zalo','map']);
+  assert.equal(links[0][2],'https://wa.me/84565056748');
+  assert.equal(links[1][2],'https://t.me/your_evil_space');
+  assert.equal(links[2][2],'https://www.instagram.com/evil_space_coworking');
+  assert.match(links[3][2],/^https:\/\/www\.facebook\.com\/search\/pages\//);
+  assert.match(links[3][3],/page search/);
+  assert.equal(links[4][2],'https://zalo.me/84565056748');
+  assert.match(links[5][2],/^https:\/\/maps\.app\.goo\.gl\//);
+  assert.match(html,/id="footer-reviews"/);
+  assert.match(html,/data-action="wifi"/);
+});

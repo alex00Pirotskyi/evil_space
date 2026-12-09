@@ -93,6 +93,21 @@
 @media(min-width:760px) and (max-width:1090px){.amenities{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 24px}.amenities h2{grid-column:1/-1}.amenity b{font-size:12px}}
 @media(max-width:759px){.amenities{margin-inline:20px;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px;padding-block:20px 26px}.amenities h2{grid-column:1/-1}.amenity b{font-size:12px}.amenity small{font-size:10px}.work-panel.is-booking,.work-panel.is-morphing{min-height:720px}.book-view{padding:38px 0 24px}.book-title{font-size:36px}.rate{min-height:49px}.rate .value{font-size:22px}}
 @media(max-width:345px){.amenities{margin-inline:14px}.amenity svg{width:20px;height:20px}.work-panel.is-booking,.work-panel.is-morphing{min-height:780px}.book-title{font-size:32px}}
+
+/* Contact shortcuts: monochrome, inline artwork, touch-sized targets. */
+.footer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;min-height:80px;padding-block:12px}
+.footer-address{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}
+.footer-address .location{line-height:1.45}
+.footer .contacts{display:grid;grid-template-columns:repeat(6,44px);gap:5px;align-items:center;justify-content:center}
+.contact-icon{display:grid;place-items:center;width:44px;height:44px;color:#d9d9d9;border:1px solid #2d2d2d;border-radius:50%;transition:color .16s,border-color .16s,background .16s}
+.contact-icon svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.contact-icon:hover,.contact-icon:focus-visible{background:#f2f2f2;border-color:#f2f2f2;color:#000;--contact-cut:#f2f2f2;text-decoration:none!important}
+.contact-icon:focus-visible{outline:1px solid #fff;outline-offset:3px}
+.footer .right{justify-content:flex-end}
+@media(max-width:950px){.footer{grid-template-columns:1fr auto;row-gap:12px}.footer .contacts{grid-column:1/-1;grid-row:1;justify-self:center}.footer-address{grid-column:1;grid-row:2}.footer .right{grid-column:2;grid-row:2}}
+@media(max-width:759px){.footer{padding-block:17px 20px;column-gap:10px;row-gap:16px}.footer .contacts{width:100%;max-width:340px;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;justify-items:center}.footer-address .location{font-size:9px;letter-spacing:.1px}.footer .right{gap:10px;flex-wrap:nowrap}.footer .right a,.footer .utility{font-size:9px}.footer .contact-icon{width:44px;height:44px}}
+@media(max-width:345px){.footer .right{gap:7px}.footer .contacts{gap:2px}.footer .contact-icon{width:42px;height:44px}}
+@media(prefers-reduced-motion:reduce){.contact-icon{transition:none}}
 </style>
 </head>
 <body>
@@ -152,7 +167,18 @@
   <div class="amenity" data-amenity="panels"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 7v10m4-12v14m4-12v10"/></svg><div><b>Acoustic panels</b><small>Between desks</small></div></div>
   <div class="amenity" data-amenity="coffee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h13v8a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 7h2a3 3 0 0 1 0 6h-2M2 21h19"/></svg><div><b>Coffee bar</b><small>To your desk</small></div></div>
 </section>
-<footer class="footer"><span class="brand">Evil Space © 2026</span><a class="location" href="https://www.google.com/maps/search/?api=1&amp;query=Evil+Space+Coworking+60+Cao+Van+Be+Nha+Trang" target="_blank" rel="noopener"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 16s5.5-5.2 5.5-9A5.5 5.5 0 1 0 3.5 7C3.5 10.8 9 16 9 16Z"/><circle cx="9" cy="7" r="1.8"/></svg>60 Cao Văn Bé, Nha Trang</a><div class="right"><a href="https://www.google.com/maps/search/?api=1&amp;query=Evil+Space+Coworking+Nha+Trang" target="_blank" rel="noopener">Reviews ↗</a><button type="button" class="utility" data-action="wifi">Wi-Fi ↗</button></div></footer>
+<footer class="footer">
+  <div class="footer-address"><span class="brand">Evil Space © 2026</span><a class="location" href="https://maps.app.goo.gl/5AFFB2AzszcsFvSz5?g_st=ic" target="_blank" rel="noopener noreferrer">60 Cao Văn Bé, Nha Trang</a></div>
+  <nav class="contacts" aria-label="Contact Evil Space">
+    <a class="contact-icon" data-contact="whatsapp" href="https://wa.me/84565056748" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 11.7a8.3 8.3 0 0 1-8.4 8.4 8.4 8.4 0 0 1-4.2-1.1L3 20.3l1.3-4.5a8.4 8.4 0 1 1 16-4.1Z"/><path d="M8.6 7.5c-.7-.2-1.5.6-1.5 1.6 0 2.9 3.7 6.5 6.6 6.8 1 .1 2.2-.6 2.2-1.5l-2.3-1.2-.9 1c-1.7-.7-3-2-3.5-3.5l.8-.9-1.1-2.3Z" stroke-width="1.25"/></svg></a>
+    <a class="contact-icon" data-contact="telegram" href="https://t.me/your_evil_space" target="_blank" rel="noopener noreferrer" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.8 11.2 17.6-7.1-3.3 16-5.4-4.2-3 2.8.7-5.2 8.5-6.6-10.5 5.6Z" fill="currentColor" stroke="none"/><path d="m9.4 13.5 2.3 2.4" stroke="var(--contact-cut,#000)" stroke-width="1"/></svg></a>
+    <a class="contact-icon" data-contact="instagram" href="https://www.instagram.com/evil_space_coworking" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.9" r="1" fill="currentColor" stroke="none"/></svg></a>
+    <a class="contact-icon" data-contact="facebook" href="https://www.facebook.com/search/pages/?q=Evil%20Space%20Coworking%20Nha%20Trang" target="_blank" rel="noopener noreferrer" aria-label="Find Evil Space on Facebook (page search)" title="Find Evil Space on Facebook (page search)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.8 21v-8h2.7l.4-3.2h-3.1V7.7c0-.9.3-1.6 1.6-1.6h1.7V3.2a21 21 0 0 0-2.5-.2c-2.6 0-4.4 1.6-4.4 4.5v2.3H7.5V13h2.7v8Z" fill="currentColor" stroke="none"/></svg></a>
+    <a class="contact-icon" data-contact="zalo" href="https://zalo.me/84565056748" target="_blank" rel="noopener noreferrer" aria-label="Zalo" title="Zalo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18.5 3 20l1-4a8.7 8.7 0 0 1-1.2-4.3c0-4.7 4-8.4 9.2-8.4s9.2 3.7 9.2 8.4-4 8.3-9.2 8.3c-2.2 0-4.3-.5-6-1.5Z"/><text x="12" y="14.1" fill="currentColor" stroke="none" font-size="6.5" font-family="Arial,sans-serif" font-weight="700" text-anchor="middle" letter-spacing="-.3">Zalo</text></svg></a>
+    <a class="contact-icon" data-contact="map" href="https://maps.app.goo.gl/5AFFB2AzszcsFvSz5?g_st=ic" target="_blank" rel="noopener noreferrer" aria-label="Google Maps" title="Google Maps"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-7 7-11a7 7 0 0 0-14 0c0 4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.4"/></svg></a>
+  </nav>
+  <div class="right"><a id="footer-reviews" href="https://maps.app.goo.gl/5AFFB2AzszcsFvSz5?g_st=ic" target="_blank" rel="noopener noreferrer">Reviews ↗</a><button type="button" class="utility" data-action="wifi">Wi-Fi ↗</button></div>
+</footer>
 <div id="staging-status" class="staging-status" role="status" hidden></div>
 <script>
 // Original procedural geometry. No external assets or libraries.
@@ -436,7 +462,10 @@ mount('chair',makeChair(),-.43,.17,3.43,.10);mount('cup',makeCup(),-.25,.34,4.38
     const back=q('#back-home');[...back.childNodes].filter(n=>n.nodeType===3).forEach(n=>n.remove());back.append(document.createTextNode(' '+t.back));
     label(q('.reserve'),t.reserve);q('#rates-title').textContent=t.title;q('.book-desc').textContent=t.desc;
     q('#account').setAttribute('aria-label',t.account);
-    q('.footer .right a').textContent=t.reviews+' ↗';
+    q('#footer-reviews').textContent=t.reviews+' ↗';
+    q('.contacts').setAttribute('aria-label',lang==='ru'?'Связаться с Evil Space':lang==='vi'?'Liên hệ Evil Space':'Contact Evil Space');
+    const fbLabel=lang==='ru'?'Найти Evil Space в Facebook (поиск страниц)':lang==='vi'?'Tìm Evil Space trên Facebook (tìm trang)':'Find Evil Space on Facebook (page search)';
+    q('[data-contact=facebook]').setAttribute('aria-label',fbLabel);q('[data-contact=facebook]').title=fbLabel;
     q('.meta span').textContent=t.city;
     const eyes=document.querySelectorAll('.eyebrow');for(const [i,el] of [...eyes].entries()){[...el.childNodes].filter(n=>n.nodeType===3).forEach(n=>n.remove());el.append(document.createTextNode(' '+(i===0?t.workLabel:t.cafeLabel)));}
     document.querySelectorAll('[data-lang]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.lang===lang)));
