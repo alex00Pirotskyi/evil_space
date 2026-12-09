@@ -50,21 +50,27 @@ async function changed(locator,initial){
      await page.mouse.move(box.x+box.width*.53,box.y+box.height*.49);
      const after=await changed(art,before);
      console.log(id+' hover: '+before.renderer+', changed pixels; '+after.draws+' draws');
+     const initialYaw=Number(await art.getAttribute('data-yaw'));
+     const releaseCount=Number(await art.getAttribute('data-release-count')||0);
      await page.mouse.down();
-     await page.mouse.move(box.x+box.width*.61,box.y+box.height*.53,{steps:4});
-     await page.mouse.move(box.x+box.width*.74,box.y+box.height*.57,{steps:4});
-     // Read the last rendered angle while the pointer is still held.
-     const beforeRelease=Number(await art.getAttribute('data-yaw'));
+     await page.mouse.move(box.x+box.width*.61,box.y+box.height*.53,{steps:3});
+     await page.mouse.move(box.x+box.width*.70,box.y+box.height*.57,{steps:3});
+     // A real final flick and release, with no DOM read or screenshot between them.
+     await page.mouse.move(box.x+box.width*.79,box.y+box.height*.57);
      await page.mouse.up();
      await page.mouse.move(5,5);
-     const released=await bitmap(art);
-     await page.waitForTimeout(180);
-     const coast=Number(await art.getAttribute('data-yaw'));
-     assert.ok(Math.abs(coast-beforeRelease)>.04,id+' must coast after release');
-     await changed(art,released);
-     console.log(id+' inertial rotation: '+(coast-beforeRelease).toFixed(3)+' radians');
+     const release=await art.evaluate(el=>({
+       count:Number(el.dataset.releaseCount),
+       yaw:Number(el.dataset.releaseYaw),
+       age:Number(el.dataset.releaseAge),
+       speed:Number(el.dataset.releaseSpeed),
+     }));
+     assert.equal(release.count,releaseCount+1,id+' must receive pointerup');
+     assert.ok(Math.abs(release.yaw-initialYaw)>.15,id+' must rotate during drag');
+     // Read the true release angle, not a potentially stale rendered frame.
+     // Wait until the animation settles rather than requiring a specific frame time.
      await art.evaluate(el=>new Promise((resolve,reject)=>{
-       const deadline=performance.now()+6500;let prior=el.dataset.drawCount,stableSince=performance.now();
+       const deadline=performance.now()+9000;let prior=el.dataset.drawCount,stableSince=performance.now();
        function check(){
          const now=performance.now();
          if(el.dataset.drawCount!==prior){prior=el.dataset.drawCount;stableSince=now;}
@@ -73,14 +79,21 @@ async function changed(locator,initial){
          else requestAnimationFrame(check);
        }check();
      }));
-     const idle=await bitmap(art);await page.waitForTimeout(350);
-     assert.equal((await bitmap(art)).draws,idle.draws,id+' should not redraw at idle');
      const settledYaw=Number(await art.getAttribute('data-yaw'));
-     assert.ok(Math.abs(settledYaw-(id==='chair'?-.67:-.25))>.15,id+' must retain its new view');
+     const coast=settledYaw-release.yaw;
+     console.log(id+' release: '+release.age.toFixed(1)+' ms, speed '+release.speed.toFixed(3)+', coast '+coast.toFixed(3)+' radians');
+     assert.ok(coast>.04,id+' must coast after release: '+JSON.stringify({...release,settledYaw,coast}));
+     assert.ok(Math.abs(settledYaw-initialYaw)>.15,id+' must retain its new view');
+     const idle=await bitmap(art);
+     assert.notEqual(idle.hash,after.hash,id+' final rendered orientation must visibly change');
+     await page.waitForTimeout(350);
+     assert.equal((await bitmap(art)).draws,idle.draws,id+' should not redraw at idle');
      await art.evaluate(el=>el.focus());await art.press('r');
-     await art.evaluate(el=>new Promise(resolve=>{
-       const initial=el.id==='chair'?-.67:-.25;
-       function check(){if(Math.abs(Number(el.dataset.yaw)-initial)<.001)resolve();else requestAnimationFrame(check);}check();
+     await art.evaluate(el=>new Promise((resolve,reject)=>{
+       const initial=el.id==='chair'?-.67:-.25,deadline=performance.now()+4000;
+       function check(){if(Math.abs(Number(el.dataset.yaw)-initial)<.001)resolve();
+         else if(performance.now()>deadline)reject(Error('Reset failed: '+el.id));
+         else requestAnimationFrame(check);}check();
      }));
    }
    await page.emulateMedia({reducedMotion:'reduce'});

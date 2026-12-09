@@ -461,7 +461,7 @@ function mount(id,model,yaw,pitch,scale,center){
    if(active===null){hover(e);return;}
    if(active!==e.pointerId||!allowed())return;
    locate(e);
-   const dx=e.clientX-lastX,dy=e.clientY-lastY,now=performance.now();
+   const dx=e.clientX-lastX,dy=e.clientY-lastY,now=e.timeStamp;
    const dt=clamp((now-lastMove)/1000,1/120,.08);
    travel+=Math.abs(dx)+Math.abs(dy);
    const da=dx*.006,db=dy*.006,nextPitch=limitPitch(targetPitch+db);
@@ -473,7 +473,7 @@ function mount(id,model,yaw,pitch,scale,center){
  });
  canvas.addEventListener('pointerdown',e=>{
    if(e.isPrimary===false||(e.pointerType==='mouse'&&e.button!==0)||!beginInput())return;
-   stopMomentum();active=e.pointerId;travel=0;lastX=e.clientX;lastY=e.clientY;lastMove=performance.now();locate(e);
+   stopMomentum();active=e.pointerId;travel=0;lastX=e.clientX;lastY=e.clientY;lastMove=e.timeStamp;locate(e);
    hovering=e.pointerType==='mouse'||e.pointerType==='pen';
    targetPower=reduced?0:.55;
    if(!reduced){v.px=targetPx;v.py=targetPy;v.power=Math.max(v.power,.35);}
@@ -486,9 +486,16 @@ function mount(id,model,yaw,pitch,scale,center){
    if(active!==e.pointerId)return;
    active=null;
    hovering=(e.pointerType==='mouse'||e.pointerType==='pen')&&inside(e)&&!reduced;
-   const age=performance.now()-lastMove;
-   if(reduced||travel<3||age>100)stopMomentum();
+   // Native event timestamps exclude delays while the browser paints or dispatches input.
+   // A short pause attenuates momentum continuously; a deliberate hold stops it.
+   const age=Math.max(0,e.timeStamp-lastMove);
+   if(reduced||travel<3||age>250)stopMomentum();
    else {const attenuation=Math.exp(-friction*age/1000);vy*=attenuation;vp*=attenuation;}
+   // Record the exact release orientation before any inertial frame runs.
+   canvas.dataset.releaseYaw=String(targetYaw);
+   canvas.dataset.releaseAge=String(age);
+   canvas.dataset.releaseSpeed=String(vy);
+   canvas.dataset.releaseCount=String(Number(canvas.dataset.releaseCount||0)+1);
    targetPower=hovering?1.15:0;
    if(travel<3){
      if(reduced){targetYaw+=.18;}
