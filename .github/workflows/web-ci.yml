@@ -85,6 +85,19 @@ jobs:
       - name: Test Worker helpers
         run: node --test worker/security_test.mjs worker/telegram_test.mjs worker/booking_rules_test.mjs worker/pricing_test.mjs worker/menu_catalog_policy_test.mjs worker/menu_i18n_test.mjs worker/menu_cart_test.mjs worker/menu_options_test.mjs worker/menu_builder_test.mjs worker/promo_engine_test.mjs worker/customer_account_test.mjs worker/google_account_test.mjs worker/vietqr_test.mjs worker/casso_webhook_test.mjs worker/vcb_device_webhook_test.mjs worker/vcb_bookmarklet_bridge_test.mjs
 
+      - name: Install pinned Wrangler for local integration tests
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < tool/wrangler_version.txt)"
+          [[ "$version" =~ ^4\.[0-9]+\.[0-9]+$ ]]
+          prefix="$RUNNER_TEMP/evil-wrangler"
+          npm install --prefix "$prefix" --no-audit --no-fund --save-exact --fetch-retries=2 --fetch-timeout=60000 "wrangler@$version"
+          cli="$prefix/node_modules/wrangler/bin/wrangler.js"
+          test -f "$cli"
+          echo "WRANGLER_CLI_PATH=$cli" >> "$GITHUB_ENV"
+
       - name: Test Worker against local D1 with an old web build
         run: |
           mkdir -p build/web

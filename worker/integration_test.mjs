@@ -272,6 +272,10 @@ function startDev() {
       `VIETQR_ACCOUNT_NUMBER:${testPaymentAccount}`,
       '--var',
       'EVIL_SPACE_DISABLE_STATUS_CACHE:1',
+      // Keep the comprehensive legacy checkout regression exercising every
+      // existing option type, even when production opts into size-only orders.
+      '--var',
+      'EVIL_SPACE_SIMPLE_MENU:0',
       '--log-level',
       'warn',
     ]),

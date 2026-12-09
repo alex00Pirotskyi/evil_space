@@ -134,13 +134,13 @@ test('SEO guide routing handles GET/HEAD, canonical aliases and old redirects', 
     assert.equal(unknown.status, 404);
     assert.equal(unknown.headers.get('x-robots-tag'), 'noindex');
   }
-  for (const route of ['/admin', '/admin/menu', '/menu', '/menu/', '/qr', '/qr/']) {
+  for (const route of ['/admin', '/admin/menu', '/menu', '/menu/', '/qr', '/qr/', '/book', '/book/']) {
     const response = await seoResponse(new Request(SEO_ORIGIN + route), env);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('x-robots-tag'), 'noindex, follow');
   }
   assert.deepEqual(assetPaths.slice(0, 6), landingPages.flatMap(page => [page.path, page.path]));
-  assert.deepEqual(assetPaths.slice(6), Array(6).fill('/'));
+  assert.deepEqual(assetPaths.slice(6), Array(8).fill('/'));
   const config = await readFile(path.join(import.meta.dirname, '..', 'wrangler.toml'), 'utf8');
   assert.match(config, /not_found_handling = "404-page"/);
   for (const lang of ['en', 'ru', 'vi']) assert.ok(config.includes('"/' + lang + '/*"'));

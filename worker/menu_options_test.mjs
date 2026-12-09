@@ -137,9 +137,14 @@ test('simple ordering preserves real two-size prices and removes every extra', a
   const { readFileSync } = await import('node:fs');
   const menu = JSON.parse(readFileSync(new URL('../docs/menu.json', import.meta.url), 'utf8'));
   const cappuccino = menu.groups.flatMap(group=>group.items).find(item=>item.id==='cappuccino');
-  const old = [...cappuccino.options,
+  // Production's checked-in historical catalog may not contain sizes yet.
+  // Use a valid, explicitly configured two-size fixture instead of appending
+  // duplicate option IDs to whatever options that catalog currently contains.
+  const size = cappuccino.options?.find(o=>o.id==='size') ?? coffeeOptions[0];
+  const old = [size,
     {id:'strength',type:'dots',name:'Shots',min:1,max:3,default:1,pricePerStepVnd:15000},
     {id:'extras',type:'multiple',name:'Extras',values:[{id:'syrup',name:'Syrup',priceDeltaVnd:10000}]}];
+  assert.equal(validateMenuOptions(old).error, undefined);
   const env = { EVIL_SPACE_SIMPLE_MENU: '1' };
   const simple = orderingMenuOptions(env, JSON.stringify(old), 'cappuccino');
   assert.deepEqual(simple.map(o=>o.id), ['size']);
@@ -150,6 +155,8 @@ test('simple ordering preserves real two-size prices and removes every extra', a
     assert.deepEqual(result.selection,{size:value.id});
   }
   assert.equal(orderingMenuOptions({},old,'cappuccino').length,3);
+  // Legacy catalogs without a configured size must not gain invented prices.
+  assert.deepEqual(orderingMenuOptions(env, old.filter(o=>o.id!=='size'), 'cappuccino'), []);
   const flat = menu.groups.flatMap(g=>g.items).find(i=>i.id==='flat-white');
   assert.deepEqual(orderingMenuOptions(env,flat.options,'flat-white'),[]);
   const energy = menu.groups.flatMap(g=>g.items).find(i=>i.id==='energy-drink');

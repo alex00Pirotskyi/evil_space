@@ -9,6 +9,9 @@ not_found_handling = "404-page"
 run_worker_first = ["/book", "/book/*", "/api/*", "/en", "/en/*", "/ru", "/ru/*", "/vi", "/vi/*", "/admin", "/admin/*", "/menu", "/menu/*", "/qr", "/qr/*"]
 
 [vars]
+# Apply the size-only policy to configured public ordering options. Do not
+# reseed the live catalog or manufacture size variants/prices for legacy items.
+# The legacy checkout integration test explicitly runs with this flag disabled.
 EVIL_SPACE_SIMPLE_MENU = "1"
 
 [[routes]]
