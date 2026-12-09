@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "groups": [
     {
       "id": "coworking",
@@ -9,36 +9,6 @@
         "vi": "Coworking"
       },
       "items": [
-        {
-          "id": "coworking-day",
-          "name": {
-            "en": "Day Pass",
-            "ru": "День",
-            "vi": "Vé ngày"
-          },
-          "priceVnd": 150000,
-          "description": {
-            "en": "Full-day coworking access",
-            "ru": "Доступ в коворкинг на весь день",
-            "vi": "Sử dụng coworking cả ngày"
-          },
-          "enabled": true
-        },
-        {
-          "id": "coworking-month",
-          "name": {
-            "en": "Monthly Desk",
-            "ru": "Месяц",
-            "vi": "Bàn làm việc theo tháng"
-          },
-          "priceVnd": 2500000,
-          "description": {
-            "en": "One month coworking access",
-            "ru": "Доступ в коворкинг на один месяц",
-            "vi": "Sử dụng coworking trong một tháng"
-          },
-          "enabled": true
-        },
         {
           "id": "coworking-four-hours",
           "name": {
@@ -50,11 +20,41 @@
           "enabled": true
         },
         {
+          "id": "coworking-day",
+          "name": {
+            "en": "Day pass",
+            "ru": "День",
+            "vi": "Vé ngày"
+          },
+          "priceVnd": 150000,
+          "description": {
+            "en": "Full-day access, drink included",
+            "ru": "Доступ на весь день, напиток включён",
+            "vi": "Sử dụng cả ngày, bao gồm đồ uống"
+          },
+          "enabled": true
+        },
+        {
+          "id": "coworking-month",
+          "name": {
+            "en": "Monthly membership",
+            "ru": "Абонемент на месяц",
+            "vi": "Gói thành viên tháng"
+          },
+          "priceVnd": 2500000,
+          "description": {
+            "en": "One month coworking access",
+            "ru": "Доступ в коворкинг на один месяц",
+            "vi": "Sử dụng coworking trong một tháng"
+          },
+          "enabled": true
+        },
+        {
           "id": "coworking-month-drink",
           "name": {
-            "en": "Month + drink",
+            "en": "Monthly + drink",
             "ru": "Месяц + напиток",
-            "vi": "Tháng + đồ uống"
+            "vi": "Gói tháng + đồ uống"
           },
           "priceVnd": 3000000,
           "enabled": true
@@ -62,11 +62,42 @@
         {
           "id": "monitor-rental",
           "name": {
-            "en": "Monitor rental",
-            "ru": "Аренда монитора",
-            "vi": "Thuê màn hình"
+            "en": "Monitor rental / day",
+            "ru": "Аренда монитора / день",
+            "vi": "Thuê màn hình / ngày"
           },
           "priceVnd": 50000,
+          "enabled": true
+        },
+        {
+          "id": "coworking-private-room",
+          "name": {
+            "en": "Private room / hour",
+            "ru": "Приватная комната / час",
+            "vi": "Phòng riêng / giờ"
+          },
+          "priceVnd": 100000,
+          "description": {
+            "en": "One hour. Arrange availability with staff.",
+            "ru": "Один час. Уточните наличие у сотрудников.",
+            "vi": "Một giờ. Vui lòng hỏi nhân viên về phòng trống."
+          },
+          "enabled": true
+        },
+        {
+          "id": "coworking-private-office",
+          "name": {
+            "en": "Private office",
+            "ru": "Отдельный офис",
+            "vi": "Văn phòng riêng"
+          },
+          "priceVnd": null,
+          "inquiryOnly": true,
+          "description": {
+            "en": "Contact us for availability and pricing",
+            "ru": "Уточните наличие и стоимость у нас",
+            "vi": "Liên hệ để biết tình trạng phòng và giá"
+          },
           "enabled": true
         }
       ]

@@ -15,9 +15,14 @@ class MenuCatalog {
     return MenuCatalog(
       version: _asInt(json['version']) ?? 0,
       updatedAt: _asInt(json['updatedAt']) ?? 0,
-      groups: _listOf(json['groups'], MenuGroup.fromJson),
+      groups: _coworkingFirst(_listOf(json['groups'], MenuGroup.fromJson)),
     );
   }
+
+  static List<MenuGroup> _coworkingFirst(List<MenuGroup> groups) => [
+    ...groups.where((group) => group.id == 'coworking'),
+    ...groups.where((group) => group.id != 'coworking'),
+  ];
 
   Map<String, dynamic> toJson() => {
     'version': version,
@@ -228,6 +233,7 @@ class MenuItem {
   final MenuLocalizedText? description;
   final List<MenuOptionGroup> options;
 
+  bool get inquiryOnly => id == 'coworking-private-office';
   bool get hasOptions => options.isNotEmpty;
   bool get hasVariablePrice => options.any((option) => option.changesPrice);
 
@@ -257,7 +263,8 @@ class MenuItem {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name.toJson(),
-    'priceVnd': priceVnd,
+    'priceVnd': inquiryOnly ? null : priceVnd,
+    if (inquiryOnly) 'inquiryOnly': true,
     'description': description?.toJson(),
     'enabled': enabled,
     if (options.isNotEmpty)

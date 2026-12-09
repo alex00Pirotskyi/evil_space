@@ -14,6 +14,7 @@ export function seedSql(menu) {
     lines.push(`INSERT OR IGNORE INTO menu_group_translations(catalog_id,group_key,name_en,name_ru,name_vi) SELECT ${cid},${list([group.id,gn.en,gn.ru,gn.vi])} WHERE ${cid} IS NOT NULL;`);
     group.items.forEach((item, ii) => {
       const n = loc(item.name), d = loc(item.description);
+      if (item.inquiryOnly === true) return;
       lines.push(`INSERT OR IGNORE INTO menu_items(catalog_id,group_key,group_name,group_order,item_key,name,price_vnd,description,item_order,enabled,options_json) SELECT ${cid},${list([group.id,gn.en,gi,item.id,n.en,item.priceVnd,d.en??null,ii,item.enabled===false?0:1,item.options?.length?JSON.stringify(item.options):null])} WHERE ${cid} IS NOT NULL;`);
       lines.push(`INSERT OR IGNORE INTO menu_item_translations(catalog_id,item_key,name_en,name_ru,name_vi,description_en,description_ru,description_vi) SELECT ${cid},${list([item.id,n.en,n.ru,n.vi,d.en??null,d.ru??null,d.vi??null])} WHERE ${cid} IS NOT NULL;`);
     });

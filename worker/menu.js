@@ -4,7 +4,7 @@ import {
   releasePromoForMenuOrder,
 } from './promo_engine.js';
 import { parseMenuOptions, validateMenuOptions, orderingMenuOptions } from './menu_options.js';
-import { curateLegacyMenuGroups, discontinuedMenuItem } from './menu_catalog_policy.js';
+import { curateLegacyMenuGroups, discontinuedMenuItem, inquiryOnlyMenuItem, validInquiryItem, mergeInquiryItems } from './menu_catalog_policy.js';
 
 const SESSION_COOKIE = '__Host-evil_admin_session';
 const MAX_MENU_BYTES = 256 * 1024;
@@ -57,7 +57,7 @@ async function handlePublicMenu(env) {
   if (!catalog) {
     return json({ ok: true, menu: { version: 0, updatedAt: 0, groups: [] } });
   }
-  const groups = await catalogGroups(env, catalog.id, false);
+  const groups = await catalogGroups(env, catalog.id, false, catalog.source_json);
   return json({
     ok: true,
     menu: {
@@ -94,7 +94,7 @@ async function handleCreateOrder(request, env, ctx) {
     .bind(itemKey)
     .first();
 
-  if (!item || discontinuedMenuItem(itemKey) || item.group_key === 'storage-locker') {
+  if (!item || inquiryOnlyMenuItem(itemKey) || discontinuedMenuItem(itemKey) || item.group_key === 'storage-locker') {
     return jsonError('This menu item is unavailable.', 404);
   }
 
@@ -250,6 +250,7 @@ async function handleUploadMenu(request, env) {
     const group = normalized.groups[groupOrder];
     for (let itemOrder = 0; itemOrder < group.items.length; itemOrder += 1) {
       const item = group.items[itemOrder];
+      if (item.inquiryOnly) continue;
       statements.push(
         env.evil_space
           .prepare(`
@@ -419,7 +420,7 @@ async function orderForAdmin(env, id) {
 
 async function adminSnapshot(env) {
   const catalog = await activeCatalog(env);
-  const groups = catalog ? await catalogGroups(env, catalog.id, true) : [];
+  const groups = catalog ? await catalogGroups(env, catalog.id, true, catalog.source_json) : [];
   const orders = await env.evil_space
     .prepare(`
       SELECT o.id, o.order_code, o.item_name, o.amount_vnd,
@@ -475,13 +476,13 @@ async function activeCatalog(env) {
     .first();
 }
 
-async function catalogGroups(env, catalogId, includeDisabled) {
+async function catalogGroups(env, catalogId, includeDisabled, sourceJson) {
   const rows = await env.evil_space
     .prepare(`
       SELECT group_key, group_name, group_order, item_key, name, price_vnd,
              description, item_order, enabled, options_json
       FROM menu_items
-      WHERE catalog_id = ? ${includeDisabled ? '' : 'AND enabled = 1'}
+      WHERE catalog_id = ? AND item_key <> 'coworking-private-office' ${includeDisabled ? '' : 'AND enabled = 1'}
       ORDER BY group_order, item_order, id
     `)
     .bind(catalogId)
@@ -506,7 +507,7 @@ async function catalogGroups(env, catalogId, includeDisabled) {
       options: includeDisabled ? parseMenuOptions(row.options_json) : orderingMenuOptions(env, row.options_json, String(row.item_key)),
     });
   }
-  return curateLegacyMenuGroups(groups);
+  return mergeInquiryItems(groups, sourceJson, includeDisabled);
 }
 
 function validateMenu(value, defaultVersion) {
@@ -542,10 +543,11 @@ function validateMenu(value, defaultVersion) {
       if (itemCount > MAX_ITEMS) return { error: `Menu is limited to ${MAX_ITEMS} items.` };
       const itemId = cleanId(rawItem?.id);
       const itemName = cleanText(rawItem?.name, MAX_NAME_LENGTH);
-      const priceVnd = Number(rawItem?.priceVnd);
+      const inquiryOnly = validInquiryItem({...rawItem,id:itemId},id);
+      const priceVnd = inquiryOnly ? null : Number(rawItem?.priceVnd);
       if (!itemId || !itemName) return { error: `Every item in ${id} needs a valid id and name.` };
       if (itemIds.has(itemId)) return { error: `Duplicate item id: ${itemId}` };
-      if (!Number.isSafeInteger(priceVnd) || priceVnd <= 0 || priceVnd > 999999999) {
+      if (!inquiryOnly && (inquiryOnlyMenuItem(itemId) || rawItem?.inquiryOnly === true || !Number.isSafeInteger(priceVnd) || priceVnd <= 0 || priceVnd > 999999999)) {
         return { error: `Invalid price for item ${itemId}.` };
       }
       itemIds.add(itemId);
@@ -563,6 +565,7 @@ function validateMenu(value, defaultVersion) {
         id: itemId,
         name: itemName,
         priceVnd,
+        ...(inquiryOnly ? {inquiryOnly:true} : {}),
         description,
         enabled: rawItem?.enabled !== false,
         options: checkedOptions.options,

@@ -1,6 +1,6 @@
 import localizedMenuWorker, { normalizeMenuGroupNames } from './menu_i18n.js';
 import { validateMenuOptions } from './menu_options.js';
-import { curateLegacyMenuGroups } from './menu_catalog_policy.js';
+import { curateLegacyMenuGroups, inquiryOnlyMenuItem, validInquiryItem } from './menu_catalog_policy.js';
 
 const ADMIN_SESSION_COOKIE = '__Host-evil_admin_session';
 const MAX_MENU_BYTES = 256 * 1024;
@@ -202,9 +202,10 @@ export function validateDraftMenu(value, { allowEmptyGroups = false } = {}) {
       if (itemCount > MAX_ITEMS) return { error: `Menu is limited to ${MAX_ITEMS} items.` };
       const itemId = cleanId(rawItem?.id);
       const name = normalizeLocalizedName(rawItem?.name);
-      const priceVnd = Number(rawItem?.priceVnd);
+      const inquiryOnly = validInquiryItem({...rawItem,id:itemId},id);
+      const priceVnd = inquiryOnly ? null : Number(rawItem?.priceVnd);
       if (!itemId || !name || itemIds.has(itemId)) return { error: `Invalid or duplicate item in ${id}.` };
-      if (!Number.isSafeInteger(priceVnd) || priceVnd <= 0 || priceVnd > 999999999) return { error: `Invalid price for item ${itemId}.` };
+      if (!inquiryOnly && (inquiryOnlyMenuItem(itemId) || rawItem?.inquiryOnly === true || !Number.isSafeInteger(priceVnd) || priceVnd <= 0 || priceVnd > 999999999)) return { error: `Invalid price for item ${itemId}.` };
       itemIds.add(itemId);
       let description = null;
       if (rawItem?.description != null && !localizedTextIsEmpty(rawItem.description)) {
@@ -219,6 +220,7 @@ export function validateDraftMenu(value, { allowEmptyGroups = false } = {}) {
         id: itemId,
         name,
         priceVnd,
+        ...(inquiryOnly ? {inquiryOnly:true} : {}),
         description,
         enabled: rawItem?.enabled !== false,
         options: checkedOptions.options,

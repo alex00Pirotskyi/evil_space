@@ -26,7 +26,7 @@ export function curateLegacyMenuGroups(groups) {
     // discontinuing an item or relocating Monthly Desk to Coworking.
     if (items.length || sourceItems.length === 0) result.push({ ...group, items });
   }
-  return result;
+  return [...result.filter(g=>g.id==='coworking'), ...result.filter(g=>g.id!=='coworking')];
 }
 
 export function discontinuedMenuItem(id) {
@@ -35,4 +35,32 @@ export function discontinuedMenuItem(id) {
 
 export function canonicalMenuGroupForItem(itemKey, groupKey) {
   return itemKey === 'coworking-month' ? 'coworking' : groupKey;
+}
+
+export const PRIVATE_OFFICE_ID = 'coworking-private-office';
+
+// An inquiry has no invented price and no orderable D1 row.
+export function inquiryOnlyMenuItem(id) { return id === PRIVATE_OFFICE_ID; }
+export function validInquiryItem(item, groupId) {
+  return groupId === 'coworking' && inquiryOnlyMenuItem(item?.id) &&
+    item?.inquiryOnly === true && item.priceVnd === null &&
+    (item.options == null || (Array.isArray(item.options) && item.options.length === 0));
+}
+export function mergeInquiryItems(groups, sourceJson, includeDisabled=false) {
+  const output=groups.map(group=>({...group,items:group.items.filter(item=>!inquiryOnlyMenuItem(item.id))}));
+  let source;
+  try { source=typeof sourceJson==='string'?JSON.parse(sourceJson):sourceJson; }
+  catch (_) { return curateLegacyMenuGroups(output); }
+  for(const group of Array.isArray(source?.groups)?source.groups:[]) {
+    for(const item of Array.isArray(group?.items)?group.items:[]) {
+      if(!validInquiryItem(item,group.id)||(!includeDisabled&&item.enabled===false))continue;
+      let target=output.find(g=>g.id===group.id);
+      if(!target){target={id:group.id,name:group.name,items:[]};output.push(target);}
+      if(!target.items.some(i=>i.id===item.id))target.items.push({
+        id:item.id,name:item.name,priceVnd:null,inquiryOnly:true,
+        enabled:item.enabled!==false,description:item.description??null,options:[]
+      });
+    }
+  }
+  return curateLegacyMenuGroups(output);
 }
