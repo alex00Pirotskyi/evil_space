@@ -71,3 +71,39 @@ test('rotation retains laptop-style inertia and stops rendering when settled',()
   assert.ok(leave);
   assert.doesNotMatch(leave,/targetYaw=yaw|stopMomentum\(/);
 });
+
+
+test('transparent sculptures render all points with additive depth attenuation',()=>{
+  assert.match(html,/gl\.disable\(gl\.DEPTH_TEST\)/);
+  assert.match(html,/gl\.blendFunc\(gl\.SRC_ALPHA,gl\.ONE\)/);
+  assert.match(html,/globalCompositeOperation='lighter'/);
+  assert.match(html,/nearFade=clamp/);
+  assert.doesNotMatch(html,/gl\.drawArrays\(gl\.TRIANGLES/);
+});
+
+
+test('Gami Focus V2 geometry is finite, detailed and bounded',()=>{
+  const start=html.indexOf('const PI=Math.PI');
+  const end=html.indexOf('// Holographic point clouds',start);
+  assert.ok(start>=0&&end>start);
+  const geometry=new Script(html.slice(start,end)+'\nmakeChair();').runInNewContext();
+  assert.equal(geometry.pts.length,4663);
+  for(const p of geometry.pts)assert.ok(Object.values(p).every(Number.isFinite));
+  assert.ok(geometry.pts.some(p=>p.y>1.4),'Separate headrest');
+  assert.ok(geometry.pts.some(p=>p.y< -1.25),'Five-spoke base and casters');
+  assert.match(html,/panel\(back,27,25/);
+  assert.match(html,/panel\(lumbar,11,24/);
+  assert.match(html,/panel\(head,9,25/);
+  assert.match(html,/mount\('chair',makeChair\(\),-\.67/);
+});
+
+
+test('refined coffee cup stays lightweight and free of extra geometry',()=>{
+  const start=html.indexOf('const PI=Math.PI');
+  const end=html.indexOf('// Holographic point clouds',start);
+  const geometry=new Script(html.slice(start,end)+'\nmakeCup();').runInNewContext();
+  assert.equal(geometry.pts.length,2488);
+  assert.ok(geometry.pts.every(p=>Object.values(p).every(Number.isFinite)));
+  assert.ok(geometry.pts.some(p=>p.x>1.15),'Open loop handle');
+  assert.ok(geometry.pts.every(p=>p.y>=-.70&&p.y<=.62),'Cup only, no saucer or steam');
+});

@@ -72,6 +72,9 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
   bool _dirty = true;
   bool _loadingPromos = false;
   bool _cashSelected = false;
+  bool _staffCanConfirm = false;
+  bool _confirming = false;
+  String? _staffError;
   bool _cancelling = false;
   bool _closing = false;
   bool _resumed = true;
@@ -85,7 +88,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       _menuCopy[widget.languageCode]?[key] ?? _menuCopy['en']![key]!;
   bool get _paid => _status == 'paid';
   bool get _inactive => _status == 'expired' || _status == 'cancelled';
-  bool get _busy => _initializing || _syncing || _cancelling;
+  bool get _busy => _initializing || _syncing || _cancelling || _confirming;
   bool get _editable => !_closing && !_busy && !_paid && !_inactive;
   bool get _paymentReady =>
       !_dirty &&
@@ -115,14 +118,20 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     _selectedGrantId = _order?.promoGrantId;
     _status = _order?.status ?? 'pending';
     _updatePolling();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _initialize());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_checkStaff());
+      unawaited(_initialize());
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _resumed = state == AppLifecycleState.resumed;
     _updatePolling();
-    if (_resumed && widget.isActive) unawaited(_poll());
+    if (_resumed && widget.isActive) {
+      unawaited(_checkStaff());
+      unawaited(_poll());
+    }
   }
 
   @override
@@ -130,9 +139,87 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive != widget.isActive) {
       _updatePolling();
-      if (widget.isActive) unawaited(_poll());
+      if (widget.isActive) {
+        unawaited(_checkStaff());
+        unawaited(_poll());
+      }
     }
   }
+
+  Future<void> _checkStaff() async {
+    var allowed = false;
+    try { allowed = await widget.api.canConfirmCheckout(); } catch (_) {}
+    if (mounted && _staffCanConfirm != allowed) {
+      setState(() => _staffCanConfirm = allowed);
+    }
+  }
+
+  Future<void> _confirmStaffPayment() async {
+    if (!_staffCanConfirm || !_paymentReady || _confirming ||
+        _order == null || _order!.checkoutRevision < 0) return;
+    final order = _order!;
+    setState(() { _confirming = true; _staffError = null; });
+    try {
+      await widget.api.confirmCheckout(order, cash: _cashSelected);
+      final status = await widget.api.orderStatus(_paymentToken);
+      if (!mounted) return;
+      setState(() {
+        _confirming = false;
+        _applyStatus(status);
+        _dirty = false;
+        _error = null;
+      });
+    } on MenuApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _confirming = false;
+        if (error.statusCode == 401 || error.statusCode == 403) _staffCanConfirm = false;
+        if (error.statusCode == 409) {
+          _dirty = true;
+          _error = _copy('payment_changed');
+        } else {
+          _staffError = error.message;
+        }
+      });
+      unawaited(_poll());
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _confirming = false;
+        _staffError = _copy('payment_error');
+      });
+      unawaited(_poll());
+    }
+  }
+
+  Widget _staffConfirmation() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 14),
+      Text(_copy('staff_only'), style: _mono(9, color: PublicPalette.inkMuted)),
+      const SizedBox(height: 6),
+      FilledButton.icon(
+        key: const ValueKey('staff-confirm-payment'),
+        onPressed: _paymentReady && !_confirming && (_order?.checkoutRevision ?? -1) >= 0
+            ? _confirmStaffPayment : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: PublicPalette.ink,
+          foregroundColor: PublicPalette.paper,
+          minimumSize: const Size.fromHeight(54),
+          shape: const RoundedRectangleBorder(),
+        ),
+        icon: const Icon(Icons.check, size: 20),
+        label: Text(
+          '${_copy(_cashSelected ? 'staff_confirm_cash' : 'staff_confirm_qr')} · ${_money(_total)}',
+          textAlign: TextAlign.center,
+        ),
+      ),
+      if (_staffError != null) ...[
+        const SizedBox(height: 8),
+        Text(_staffError!, style: _serif(13)),
+      ],
+    ],
+  );
 
   void _updatePolling() {
     _pollTimer?.cancel();
@@ -878,6 +965,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
         () => setState(() => _cashSelected = true),
         icon: Icons.payments_outlined,
       ),
+      if (_staffCanConfirm) _staffConfirmation(),
     ],
   );
   Widget _cashView() => Column(
@@ -897,6 +985,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
         () => setState(() => _cashSelected = false),
         icon: Icons.qr_code_2,
       ),
+      if (_staffCanConfirm) _staffConfirmation(),
     ],
   );
 }

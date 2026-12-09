@@ -500,6 +500,33 @@ async function runFlow() {
   assert.match(configuredOrder.itemName, /Americano/);
   assert.match(configuredOrder.itemName, /0\.3 L/);
   assert.match(configuredOrder.itemName, /Milk/);
+  const confirmPath = '/api/admin/menu/order/confirm';
+  const cashBody = {token:configuredOrder.token,checkoutRevision:configuredOrder.checkoutRevision,
+    amountVnd:configuredOrder.amountVnd,method:'cash'};
+  assert.equal(cashBody.checkoutRevision,0);
+  assert.equal((await jsonRequest(confirmPath,cashBody)).status,401);
+  assert.equal((await jsonRequest(confirmPath,cashBody,{Cookie:cookie,Origin:'https://other.invalid'})).status,403);
+  assert.equal((await jsonRequest(confirmPath,{...cashBody,amountVnd:1},{Cookie:cookie})).status,409);
+  assert.equal((await jsonRequest(confirmPath,{...cashBody,checkoutRevision:99},{Cookie:cookie})).status,409);
+  assert.equal((await jsonRequest(confirmPath,{...cashBody,method:'invalid'},{Cookie:cookie})).status,400);
+  assert.equal((await jsonRequest(confirmPath,cashBody,{Cookie:cookie})).status,200);
+  assert.equal((await jsonRequest(confirmPath,cashBody,{Cookie:cookie})).status,200);
+  assert.equal((await (await http('/api/public/menu/order?token='+configuredOrder.token)).json()).order.status,'paid');
+  const qrCreated = await jsonRequest('/api/public/menu/order',{itemId:'cola'});
+  assert.equal(qrCreated.status,201);
+  const qrOrder = (await qrCreated.json()).order;
+  const qrUpdated = await jsonRequest('/api/public/menu/order/update',{
+    token:qrOrder.token,items:[{itemId:'cola',quantity:2}]});
+  assert.equal(qrUpdated.status,200);
+  const updatedQr = (await qrUpdated.json()).order;
+  assert.equal(updatedQr.checkoutRevision,1);
+  assert.equal((await jsonRequest(confirmPath,{token:qrOrder.token,checkoutRevision:0,
+    amountVnd:qrOrder.amountVnd,method:'qr'},{Cookie:cookie})).status,409);
+  const qrBody = {token:updatedQr.token,checkoutRevision:updatedQr.checkoutRevision,
+    amountVnd:updatedQr.amountVnd,method:'qr'};
+  assert.equal((await jsonRequest(confirmPath,qrBody,{Cookie:cookie})).status,200);
+  assert.equal((await (await http('/api/public/menu/order?token='+updatedQr.token)).json()).order.status,'paid');
+  console.log('Integration: direct staff cash and QR confirmations passed');
 
   response = await jsonRequest('/api/public/menu/order', {
     itemId: 'cola',

@@ -36,6 +36,10 @@ export default {
         if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
         return handleUploadMenu(request, env);
       }
+      if (request.method === 'POST' && url.pathname === '/api/admin/menu/order/confirm') {
+        if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
+        return handleCheckoutStaffConfirm(request, env);
+      }
       if (request.method === 'POST' && url.pathname === '/api/admin/menu/order/paid') {
         if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
         return handleAdminMarkPaid(request, env);
@@ -275,6 +279,33 @@ async function handleUploadMenu(request, env) {
   await env.evil_space.batch(statements);
 
   return json({ ok: true, snapshot: await adminSnapshot(env) }, 201);
+}
+
+// Checkout approval requires an approved staff session, not just a public token.
+async function handleCheckoutStaffConfirm(request, env) {
+  const session = await authenticatedAdmin(request, env);
+  if (!session) return jsonError('Staff sign-in required.', 401);
+  const body = await readJson(request, 16 * 1024);
+  if (!isReasonableToken(body?.token) ||
+      !Number.isSafeInteger(body?.checkoutRevision) || body.checkoutRevision < 0 ||
+      !Number.isSafeInteger(body?.amountVnd) || body.amountVnd <= 0 ||
+      !['cash', 'qr'].includes(body?.method)) {
+    return jsonError('Invalid payment confirmation.', 400);
+  }
+  const order = await env.evil_space.prepare(`
+    SELECT id, status, amount_vnd, checkout_revision FROM menu_orders
+    WHERE public_token_hash = ? LIMIT 1
+  `).bind(await hashToken(body.token)).first();
+  if (!order) return jsonError('Order not found.', 404);
+  if (Number(order.amount_vnd) !== body.amountVnd ||
+      Number(order.checkout_revision) !== body.checkoutRevision) {
+    return jsonError('The cart changed. Refresh and verify the new total before confirming payment.', 409);
+  }
+  const result = await markOrderPaid(env, Number(order.id), {
+    email: session.email, telegramUserId: null,
+  }, body.checkoutRevision);
+  if (result.status !== 'paid') return jsonError('Payment is no longer active. Refresh the order.', 409);
+  return json({ ok: true, status: 'paid' });
 }
 
 async function handleAdminMarkPaid(request, env) {

@@ -96,6 +96,20 @@ class MenuApi {
     return MenuOrderStatus.fromJson(_map(data['order']));
   }
 
+  Future<bool> canConfirmCheckout() async {
+    final data = await _request('GET', '/api/admin/session');
+    return data['authenticated'] == true;
+  }
+
+  Future<void> confirmCheckout(MenuOrderPayment order, {required bool cash}) async {
+    await _request('POST', '/api/admin/menu/order/confirm', body: {
+      'token': order.token,
+      'checkoutRevision': order.checkoutRevision,
+      'amountVnd': order.amountVnd,
+      'method': cash ? 'cash' : 'qr',
+    });
+  }
+
   Future<AdminMenuSnapshot> adminSnapshot() async {
     final data = await _request('GET', '/api/admin/menu');
     return AdminMenuSnapshot.fromJson(_map(data['snapshot']));

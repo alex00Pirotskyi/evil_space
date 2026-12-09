@@ -98,6 +98,7 @@ async function writeCartOrder(request, env, ctx, updating) {
     promoName: promo?.name ?? null, amountVnd, paymentMessage,
     qrPayload: buildVietQrPayload({bankBin, accountNumber, amountVnd, description: paymentMessage}),
     status: 'pending', createdAt: Number(order?.created_at ?? now), expiresAt,
+    checkoutRevision: Number(order?.checkout_revision ?? -1) + 1,
   };
   if (order && Number(order.amount_vnd) === amountVnd &&
       Number(order.promo_grant_id ?? 0) === Number(grantId ?? 0) &&
@@ -112,7 +113,7 @@ async function writeCartOrder(request, env, ctx, updating) {
       String(line.selection_json ?? '{}') === lines[index].selectionJson)) {
       // Reopening an unchanged cart doesn't invalidate staff confirmation
       // buttons or generate another Telegram notification.
-      return json({ok: true, order: responseOrder});
+      return json({ok: true, order: {...responseOrder, checkoutRevision: Number(order.checkout_revision)}});
     }
   }
   const available = promoAvailabilitySql();

@@ -19,6 +19,10 @@ on:
       - 'migrations/0022_casso_payments.sql'
       - 'wrangler.toml'
       - 'docs/menu.json'
+      - 'tool/living_home.html'
+      - 'worker/menu.js'
+      - 'lib/menu_live_checkout.dart'
+      - '.github/workflows/release.yml'
       - 'web/index.html'
 
 permissions:
@@ -85,7 +89,7 @@ jobs:
 
       - name: Verify public URLs after deployment
         run: |
-          set -eu
+          set -eux
           test "$(curl -sS -L --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/)" = 200
           test "$(curl -sS -L --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/menu)" = 200
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/seo-route-check-404)" = 404
@@ -95,7 +99,13 @@ jobs:
           done
           curl -fsSL --max-time 20 https://evils.space/en/coworking-nha-trang/ | grep -q 'Coworking space in Nha Trang'
           curl -fsSL --max-time 20 https://evils.space/sitemap.xml | grep -q '<loc>https://evils.space/vi/khong-gian-lam-viec-nha-trang/</loc>'
-          curl -fsSL --max-time 20 https://evils.space/ -o /tmp/evil-release.html
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL --max-time 20 https://evils.space/ -o /tmp/evil-release.html &&
+              grep -Fq "name=\"evil-v12-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/evil-release.html; then
+              break
+            fi
+            sleep 3
+          done
           grep -Fq "name=\"evil-v12-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/evil-release.html
           grep -Fq 'name="robots" content="index,follow"' /tmp/evil-release.html
           curl -fsSL --max-time 20 https://evils.space/living-home -o /tmp/evil-living.html
