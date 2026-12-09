@@ -57,6 +57,8 @@ jobs:
           flutter build web --release --no-web-resources-cdn --dart-define=EVIL_FRAMELESS=true --output=build/debug_web --no-pub
           node tool/prepare_v7_web.mjs
           test -f build/debug_web/main.dart.js
+          test -f build/debug_web/living-home.html
+          node --check tool/living_bridge.js
           grep -q 'evil-v12-build' build/debug_web/index.html
           node --check build/debug_web/flutter_bootstrap.js
           grep -q 'evil-native-shell-ready' build/debug_web/index.html
@@ -86,6 +88,9 @@ jobs:
           grep -q 'noindex,nofollow,noarchive' /tmp/stage.html
           grep -q "name=\"evil-v12-build\" content=\"${GITHUB_SHA:0:12}\"" /tmp/stage.html
           ! grep -q 'Evil Space — Paper Study' /tmp/stage.html
+          curl -fsS https://test.evils.space/living-home.html -o /tmp/living-home.html
+          grep -q 'sculpture-drift' /tmp/living-home.html
+          grep -q 'noindex,nofollow,noarchive' /tmp/living-home.html
           curl -fsS https://test.evils.space/menu -o /tmp/menu.html
           grep -q 'flutter_bootstrap.js' /tmp/menu.html
           curl -fsS https://test.evils.space/book -o /tmp/book.html

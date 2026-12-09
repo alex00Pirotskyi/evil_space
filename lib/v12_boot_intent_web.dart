@@ -18,3 +18,16 @@ void Function() listenV12BootIntent(void Function(String) onIntent) {
 void notifyV12FirstFrame() {
   web.window.dispatchEvent(web.Event('evil-v12-first-frame'));
 }
+
+@JS('evilV7SetRoute')
+external void _v7SetRoute(JSString path);
+@JS('evilV7ModalClosed')
+external void _v7ModalClosed();
+
+void notifyV7Route(String path) {
+  try { _v7SetRoute(path.toJS); } catch (_) { /* Optional staging layer. */ }
+}
+
+void notifyV7ModalClosed() {
+  try { _v7ModalClosed(); } catch (_) { /* Optional staging layer. */ }
+}

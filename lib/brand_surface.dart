@@ -29,13 +29,13 @@ class BrandPaper extends StatelessWidget {
 const evilFrameless = bool.fromEnvironment('EVIL_FRAMELESS');
 
 class PublicPalette {
-  static const paper = evilFrameless ? Color(0xFFF0EEE9) : BrandPalette.paper;
-  static const paperDeep = evilFrameless ? Color(0xFFE5E3DF) : BrandPalette.paperDeep;
-  static const paperLift = evilFrameless ? Color(0xFFF0EEE9) : BrandPalette.paperLift;
-  static const ink = evilFrameless ? Color(0xFF2B2C30) : BrandPalette.ink;
-  static const inkMuted = evilFrameless ? Color(0xFF5E5F62) : BrandPalette.inkMuted;
-  static const inkFaint = evilFrameless ? Color(0xFF747477) : BrandPalette.inkFaint;
-  static const rule = evilFrameless ? Color(0xFFD3D1CE) : BrandPalette.rule;
+  static const paper = evilFrameless ? Color(0xFF000000) : BrandPalette.paper;
+  static const paperDeep = evilFrameless ? Color(0xFF181818) : BrandPalette.paperDeep;
+  static const paperLift = evilFrameless ? Color(0xFF101010) : BrandPalette.paperLift;
+  static const ink = evilFrameless ? Color(0xFFF2F2F2) : BrandPalette.ink;
+  static const inkMuted = evilFrameless ? Color(0xFFABABAB) : BrandPalette.inkMuted;
+  static const inkFaint = evilFrameless ? Color(0xFF888888) : BrandPalette.inkFaint;
+  static const rule = evilFrameless ? Color(0xFF333333) : BrandPalette.rule;
 }
 
 class PublicPaper extends StatelessWidget {

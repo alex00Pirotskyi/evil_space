@@ -14,6 +14,7 @@ import 'package:evil_space/public_telegram_connector.dart';
 import 'package:evil_space/prepared_view_layers.dart';
 import 'package:evil_space/menu_header.dart';
 import 'package:evil_space/brand_surface.dart';
+import 'package:evil_space/v12_boot_intent.dart';
 
 class EvilSpaceRouteParser extends RouteInformationParser<AppRoute> {
   const EvilSpaceRouteParser();
@@ -43,6 +44,7 @@ class EvilSpaceRouterDelegate extends RouterDelegate<AppRoute>
   void navigate(AppRoute route) {
     if (_currentRoute == route) return;
     _currentRoute = route;
+    if (evilFrameless) notifyV7Route(route.path);
     notifyListeners();
   }
 
@@ -87,16 +89,26 @@ class EvilSpaceRouterDelegate extends RouterDelegate<AppRoute>
       );
     }
 
-    return Navigator(
+    final navigator = Navigator(
       key: _navigatorKey,
       pages: [activePage],
       onDidRemovePage: (_) {},
     );
+    // Do not recolor administration with the public staging identity.
+    if (evilFrameless && (_currentRoute == AppRoute.admin || _currentRoute == AppRoute.adminMenu)) {
+      return Theme(data: ThemeData.light(useMaterial3: true).copyWith(
+        scaffoldBackgroundColor: BrandPalette.paper,
+        colorScheme: const ColorScheme.light(primary: BrandPalette.ink,
+          onPrimary: BrandPalette.paperLift, surface: BrandPalette.paper,
+          onSurface: BrandPalette.ink)), child: navigator);
+    }
+    return navigator;
   }
 
   @override
   Future<void> setNewRoutePath(AppRoute configuration) {
     _currentRoute = configuration;
+    if (evilFrameless) notifyV7Route(configuration.path);
     return SynchronousFuture<void>(null);
   }
 

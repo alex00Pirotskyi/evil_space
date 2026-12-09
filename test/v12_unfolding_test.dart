@@ -33,8 +33,8 @@ void main() {
       final homeCoffee=find.byKey(const ValueKey('v12-coffee'));
       expect(find.text('Your best work.'),findsOneWidget);
       expect(find.text('Workspace rates'),findsNothing);
-      expect(PublicPalette.paper,const Color(0xFFF0EEE9));
-      expect(PublicPalette.ink,const Color(0xFF2B2C30));
+      expect(PublicPalette.paper,const Color(0xFF000000));
+      expect(PublicPalette.ink,const Color(0xFFF2F2F2));
       expect(tester.getSize(homeBook),tester.getSize(homeCoffee));
       await tester.tap(homeBook);
       await tester.pump();

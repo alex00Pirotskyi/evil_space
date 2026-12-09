@@ -144,8 +144,8 @@ class _DailyScreenState extends State<DailyScreen>
     switch (parts.last) {
       case 'book': widget.onNavigate(AppRoute.book); break;
       case 'menu': widget.onNavigate(AppRoute.menu); break;
-      case 'account': unawaited(_v7Account()); break;
-      case 'wifi': unawaited(_v7WifiKey.currentState?._open() ?? Future<void>.value()); break;
+      case 'account': unawaited(_v7Account().whenComplete(notifyV7ModalClosed)); break;
+      case 'wifi': unawaited((_v7WifiKey.currentState?._open() ?? Future<void>.value()).whenComplete(notifyV7ModalClosed)); break;
     }
   }
 

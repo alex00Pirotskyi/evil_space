@@ -34,10 +34,10 @@ class _EvilSpaceAppState extends State<EvilSpaceApp> {
     _theme = ThemeData(
       useMaterial3: true,
       fontFamily: evilFrameless ? 'Inter' : null,
-      brightness: Brightness.light,
+      brightness: evilFrameless ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: PublicPalette.paper,
       colorScheme: const ColorScheme(
-        brightness: Brightness.light,
+        brightness: evilFrameless ? Brightness.dark : Brightness.light,
         error: Color(0xFFB65D59), onError: Colors.white,
         secondary: PublicPalette.ink, onSecondary: PublicPalette.paperLift,
         surface: PublicPalette.paper,

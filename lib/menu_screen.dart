@@ -589,10 +589,14 @@ class _MenuScreenState extends State<MenuScreen>
     }
 
     return V12OrderLayout(
-      back:IconButton(key:const ValueKey('v12-menu-home'),onPressed:_back,
-        tooltip:_v12Copy('Home','Главная','Trang chủ'),icon:const Icon(Icons.arrow_back,size:21),
-        style:IconButton.styleFrom(minimumSize:const Size(44,44),
-          shape:const RoundedRectangleBorder(),foregroundColor:PublicPalette.ink)),
+      back:Row(mainAxisSize:MainAxisSize.min,children:[
+        IconButton(key:const ValueKey('v12-menu-home'),onPressed:_back,
+          tooltip:_v12Copy('Home','Главная','Trang chủ'),icon:const Icon(Icons.arrow_back,size:21),
+          style:IconButton.styleFrom(minimumSize:const Size(44,44),
+            shape:const RoundedRectangleBorder(),foregroundColor:PublicPalette.ink)),
+        if(wide) Text(_v12Copy('Menu','Меню','Thực đơn'),style:_serif(22)
+          .copyWith(fontWeight:FontWeight.w600,letterSpacing:-.6)),
+      ]),
       order:cartAction,
       details:wide?_v12CartDetails():const SizedBox.shrink(),
       content:ScrollConfiguration(
@@ -1457,7 +1461,9 @@ class _V12ProductButtonState extends State<_V12ProductButton> {
 
   @override
   Widget build(BuildContext context) {
-    final background=widget.selected?const Color(0xFF515256):PublicPalette.ink;
+    final background=widget.selected?PublicPalette.ink:PublicPalette.paper;
+    final foreground=widget.selected?PublicPalette.paper:PublicPalette.ink;
+    final muted=widget.selected?const Color(0xFF333333):PublicPalette.inkMuted;
     final reduceMotion=MediaQuery.disableAnimationsOf(context);
     return AnimatedScale(
       scale: !reduceMotion && _pressed ? 0.97 : 1.0,
@@ -1471,24 +1477,25 @@ class _V12ProductButtonState extends State<_V12ProductButton> {
           minimumSize:const Size(0,104),
           padding:const EdgeInsets.symmetric(horizontal:12,vertical:14),
           backgroundColor:background,disabledBackgroundColor:background,
-          foregroundColor:PublicPalette.paper,disabledForegroundColor:PublicPalette.paper,
-          overlayColor:const Color(0xFFF0EEE9),
-          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
+          foregroundColor:foreground,disabledForegroundColor:foreground,
+          overlayColor:foreground.withValues(alpha:.10),
+          shape:const RoundedRectangleBorder(),
+          side:BorderSide(color:widget.selected?PublicPalette.ink:PublicPalette.rule),
           tapTargetSize:MaterialTapTargetSize.shrinkWrap,
           visualDensity:VisualDensity.standard,
           animationDuration:const Duration(milliseconds:100),
         ),
         child:Column(mainAxisSize:MainAxisSize.min,mainAxisAlignment:MainAxisAlignment.center,
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Text(widget.name,textAlign:TextAlign.center,style:_serif(18,height:1.22,color:PublicPalette.paper)
+            Text(widget.name,textAlign:TextAlign.center,style:_serif(18,height:1.22,color:foreground)
               .copyWith(fontWeight:FontWeight.w600,letterSpacing:-.35)),
             const SizedBox(height:7),
             Text(widget.price,textAlign:TextAlign.center,
-              style:_serif(13,height:1.3,color:const Color(0xFFD3D1CE))),
+              style:_serif(13,height:1.3,color:muted)),
             if(widget.description?.isNotEmpty==true)...[
               const SizedBox(height:5),
               Text(widget.description!,textAlign:TextAlign.center,
-                style:_serif(11,height:1.3,color:const Color(0xFFD3D1CE))),
+                style:_serif(11,height:1.3,color:muted)),
             ],
           ]),
       ),
