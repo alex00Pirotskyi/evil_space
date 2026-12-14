@@ -1991,8 +1991,8 @@ class _IncomeTrendPainter extends CustomPainter {
     const right = 4.0;
     const top = 10.0;
     const bottom = 10.0;
-    final plotWidth = math.max(1.0, size.width - left - right);
-    final plotHeight = math.max(1.0, size.height - top - bottom);
+    final plotWidth = math.max(1.0, size.width - left - right).toDouble();
+    final plotHeight = math.max(1.0, size.height - top - bottom).toDouble();
     final baseline = top + plotHeight;
 
     final gridPaint = Paint()
@@ -2006,8 +2006,8 @@ class _IncomeTrendPainter extends CustomPainter {
     if (points.isEmpty) return;
     final maxValue = math.max(
       1,
-      points.map((point) => point.revenue).fold<int>(0, math.max),
-    );
+      points.map((point) => point.revenue).fold<int>(0, (a, b) => a > b ? a : b),
+    ).toDouble();
 
     Offset pointOffset(int index) {
       final x = points.length <= 1
