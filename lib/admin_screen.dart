@@ -910,6 +910,17 @@ class _AdminScreenState extends State<AdminScreen> {
       const SizedBox(height: 8),
       Text(labels[_incomePeriod], style: _mono(11)),
       const SizedBox(height: 30),
+      _sectionTitle(t('ПРОДАЖИ МЕНЮ', 'MENU SALES')),
+      const SizedBox(height: 6),
+      Text(
+        t('Последние 100 подтверждённых заказов', 'Latest 100 confirmed orders'),
+        style: _mono(8.5, color: BrandPalette.inkMuted),
+      ),
+      if (snapshot.menuSales.isEmpty)
+        _empty(t('Подтверждённых заказов пока нет.', 'No confirmed menu orders yet.'))
+      else
+        ...snapshot.menuSales.map(_menuSale),
+      const SizedBox(height: 30),
       _sectionTitle(t('ТАРИФЫ', 'PRICES')),
       _row(
         t('ДНЕВНОЙ ПРОПУСК', 'DAY PASS'),
@@ -922,6 +933,72 @@ class _AdminScreenState extends State<AdminScreen> {
         _money(snapshot.pricing.monthPassVnd),
       ),
     ]);
+  }
+
+  Widget _menuSale(MenuSaleRecord sale) {
+    final timestamp = sale.paidAt ?? sale.createdAt;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: BrandPalette.rule)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('ORDER ${sale.orderCode}', style: _mono(10)),
+                    const SizedBox(height: 4),
+                    Text(_dateTime(timestamp), style: _mono(8.5, color: BrandPalette.inkMuted)),
+                    if (sale.customerName != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        '${t('КЛИЕНТ', 'CUSTOMER')}: ${sale.customerName}',
+                        style: _mono(8.5, color: BrandPalette.inkMuted),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(_money(sale.amountVnd), style: _serif(19)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (sale.items.isEmpty)
+            _row(sale.itemName, '', _money(sale.amountVnd))
+          else
+            for (final item in sale.items)
+              _row(
+                '${item.quantity} × ${item.itemName}',
+                item.selectionSummary ?? '',
+                _money(item.lineTotalVnd),
+              ),
+          if (sale.promoDiscountVnd > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Text(
+                '${sale.promoName ?? 'PROMO'} · -${_money(sale.promoDiscountVnd)} · ${t('БЕЗ СКИДКИ', 'BEFORE DISCOUNT')} ${_money(sale.originalAmountVnd)}',
+                style: _mono(8.5, color: BrandPalette.inkMuted),
+              ),
+            ),
+          const SizedBox(height: 7),
+          Text(
+            '${t('ПЕРЕВОД', 'PAYMENT REF')}: ${sale.paymentMessage}',
+            style: _mono(8.5, color: BrandPalette.inkMuted),
+          ),
+          Text(
+            '${t('ПОДТВЕРДИЛ', 'CONFIRMED BY')}: ${sale.paidByEmail ?? t('НЕ ЗАПИСАНО', 'NOT RECORDED')}',
+            style: _mono(8.5, color: BrandPalette.inkMuted),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _editPricing(OperationsSnapshot snapshot) async {
