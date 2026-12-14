@@ -146,73 +146,199 @@ class _AdminPortalState extends State<AdminPortal> {
     );
   }
 
+  Future<String?> _askSuperPassword(AdminAccount admin) async {
+    final controller = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: BrandPalette.paper,
+        shape: const RoundedRectangleBorder(),
+        title: Text(t('УДАЛИТЬ АДМИНИСТРАТОРА?', 'DELETE ADMIN?'), style: _serif(23)),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(admin.email, style: _mono(10)),
+              const SizedBox(height: 10),
+              Text(
+                t(
+                  'Доступ этого администратора будет удалён. Для подтверждения введите суперпароль.',
+                  'This administrator will lose access. Enter the super password to confirm.',
+                ),
+                style: _serif(16, color: BrandPalette.inkMuted, height: 1.3),
+              ),
+              const SizedBox(height: 18),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                obscureText: true,
+                onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+                decoration: InputDecoration(
+                  labelText: t('СУПЕРПАРОЛЬ', 'SUPER PASSWORD'),
+                  labelStyle: _mono(9),
+                  border: const OutlineInputBorder(borderRadius: BorderRadius.zero),
+                  enabledBorder: const OutlineInputBorder(
+                    borderSide: BorderSide(color: BrandPalette.ink),
+                    borderRadius: BorderRadius.zero,
+                  ),
+                  focusedBorder: const OutlineInputBorder(
+                    borderSide: BorderSide(color: BrandPalette.ink, width: 2),
+                    borderRadius: BorderRadius.zero,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(t('ОТМЕНА', 'CANCEL'), style: _mono(9.5)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            style: FilledButton.styleFrom(
+              backgroundColor: BrandPalette.ink,
+              foregroundColor: BrandPalette.paperLift,
+              shape: const RoundedRectangleBorder(),
+            ),
+            child: Text(t('УДАЛИТЬ', 'DELETE'), style: _mono(9.5, color: BrandPalette.paperLift)),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
   Future<void> _showAdmins() async {
     try {
-      final admins = await _api.admins();
+      var admins = await _api.admins();
       if (!mounted) return;
+      var deleting = false;
+
+      Future<void> deleteAdmin(
+        AdminAccount admin,
+        StateSetter setDialogState,
+        BuildContext dialogContext,
+      ) async {
+        final superPassword = await _askSuperPassword(admin);
+        if (superPassword == null || !dialogContext.mounted) return;
+
+        setDialogState(() => deleting = true);
+        try {
+          final result = await _api.deleteAdmin(
+            email: admin.email,
+            superPassword: superPassword,
+          );
+          if (!mounted || !dialogContext.mounted) return;
+          if (result.deletedSelf) {
+            Navigator.of(dialogContext).pop();
+            await _logoutAndExit();
+            return;
+          }
+          setDialogState(() {
+            admins = admins
+                .where((entry) => entry.email.toLowerCase() != admin.email.toLowerCase())
+                .toList(growable: false);
+            deleting = false;
+          });
+          ScaffoldMessenger.of(this.context).showSnackBar(
+            SnackBar(content: Text(t('Администратор удалён.', 'Administrator deleted.'))),
+          );
+        } on AdminApiException catch (error) {
+          if (dialogContext.mounted) setDialogState(() => deleting = false);
+          if (mounted) {
+            ScaffoldMessenger.of(this.context).showSnackBar(
+              SnackBar(content: Text(error.message)),
+            );
+          }
+        } catch (_) {
+          if (dialogContext.mounted) setDialogState(() => deleting = false);
+          if (mounted) {
+            ScaffoldMessenger.of(this.context).showSnackBar(
+              SnackBar(content: Text(t('Не удалось удалить администратора.', 'Could not delete administrator.'))),
+            );
+          }
+        }
+      }
+
       await showDialog<void>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: BrandPalette.paper,
-          shape: const RoundedRectangleBorder(),
-          title: Text(
-            t('Администраторы', 'Administrators'),
-            style: _serif(28),
-          ),
-          content: SizedBox(
-            width: 460,
-            child: admins.isEmpty
-                ? Text(
-                    t('Список пуст.', 'No administrators.'),
-                    style: _serif(17),
-                  )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: admins
-                        .map(
-                          (admin) => Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            decoration: const BoxDecoration(
-                              border: Border(
-                                bottom: BorderSide(color: BrandPalette.rule),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    admin.email,
-                                    style: _mono(10),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  admin.status == 'approved'
-                                      ? t('АКТИВЕН', 'ACTIVE')
-                                      : admin.status.toUpperCase(),
-                                  style: _mono(9.5),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                        .toList(growable: false),
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(t('ЗАКРЫТЬ', 'CLOSE'), style: _mono(10)),
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            backgroundColor: BrandPalette.paper,
+            shape: const RoundedRectangleBorder(),
+            title: Text(
+              t('Администраторы', 'Administrators'),
+              style: _serif(28),
             ),
-          ],
+            content: SizedBox(
+              width: 500,
+              height: MediaQuery.of(context).size.height * 0.58,
+              child: admins.isEmpty
+                  ? Center(
+                      child: Text(
+                        t('Список пуст.', 'No administrators.'),
+                        style: _serif(17),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: admins.length,
+                      separatorBuilder: (_, _) => const Divider(
+                        height: 1,
+                        color: BrandPalette.rule,
+                      ),
+                      itemBuilder: (context, index) {
+                        final admin = admins[index];
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(admin.email, style: _mono(9.5)),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      admin.status == 'approved'
+                                          ? t('АКТИВЕН', 'ACTIVE')
+                                          : admin.status.toUpperCase(),
+                                      style: _mono(8.5, color: BrandPalette.inkMuted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: t('УДАЛИТЬ АДМИНИСТРАТОРА', 'DELETE ADMIN'),
+                                onPressed: deleting
+                                    ? null
+                                    : () => deleteAdmin(admin, setDialogState, dialogContext),
+                                icon: const Icon(Icons.delete_outline, color: Color(0xFF9B3434)),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: deleting ? null : () => Navigator.of(dialogContext).pop(),
+                child: Text(t('ЗАКРЫТЬ', 'CLOSE'), style: _mono(10)),
+              ),
+            ],
+          ),
         ),
       );
     } on AdminApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
     }
   }
 
