@@ -327,7 +327,7 @@ async function handleAdminMarkPaid(request, env) {
   return json({ ok: true, order: result.order, snapshot: await adminSnapshot(env) });
 }
 
-export async function markMenuOrderPaidByTelegram(env, orderId, telegramUserId, revision = 0) {
+export async function markMenuOrderPaidByTelegram(env, orderId, telegramUserId, revision = 0, currentMessage = null) {
   const id = toPositiveInt(orderId);
   const userId = toPositiveInt(telegramUserId);
   if (!id || !userId) return { status: 'invalid' };
@@ -347,10 +347,10 @@ export async function markMenuOrderPaidByTelegram(env, orderId, telegramUserId, 
   return markOrderPaid(env, id, {
     email: String(admin.email),
     telegramUserId: userId,
-  }, revision);
+  }, revision, currentMessage);
 }
 
-async function markOrderPaid(env, id, actor, revision) {
+async function markOrderPaid(env, id, actor, revision, currentMessage = null) {
   const now = nowSeconds();
   const current = await orderForAdmin(env, id);
   if (!current) return { status: 'missing' };
@@ -358,7 +358,7 @@ async function markOrderPaid(env, id, actor, revision) {
   if (current.status === 'paid') {
     await consumePromoForMenuOrder(env, id, Number(current.paid_at ?? now));
     const paidOrder = adminOrder(current);
-    await syncTelegramMenuOrderPaid(env, paidOrder);
+    await syncTelegramMenuOrderPaid(env, paidOrder, currentMessage);
     return { status: 'paid', order: paidOrder };
   }
   if (current.status === 'pending' && Number(current.checkout_revision) !== revision) {
@@ -701,15 +701,6 @@ function toPositiveInt(value) {
   return Number.isSafeInteger(number) && number > 0 ? number : 0;
 }
 
-function normalizeLanguage(value) {
-  const lang = typeof value === 'string' ? value.toLowerCase() : '';
-  return lang === 'ru' || lang === 'vi' ? lang : 'en';
-}
-
-function formatVnd(value) {
-  return `${Number(value).toLocaleString('en-US')} VND`;
-}
-
 function isSameOrigin(request, url) {
   const origin = request.headers.get('Origin');
   return origin === url.origin;
@@ -726,14 +717,6 @@ async function readJson(request, maxBytes) {
   } catch {
     return null;
   }
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
 }
 
 function nowSeconds() {
