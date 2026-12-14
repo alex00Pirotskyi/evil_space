@@ -25,7 +25,6 @@ export async function handleMenuTelegramShortcut(request, env) {
   const result = await markMenuOrderPaidByTelegram(env, Number(match[1]), userId, Number(match[2] ?? 0), {
     chatId,
     messageId,
-    language: 'en',
   });
   if (result.status === 'forbidden') {
     await answerCallback(env, callback.id, 'Telegram is not linked to an approved admin.', true);
