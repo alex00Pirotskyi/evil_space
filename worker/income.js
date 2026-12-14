@@ -3,18 +3,18 @@ export async function incomeTotals(env, { start, end, sevenDaysStart, thirtyDays
     .prepare(`
       SELECT
         COALESCE((SELECT SUM(amount) FROM visits
-          WHERE created_at >= ? AND created_at < ?), 0)
+          WHERE created_at >= ? AND created_at < ? AND deleted_at IS NULL), 0)
         + COALESCE((SELECT SUM(amount_vnd) FROM menu_orders
-          WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?), 0) AS today,
-        COALESCE((SELECT SUM(amount) FROM visits WHERE created_at >= ?), 0)
+          WHERE status = 'paid' AND paid_at >= ? AND paid_at < ? AND deleted_at IS NULL), 0) AS today,
+        COALESCE((SELECT SUM(amount) FROM visits WHERE created_at >= ? AND deleted_at IS NULL), 0)
         + COALESCE((SELECT SUM(amount_vnd) FROM menu_orders
-          WHERE status = 'paid' AND paid_at >= ?), 0) AS seven,
+          WHERE status = 'paid' AND paid_at >= ? AND deleted_at IS NULL), 0) AS seven,
         COALESCE((SELECT SUM(amount) FROM visits WHERE created_at >= ?), 0)
         + COALESCE((SELECT SUM(amount_vnd) FROM menu_orders
           WHERE status = 'paid' AND paid_at >= ?), 0) AS thirty,
         COALESCE((SELECT SUM(amount) FROM visits), 0)
         + COALESCE((SELECT SUM(amount_vnd) FROM menu_orders
-          WHERE status = 'paid'), 0) AS total
+          WHERE status = 'paid' AND deleted_at IS NULL), 0) AS total
     `)
     .bind(start, end, start, end, sevenDaysStart, sevenDaysStart,
       thirtyDaysStart, thirtyDaysStart)
