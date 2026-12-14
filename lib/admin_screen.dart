@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -38,7 +39,14 @@ class _AdminScreenState extends State<AdminScreen> {
   OperationsSnapshot? _snapshot;
   int _section = 0;
   int _incomePeriod = 0;
+  int _incomeTrendDays = 7;
   int _purchaseTab = 0;
+  DateTime _incomeDate = DateTime.now();
+  IncomeReport? _incomeReport;
+  bool _incomeLoading = false;
+  bool _incomeBusy = false;
+  String? _incomeError;
+  String _incomePaymentFilter = 'all';
   bool _russian = true;
   bool _busy = false;
   bool _loading = true;
@@ -54,6 +62,7 @@ class _AdminScreenState extends State<AdminScreen> {
       (_) {
         if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
           _load(silent: true);
+          if (_section == 3) _loadIncomeReport(silent: true);
         }
       },
     );
@@ -484,7 +493,7 @@ class _AdminScreenState extends State<AdminScreen> {
               ? BrandPalette.paperLift
               : BrandPalette.ink;
           return TextButton.icon(
-            onPressed: () => setState(() => _section = index),
+            onPressed: () => _selectSection(index),
             icon: Icon(icons[index], size: 18),
             label: Text(labels[index], style: _mono(10, color: foreground)),
             style: TextButton.styleFrom(
