@@ -380,6 +380,8 @@ async function runFlow() {
 
   response = await http('/api/admin/operations');
   assert.equal(response.status, 401);
+  response = await http('/api/admin/income');
+  assert.equal(response.status, 401);
 
   response = await jsonRequest('/api/admin/login', {
     email: adminEmail,
@@ -537,6 +539,112 @@ async function runFlow() {
   assert.equal(await currentIncomeToday(cookie), expectedIncomeToday,
     'website-confirmed QR order is included in admin income exactly once');
   console.log('Integration: direct staff cash and QR confirmations passed');
+
+  response = await http('/api/admin/income?days=7', {headers: {Cookie: cookie}});
+  assert.equal(response.status, 200);
+  let incomePayload = await response.json();
+  let incomeReport = incomePayload.report;
+  assert.equal(incomeReport.total, expectedIncomeToday);
+  let cashTransaction = incomeReport.transactions.find(
+    (transaction) => transaction.order_code === configuredOrder.orderCode,
+  );
+  let qrTransaction = incomeReport.transactions.find(
+    (transaction) => transaction.order_code === updatedQr.orderCode,
+  );
+  assert.ok(cashTransaction);
+  assert.ok(qrTransaction);
+  assert.equal(cashTransaction.payment_method, 'cash');
+  assert.equal(qrTransaction.payment_method, 'qr');
+  assert.equal(incomeReport.cash, configuredOrder.amountVnd);
+  assert.equal(incomeReport.qr, updatedQr.amountVnd);
+
+  response = await jsonRequest('/api/admin/income/payment-method', {
+    transactionType: 'menu_order',
+    id: cashTransaction.id,
+    paymentMethod: 'qr',
+  }, {Cookie: cookie});
+  assert.equal(response.status, 200);
+  response = await http('/api/admin/income', {headers: {Cookie: cookie}});
+  incomeReport = (await response.json()).report;
+  cashTransaction = incomeReport.transactions.find(
+    (transaction) => transaction.order_code === configuredOrder.orderCode,
+  );
+  assert.equal(cashTransaction.payment_method, 'qr');
+  assert.equal(incomeReport.cash, 0);
+  assert.equal(incomeReport.qr, expectedIncomeToday);
+
+  response = await jsonRequest('/api/admin/income/payment-method', {
+    transactionType: 'menu_order',
+    id: cashTransaction.id,
+    paymentMethod: 'cash',
+  }, {Cookie: cookie});
+  assert.equal(response.status, 200);
+
+  response = await jsonRequest('/api/admin/income/delete', {
+    transactionType: 'menu_order',
+    id: cashTransaction.id,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 200);
+  expectedIncomeToday -= configuredOrder.amountVnd;
+  assert.equal(await currentIncomeToday(cookie), expectedIncomeToday);
+  response = await http('/api/admin/income', {headers: {Cookie: cookie}});
+  incomeReport = (await response.json()).report;
+  assert.ok(!incomeReport.transactions.some(
+    (transaction) => transaction.order_code === configuredOrder.orderCode,
+  ));
+  assert.equal(incomeReport.total, expectedIncomeToday);
+  assert.equal(
+    (await (await http('/api/public/menu/order?token='+configuredOrder.token)).json()).order.status,
+    'paid',
+    'deleting a sales record does not rewrite the original payment status',
+  );
+
+  const passName = 'Income Test ' + randomBytes(4).toString('hex');
+  response = await jsonRequest('/api/admin/day-pass', {
+    name: passName,
+    paymentMethod: 'cash',
+  }, {Cookie: cookie});
+  assert.equal(response.status, 201);
+  payload = await response.json();
+  const passVisit = payload.snapshot.today_visits.find((visit) => visit.name === passName);
+  assert.ok(passVisit?.id);
+  expectedIncomeToday += passVisit.amount;
+  assert.equal(await currentIncomeToday(cookie), expectedIncomeToday);
+
+  response = await http('/api/admin/income', {headers: {Cookie: cookie}});
+  incomeReport = (await response.json()).report;
+  let passTransaction = incomeReport.transactions.find(
+    (transaction) => transaction.id === passVisit.id && transaction.transaction_type === 'visit',
+  );
+  assert.ok(passTransaction);
+  assert.equal(passTransaction.payment_method, 'cash');
+
+  response = await jsonRequest('/api/admin/income/payment-method', {
+    transactionType: 'visit',
+    id: passVisit.id,
+    paymentMethod: 'qr',
+  }, {Cookie: cookie});
+  assert.equal(response.status, 200);
+  response = await http('/api/admin/income', {headers: {Cookie: cookie}});
+  incomeReport = (await response.json()).report;
+  passTransaction = incomeReport.transactions.find(
+    (transaction) => transaction.id === passVisit.id && transaction.transaction_type === 'visit',
+  );
+  assert.equal(passTransaction.payment_method, 'qr');
+
+  response = await jsonRequest('/api/admin/income/delete', {
+    transactionType: 'visit',
+    id: passVisit.id,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 200);
+  expectedIncomeToday -= passVisit.amount;
+  assert.equal(await currentIncomeToday(cookie), expectedIncomeToday);
+  response = await jsonRequest('/api/admin/income/delete', {
+    transactionType: 'visit',
+    id: passVisit.id,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 409);
+  console.log('Integration: income date report, cash/QR correction, and individual soft deletion passed');
 
   const legacyIncomeBefore = await currentIncomeToday(cookie);
   response = await jsonRequest('/api/public/menu/order', {
