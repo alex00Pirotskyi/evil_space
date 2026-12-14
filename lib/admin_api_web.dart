@@ -103,6 +103,47 @@ class AdminApi {
     return OperationsSnapshot.fromJson(_snapshotMap(data));
   }
 
+  Future<IncomeReport> incomeReport({
+    required String date,
+    int days = 7,
+  }) async {
+    final encodedDate = Uri.encodeQueryComponent(date);
+    final data = await _request(
+      'GET',
+      '/api/admin/income?date=$encodedDate&days=$days',
+    );
+    final report = data['report'];
+    return IncomeReport.fromJson(
+      report is Map<String, dynamic>
+          ? report
+          : report is Map
+              ? Map<String, dynamic>.from(report)
+              : const {},
+    );
+  }
+
+  Future<void> updateIncomeTransactionPaymentMethod({
+    required String transactionType,
+    required int id,
+    required String paymentMethod,
+  }) async {
+    await _request('POST', '/api/admin/income/payment-method', body: {
+      'transactionType': transactionType,
+      'id': id,
+      'paymentMethod': paymentMethod,
+    });
+  }
+
+  Future<void> deleteIncomeTransaction({
+    required String transactionType,
+    required int id,
+  }) async {
+    await _request('POST', '/api/admin/income/delete', body: {
+      'transactionType': transactionType,
+      'id': id,
+    });
+  }
+
   Future<OperationsSnapshot> updatePricing({
     required int dayPassVnd,
     required int monthPassVnd,
