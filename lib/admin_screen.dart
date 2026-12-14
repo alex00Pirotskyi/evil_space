@@ -631,7 +631,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     ? _loadingState()
                     : RefreshIndicator(
                         color: BrandPalette.ink,
-                        onRefresh: _load,
+                        onRefresh: _refreshCurrent,
                         child: _body(snapshot),
                       ),
               ),
