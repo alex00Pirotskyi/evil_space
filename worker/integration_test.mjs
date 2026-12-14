@@ -584,7 +584,7 @@ async function runFlow() {
     transactionType: 'menu_order',
     id: cashTransaction.id,
   }, {Cookie: cookie});
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, await response.clone().text());
   expectedIncomeToday -= configuredOrder.amountVnd;
   assert.equal(await currentIncomeToday(cookie), expectedIncomeToday);
   response = await http('/api/admin/income', {headers: {Cookie: cookie}});
