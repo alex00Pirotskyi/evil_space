@@ -20,6 +20,7 @@ const baseUrl = `http://127.0.0.1:${port}`;
 const adminEmail = `ci-${randomBytes(6).toString('hex')}@example.invalid`;
 const reviewAdminEmail = `review-${randomBytes(6).toString('hex')}@example.invalid`;
 const adminPassword = randomBytes(24).toString('base64url');
+const testSuperPassword = randomBytes(24).toString('base64url');
 const reviewApprovalToken = randomBytes(32).toString('base64url');
 const testPaymentAccount = String(randomInt(1000000000, 10000000000));
 const liveCustomerToken = randomBytes(32).toString('base64url');
@@ -394,6 +395,31 @@ async function runFlow() {
   let payload = await response.json();
   assert.equal(payload.authenticated, true);
   assert.equal(payload.email, adminEmail);
+
+  response = await http('/api/admin/admins', {headers: {Cookie: cookie}});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.ok(payload.admins.some((admin) => admin.email === reviewAdminEmail));
+
+  response = await jsonRequest('/api/admin/delete', {
+    email: reviewAdminEmail,
+    superPassword: 'incorrect-super-password',
+  }, {Cookie: cookie});
+  assert.equal(response.status, 403, 'admin deletion requires the super password');
+
+  response = await jsonRequest('/api/admin/delete', {
+    email: reviewAdminEmail,
+    superPassword: testSuperPassword,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.equal(payload.email, reviewAdminEmail);
+  assert.equal(payload.deletedSelf, false);
+
+  response = await http('/api/admin/admins', {headers: {Cookie: cookie}});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.ok(!payload.admins.some((admin) => admin.email === reviewAdminEmail));
 
   response = await jsonRequest(
     '/api/admin/menu/upload',
