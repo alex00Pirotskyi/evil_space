@@ -193,7 +193,10 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
     );
     if (!mounted || selected == null) return;
-    setState(() {\n      _incomeDate = selected;\n      _incomeReport = null;\n    });
+    setState(() {
+      _incomeDate = selected;
+      _incomeReport = null;
+    });
     await _loadIncomeReport();
   }
 
