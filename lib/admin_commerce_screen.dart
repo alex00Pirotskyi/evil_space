@@ -247,7 +247,11 @@ class _AdminCommerceScreenState extends State<AdminCommerceScreen> {
   Future<void> _deleteItem(int groupIndex, int itemIndex) async {
     final group = _editableMenu.groups[groupIndex];
     final item = group.items[itemIndex];
-    final yes = await _confirm('DELETE ITEM?', 'Delete ${item.name.en} from this draft?', 'DELETE');
+    final yes = await _confirm(
+      'DELETE ITEM?',
+      'Remove ${item.name.en} from this draft. It will disappear from the customer menu after you publish the updated menu.',
+      'DELETE',
+    );
     if (yes != true) return;
     final groups = [..._editableMenu.groups];
     final items = [...group.items]..removeAt(itemIndex);
@@ -1214,7 +1218,20 @@ class _AdminCommerceScreenState extends State<AdminCommerceScreen> {
               IconButton(onPressed: ii > 0 ? () => _moveItem(index, ii, -1) : null, icon: const Icon(Icons.arrow_upward, size: 16)),
               IconButton(onPressed: ii < group.items.length - 1 ? () => _moveItem(index, ii, 1) : null, icon: const Icon(Icons.arrow_downward, size: 16)),
               TextButton(onPressed: () => _editItem(index, ii), child: Text('EDIT', style: _mono(8))),
-              TextButton(onPressed: () => _deleteItem(index, ii), child: Text('×', style: _mono(12))),
+              Tooltip(
+                message: 'DELETE ITEM',
+                child: TextButton.icon(
+                  onPressed: () => _deleteItem(index, ii),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF9B3434),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    minimumSize: const Size(48, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.delete_outline, size: 14),
+                  label: Text('DELETE', style: _mono(7.2, color: const Color(0xFF9B3434))),
+                ),
+              ),
             ]),
           const SizedBox(height: 5),
           TextButton.icon(onPressed: () => _addItem(index), icon: const Icon(Icons.add, size: 17), label: Text('ADD ITEM', style: _mono(9))),

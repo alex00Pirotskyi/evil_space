@@ -124,6 +124,9 @@ jobs:
       - name: Test
         run: flutter test --no-pub
 
+      - name: Test administrator management controls
+        run: flutter test --no-pub --dart-define=EVIL_SPACE_ADMIN_PREVIEW=true test/admin_portal_test.dart
+
       - name: Build optimized Wasm web
         run: flutter build web --release --wasm --no-pub --no-web-resources-cdn --dart-define=EVIL_SPACE_ADMIN_PREVIEW=true --dart-define=EVIL_FRAMELESS=true --dart-define=EVIL_SPACE_STAGING=false
 

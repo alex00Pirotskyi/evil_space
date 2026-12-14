@@ -12,17 +12,21 @@ class AdminPortal extends StatefulWidget {
     super.key,
     required this.onExit,
     required this.initialLanguageCode,
+    this.api,
+    this.previewEnabled,
   });
 
   final VoidCallback onExit;
   final String initialLanguageCode;
+  final AdminApi? api;
+  final bool? previewEnabled;
 
   @override
   State<AdminPortal> createState() => _AdminPortalState();
 }
 
 class _AdminPortalState extends State<AdminPortal> {
-  final _api = AdminApi();
+  late final AdminApi _api = widget.api ?? AdminApi();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
@@ -146,73 +150,149 @@ class _AdminPortalState extends State<AdminPortal> {
     );
   }
 
+  Future<String?> _askSuperPassword(AdminAccount admin) {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => _SuperPasswordDialog(
+        email: admin.email,
+        title: t('УДАЛИТЬ АДМИНИСТРАТОРА?', 'DELETE ADMIN?'),
+        description: t(
+          'Доступ этого администратора будет удалён. Для подтверждения введите суперпароль.',
+          'This administrator will lose access. Enter the super password to confirm.',
+        ),
+        passwordLabel: t('СУПЕРПАРОЛЬ', 'SUPER PASSWORD'),
+        cancelLabel: t('ОТМЕНА', 'CANCEL'),
+        deleteLabel: t('УДАЛИТЬ', 'DELETE'),
+      ),
+    );
+  }
+
   Future<void> _showAdmins() async {
     try {
-      final admins = await _api.admins();
+      var admins = await _api.admins();
       if (!mounted) return;
+      var deleting = false;
+
+      Future<void> deleteAdmin(
+        AdminAccount admin,
+        StateSetter setDialogState,
+        BuildContext dialogContext,
+      ) async {
+        final superPassword = await _askSuperPassword(admin);
+        if (superPassword == null || !dialogContext.mounted) return;
+
+        setDialogState(() => deleting = true);
+        try {
+          final result = await _api.deleteAdmin(
+            email: admin.email,
+            superPassword: superPassword,
+          );
+          if (!mounted || !dialogContext.mounted) return;
+          if (result.deletedSelf) {
+            Navigator.of(dialogContext).pop();
+            await _logoutAndExit();
+            return;
+          }
+          setDialogState(() {
+            admins = admins
+                .where((entry) => entry.email.toLowerCase() != admin.email.toLowerCase())
+                .toList(growable: false);
+            deleting = false;
+          });
+          ScaffoldMessenger.of(this.context).showSnackBar(
+            SnackBar(content: Text(t('Администратор удалён.', 'Administrator deleted.'))),
+          );
+        } on AdminApiException catch (error) {
+          if (dialogContext.mounted) setDialogState(() => deleting = false);
+          if (mounted) {
+            ScaffoldMessenger.of(this.context).showSnackBar(
+              SnackBar(content: Text(error.message)),
+            );
+          }
+        } catch (_) {
+          if (dialogContext.mounted) setDialogState(() => deleting = false);
+          if (mounted) {
+            ScaffoldMessenger.of(this.context).showSnackBar(
+              SnackBar(content: Text(t('Не удалось удалить администратора.', 'Could not delete administrator.'))),
+            );
+          }
+        }
+      }
+
       await showDialog<void>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          backgroundColor: BrandPalette.paper,
-          shape: const RoundedRectangleBorder(),
-          title: Text(
-            t('Администраторы', 'Administrators'),
-            style: _serif(28),
-          ),
-          content: SizedBox(
-            width: 460,
-            child: admins.isEmpty
-                ? Text(
-                    t('Список пуст.', 'No administrators.'),
-                    style: _serif(17),
-                  )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: admins
-                        .map(
-                          (admin) => Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            decoration: const BoxDecoration(
-                              border: Border(
-                                bottom: BorderSide(color: BrandPalette.rule),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    admin.email,
-                                    style: _mono(10),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  admin.status == 'approved'
-                                      ? t('АКТИВЕН', 'ACTIVE')
-                                      : admin.status.toUpperCase(),
-                                  style: _mono(9.5),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                        .toList(growable: false),
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(t('ЗАКРЫТЬ', 'CLOSE'), style: _mono(10)),
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            backgroundColor: BrandPalette.paper,
+            shape: const RoundedRectangleBorder(),
+            title: Text(
+              t('Администраторы', 'Administrators'),
+              style: _serif(28),
             ),
-          ],
+            content: SizedBox(
+              width: 500,
+              height: MediaQuery.of(context).size.height * 0.58,
+              child: admins.isEmpty
+                  ? Center(
+                      child: Text(
+                        t('Список пуст.', 'No administrators.'),
+                        style: _serif(17),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: admins.length,
+                      separatorBuilder: (_, _) => const Divider(
+                        height: 1,
+                        color: BrandPalette.rule,
+                      ),
+                      itemBuilder: (context, index) {
+                        final admin = admins[index];
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(admin.email, style: _mono(9.5)),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      admin.status == 'approved'
+                                          ? t('АКТИВЕН', 'ACTIVE')
+                                          : admin.status.toUpperCase(),
+                                      style: _mono(8.5, color: BrandPalette.inkMuted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: t('УДАЛИТЬ АДМИНИСТРАТОРА', 'DELETE ADMIN'),
+                                onPressed: deleting
+                                    ? null
+                                    : () => deleteAdmin(admin, setDialogState, dialogContext),
+                                icon: const Icon(Icons.delete_outline, color: Color(0xFF9B3434)),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: deleting ? null : () => Navigator.of(dialogContext).pop(),
+                child: Text(t('ЗАКРЫТЬ', 'CLOSE'), style: _mono(10)),
+              ),
+            ],
+          ),
         ),
       );
     } on AdminApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
     }
   }
 
@@ -231,7 +311,7 @@ class _AdminPortalState extends State<AdminPortal> {
     }
 
     if (session.authenticated) {
-      if (!AdminBuildConfig.previewEnabled) {
+      if (!(widget.previewEnabled ?? AdminBuildConfig.previewEnabled)) {
         return _disabled();
       }
       return Stack(
@@ -787,6 +867,97 @@ class _TelegramAdminDialogState extends State<_TelegramAdminDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(t('ЗАКРЫТЬ', 'CLOSE'), style: _mono(9.5)),
+        ),
+      ],
+    );
+  }
+}
+
+
+class _SuperPasswordDialog extends StatefulWidget {
+  const _SuperPasswordDialog({
+    required this.email,
+    required this.title,
+    required this.description,
+    required this.passwordLabel,
+    required this.cancelLabel,
+    required this.deleteLabel,
+  });
+
+  final String email;
+  final String title;
+  final String description;
+  final String passwordLabel;
+  final String cancelLabel;
+  final String deleteLabel;
+
+  @override
+  State<_SuperPasswordDialog> createState() => _SuperPasswordDialogState();
+}
+
+class _SuperPasswordDialogState extends State<_SuperPasswordDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: BrandPalette.paper,
+      shape: const RoundedRectangleBorder(),
+      title: Text(widget.title, style: _serif(23)),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.email, style: _mono(10)),
+            const SizedBox(height: 10),
+            Text(
+              widget.description,
+              style: _serif(16, color: BrandPalette.inkMuted, height: 1.3),
+            ),
+            const SizedBox(height: 18),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              obscureText: true,
+              onSubmitted: (value) => Navigator.of(context).pop(value),
+              decoration: InputDecoration(
+                labelText: widget.passwordLabel,
+                labelStyle: _mono(9),
+                border: const OutlineInputBorder(borderRadius: BorderRadius.zero),
+                enabledBorder: const OutlineInputBorder(
+                  borderSide: BorderSide(color: BrandPalette.ink),
+                  borderRadius: BorderRadius.zero,
+                ),
+                focusedBorder: const OutlineInputBorder(
+                  borderSide: BorderSide(color: BrandPalette.ink, width: 2),
+                  borderRadius: BorderRadius.zero,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.cancelLabel, style: _mono(9.5)),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          style: FilledButton.styleFrom(
+            backgroundColor: BrandPalette.ink,
+            foregroundColor: BrandPalette.paperLift,
+            shape: const RoundedRectangleBorder(),
+          ),
+          child: Text(widget.deleteLabel, style: _mono(9.5, color: BrandPalette.paperLift)),
         ),
       ],
     );
