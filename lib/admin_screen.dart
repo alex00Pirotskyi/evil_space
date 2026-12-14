@@ -38,7 +38,6 @@ class _AdminScreenState extends State<AdminScreen> {
   Timer? _refreshTimer;
   OperationsSnapshot? _snapshot;
   int _section = 0;
-  int _incomePeriod = 0;
   int _incomeTrendDays = 7;
   int _purchaseTab = 0;
   DateTime _incomeDate = DateTime.now();
@@ -251,8 +250,8 @@ class _AdminScreenState extends State<AdminScreen> {
             const SizedBox(height: 12),
             Text(
               t(
-                'Транзакция исчезнет из дохода. Запись об удалении останется в журнале аудита.',
-                'This transaction will be removed from income. Its deletion will remain in the audit log.',
+                'Запись исчезнет из дохода, но сам заказ или абонемент не отменяется. Удаление сохранится в журнале аудита.',
+                'This removes the entry from income only. It does not cancel the order or membership. The deletion remains in the audit log.',
               ),
               style: _serif(15, color: BrandPalette.inkMuted, height: 1.3),
             ),
