@@ -5,6 +5,7 @@ import {
 } from './promo_engine.js';
 import { parseMenuOptions, validateMenuOptions, orderingMenuOptions } from './menu_options.js';
 import { curateLegacyMenuGroups, discontinuedMenuItem, inquiryOnlyMenuItem, validInquiryItem, mergeInquiryItems } from './menu_catalog_policy.js';
+import { notifyAdminsMenuOrder, syncTelegramMenuOrderPaid } from './menu_telegram_notifications.js';
 
 const SESSION_COOKIE = '__Host-evil_admin_session';
 const MAX_MENU_BYTES = 256 * 1024;
@@ -150,15 +151,13 @@ async function handleCreateOrder(request, env, ctx) {
     description: order.paymentMessage,
   });
 
-  const notification = notifyAdminsMenuOrder(env, {
+  await notifyAdminsMenuOrder(env, {
     id: order.id,
     orderCode: order.orderCode,
     itemName: String(item.name),
     amountVnd: Number(item.price_vnd),
     paymentMessage: order.paymentMessage,
   });
-  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(notification);
-  else notification.catch((error) => console.error('Menu notification failed', safeError(error)));
 
   return json(
     {
@@ -358,7 +357,9 @@ async function markOrderPaid(env, id, actor, revision) {
 
   if (current.status === 'paid') {
     await consumePromoForMenuOrder(env, id, Number(current.paid_at ?? now));
-    return { status: 'paid', order: adminOrder(current) };
+    const paidOrder = adminOrder(current);
+    await syncTelegramMenuOrderPaid(env, paidOrder);
+    return { status: 'paid', order: paidOrder };
   }
   if (current.status === 'pending' && Number(current.checkout_revision) !== revision) {
     return { status: 'changed' };
@@ -389,15 +390,14 @@ async function markOrderPaid(env, id, actor, revision) {
   }
 
   await consumePromoForMenuOrder(env, id, now);
-  return {
-    status: 'paid',
-    order: adminOrder({
+  const paidOrder = adminOrder({
       ...current,
       status: 'paid',
       paid_at: now,
       paid_by_email: actor.email,
-    }),
-  };
+    });
+  await syncTelegramMenuOrderPaid(env, paidOrder);
+  return { status: 'paid', order: paidOrder };
 }
 
 async function orderForAdmin(env, id) {
@@ -592,72 +592,6 @@ export async function authenticatedAdmin(request, env) {
     `)
     .bind(tokenHash, now)
     .first();
-}
-
-async function notifyAdminsMenuOrder(env, order) {
-  if (!env.TELEGRAM_BOT_TOKEN) return;
-  const links = await env.evil_space
-    .prepare(`
-      SELECT telegram_chat_id, language
-      FROM admin_telegram_links
-      WHERE notifications_enabled = 1 AND purchase_notifications = 1
-    `)
-    .all();
-
-  await Promise.all(
-    (links.results ?? []).map(async (link) => {
-      const lang = normalizeLanguage(link.language);
-      const copy = menuOrderCopy(lang, order);
-      try {
-        await telegramApi(env, 'sendMessage', {
-          chat_id: link.telegram_chat_id,
-          text: copy.text,
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [[{ text: copy.button, callback_data: `mp:${order.id}` }]],
-          },
-        });
-      } catch (error) {
-        console.error('Telegram menu order notification failed', safeError(error));
-      }
-    }),
-  );
-}
-
-function menuOrderCopy(lang, order) {
-  const amount = formatVnd(order.amountVnd);
-  const safeItem = escapeHtml(order.itemName);
-  const safeCode = escapeHtml(order.orderCode);
-  const safeMessage = escapeHtml(order.paymentMessage);
-  if (lang === 'ru') {
-    return {
-      text: `🥤 <b>НОВЫЙ ЗАКАЗ МЕНЮ</b>\n\nЗаказ: <b>${safeCode}</b>\n${safeItem}\n${amount}\n\nПеревод: <code>${safeMessage}</code>\n\nПроверьте оплату в банке.`,
-      button: '✅ ТОВАР ОПЛАЧЕН',
-    };
-  }
-  if (lang === 'vi') {
-    return {
-      text: `🥤 <b>ĐƠN MENU MỚI</b>\n\nĐơn: <b>${safeCode}</b>\n${safeItem}\n${amount}\n\nNội dung CK: <code>${safeMessage}</code>\n\nHãy kiểm tra thanh toán trong ngân hàng.`,
-      button: '✅ ĐÃ THANH TOÁN',
-    };
-  }
-  return {
-    text: `🥤 <b>NEW MENU ORDER</b>\n\nOrder: <b>${safeCode}</b>\n${safeItem}\n${amount}\n\nTransfer reference: <code>${safeMessage}</code>\n\nCheck the bank payment, then confirm below.`,
-    button: '✅ ITEM PAID',
-  };
-}
-
-async function telegramApi(env, method, payload) {
-  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok || data?.ok !== true) {
-    throw new Error(`Telegram ${method} failed (${response.status}).`);
-  }
-  return data;
 }
 
 function publicOrder(order, status = String(order.status)) {
