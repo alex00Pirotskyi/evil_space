@@ -346,7 +346,34 @@ async function loadTrustedCart(env, requestedItems) {
   return { lines, catalogId, originalAmountVnd };
 }
 
-export function normalizeCartInput(body) {
+export function cleanPublicToken(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (text.length < 32 || text.length > 256 || !/^[A-Za-z0-9_-]+$/.test(text)) return '';
+  return text;
+}
+
+function cleanId(value) {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (!text || text.length > MAX_ID_LENGTH || !/^[a-z0-9][a-z0-9_-]*$/.test(text)) return '';
+  return text;
+}
+
+function toPositiveInt(value) {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : 0;
+}
+
+function cleanAccountNumber(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^[A-Za-z0-9]{6,32}$/.test(text) ? text : '';
+}
+
+function cleanBankBin(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^\d{6}$/.test(text) ? text : '';
+}
+
+function normalizeCartInput(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { error: 'Invalid cart.' };
   }
