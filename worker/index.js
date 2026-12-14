@@ -952,6 +952,8 @@ async function operationsSnapshot(env) {
     toBuy,
     history,
     income,
+    menuSales,
+    menuSaleItems,
   ] = await Promise.all([
     env.evil_space
       .prepare(`
@@ -1018,12 +1020,60 @@ AND (status = 'new' OR (status = 'accepted' AND service_day >= ?))
       `)
       .all(),
     incomeTotals(env, { start, end, sevenDaysStart, thirtyDaysStart }),
+    env.evil_space
+      .prepare(`
+        SELECT o.id, o.order_code, o.item_name, o.amount_vnd,
+               o.original_amount_vnd, o.promo_discount_vnd, o.payment_message,
+               o.created_at, o.paid_at, o.paid_by_email,
+               p.name AS promo_name, c.name AS customer_name
+        FROM menu_orders o
+        LEFT JOIN customer_promo_grants g ON g.id = o.promo_grant_id
+        LEFT JOIN marketing_promotions p ON p.id = g.promotion_id
+        LEFT JOIN customers c ON c.id = o.customer_id
+        WHERE o.status = 'paid'
+        ORDER BY COALESCE(o.paid_at, o.created_at) DESC, o.id DESC
+        LIMIT 100
+      `)
+      .all(),
+    env.evil_space
+      .prepare(`
+        SELECT oi.order_id, oi.item_name, oi.quantity, oi.unit_price_vnd,
+               oi.line_total_vnd, oi.selection_summary
+        FROM menu_order_items oi
+        JOIN menu_orders o ON o.id = oi.order_id
+        WHERE o.status = 'paid'
+          AND o.id IN (
+            SELECT id FROM menu_orders
+            WHERE status = 'paid'
+            ORDER BY COALESCE(paid_at, created_at) DESC, id DESC
+            LIMIT 100
+          )
+        ORDER BY COALESCE(o.paid_at, o.created_at) DESC, o.id DESC, oi.id ASC
+        LIMIT 2000
+      `)
+      .all(),
   ]);
 
   const [pricing, promotions] = await Promise.all([
     pricingSnapshot(env, now),
     listPromotions(env),
   ]);
+
+  const itemsByOrder = new Map();
+  for (const item of menuSaleItems.results ?? []) {
+    const orderId = Number(item.order_id);
+    const items = itemsByOrder.get(orderId) ?? [];
+    items.push({
+      item_name: String(item.item_name ?? ''),
+      quantity: Number(item.quantity ?? 0),
+      unit_price_vnd: Number(item.unit_price_vnd ?? 0),
+      line_total_vnd: Number(item.line_total_vnd ?? 0),
+      selection_summary: item.selection_summary == null
+        ? null
+        : String(item.selection_summary),
+    });
+    itemsByOrder.set(orderId, items);
+  }
 
   return {
     today_visits: todayVisits.results ?? [],
@@ -1032,6 +1082,10 @@ AND (status = 'new' OR (status = 'accepted' AND service_day >= ?))
     customers: customers.results ?? [],
     to_buy: toBuy.results ?? [],
     purchase_history: history.results ?? [],
+    menu_sales: (menuSales.results ?? []).map((sale) => ({
+      ...sale,
+      items: itemsByOrder.get(Number(sale.id)) ?? [],
+    })),
     pricing,
     promotions,
     income: {
