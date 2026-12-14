@@ -22,7 +22,11 @@ export async function handleMenuTelegramShortcut(request, env) {
   const messageId = Number(callback?.message?.message_id ?? 0);
   if (!userId || !chatId) return json({ ok: true });
 
-  const result = await markMenuOrderPaidByTelegram(env, Number(match[1]), userId, Number(match[2] ?? 0));
+  const result = await markMenuOrderPaidByTelegram(env, Number(match[1]), userId, Number(match[2] ?? 0), {
+    chatId,
+    messageId,
+    language: 'en',
+  });
   if (result.status === 'forbidden') {
     await answerCallback(env, callback.id, 'Telegram is not linked to an approved admin.', true);
     return json({ ok: true });
@@ -41,26 +45,6 @@ export async function handleMenuTelegramShortcut(request, env) {
   }
 
   await answerCallback(env, callback.id, 'Payment confirmed.');
-  if (messageId) {
-    await telegramApi(env, 'editMessageReplyMarkup', {
-      chat_id: chatId,
-      message_id: messageId,
-      reply_markup: { inline_keyboard: [] },
-    }).catch(() => null);
-  }
-
-  const order = result.order;
-  await telegramApi(env, 'sendMessage', {
-    chat_id: chatId,
-    text: [
-      '✅ PAID',
-      '',
-      `Order: ${order.orderCode}`,
-      order.itemName,
-      formatVnd(order.amountVnd),
-      `Confirmed by: ${order.paidByEmail ?? 'admin'}`,
-    ].join('\n'),
-  }).catch((error) => console.error('Telegram paid confirmation failed', safeError(error)));
 
   return json({ ok: true });
 }
