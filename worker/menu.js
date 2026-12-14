@@ -334,7 +334,7 @@ export async function markMenuOrderPaidByTelegram(env, orderId, telegramUserId, 
 
   const admin = await env.evil_space
     .prepare(`
-      SELECT a.email
+      SELECT a.email, atl.language
       FROM admin_telegram_links atl
       JOIN admins a ON a.id = atl.admin_id
       WHERE atl.telegram_user_id = ? AND a.status = 'approved'
@@ -347,7 +347,10 @@ export async function markMenuOrderPaidByTelegram(env, orderId, telegramUserId, 
   return markOrderPaid(env, id, {
     email: String(admin.email),
     telegramUserId: userId,
-  }, revision, currentMessage);
+  }, revision, currentMessage ? {
+    ...currentMessage,
+    language: admin.language,
+  } : null);
 }
 
 async function markOrderPaid(env, id, actor, revision, currentMessage = null) {
@@ -383,7 +386,9 @@ async function markOrderPaid(env, id, actor, revision, currentMessage = null) {
     const raced = await orderForAdmin(env, id);
     if (raced?.status === 'paid') {
       await consumePromoForMenuOrder(env, id, Number(raced.paid_at ?? now));
-      return { status: 'paid', order: adminOrder(raced) };
+      const paidOrder = adminOrder(raced);
+      await syncTelegramMenuOrderPaid(env, paidOrder, currentMessage);
+      return { status: 'paid', order: paidOrder };
     }
     if (raced?.status === 'pending') return { status: 'changed' };
     return { status: 'missing' };
