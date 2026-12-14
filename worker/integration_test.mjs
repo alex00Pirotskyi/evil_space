@@ -468,6 +468,7 @@ async function runFlow() {
   payload = await response.json();
   assert.equal(payload.snapshot.catalog.version, 1);
   assert.equal(payload.snapshot.catalog.groups[0].items[0].priceVnd, 30000);
+  let expectedIncomeToday = await currentIncomeToday(cookie);
   assert.equal(payload.snapshot.paymentConfigured, true);
 
   response = await http('/api/public/menu');
@@ -512,6 +513,9 @@ async function runFlow() {
   assert.equal((await jsonRequest(confirmPath,cashBody,{Cookie:cookie})).status,200);
   assert.equal((await jsonRequest(confirmPath,cashBody,{Cookie:cookie})).status,200);
   assert.equal((await (await http('/api/public/menu/order?token='+configuredOrder.token)).json()).order.status,'paid');
+  expectedIncomeToday += configuredOrder.amountVnd;
+  assert.equal(await currentIncomeToday(cookie), expectedIncomeToday,
+    'website-confirmed cash order is included in admin income exactly once');
   const qrCreated = await jsonRequest('/api/public/menu/order',{itemId:'cola'});
   assert.equal(qrCreated.status,201);
   const qrOrder = (await qrCreated.json()).order;
@@ -526,8 +530,12 @@ async function runFlow() {
     amountVnd:updatedQr.amountVnd,method:'qr'};
   assert.equal((await jsonRequest(confirmPath,qrBody,{Cookie:cookie})).status,200);
   assert.equal((await (await http('/api/public/menu/order?token='+updatedQr.token)).json()).order.status,'paid');
+  expectedIncomeToday += updatedQr.amountVnd;
+  assert.equal(await currentIncomeToday(cookie), expectedIncomeToday,
+    'website-confirmed QR order is included in admin income exactly once');
   console.log('Integration: direct staff cash and QR confirmations passed');
 
+  const legacyIncomeBefore = await currentIncomeToday(cookie);
   response = await jsonRequest('/api/public/menu/order', {
     itemId: 'cola',
     priceVnd: 1,
@@ -569,6 +577,8 @@ async function runFlow() {
   assert.equal(response.status, 200);
   payload = await response.json();
   assert.equal(payload.order.status, 'paid');
+  assert.equal(await currentIncomeToday(cookie), legacyIncomeBefore + menuOrder.amountVnd,
+    'admin-marked legacy menu payment is included in income');
 
   await runLiveCartFlow(cookie);
 
@@ -830,6 +840,7 @@ async function runLiveCartFlow(adminCookie) {
   assert.equal((await grant(9201)).reservedUses, 1);
   assert.equal((await grant(9202)).remainingUses, 1);
   const pending = await adminOrder(initial.orderCode);
+  const cartIncomeBeforePayment = await currentIncomeToday(adminCookie);
   assert.equal(pending.amountVnd, 50000);
   assert.match(pending.itemName, /2 × Cola/);
 
@@ -850,6 +861,8 @@ async function runLiveCartFlow(adminCookie) {
   const paid = await adminOrder(initial.orderCode);
   assert.equal(paid.status, 'paid');
   assert.equal(paid.amountVnd, 50000);
+  assert.equal(await currentIncomeToday(adminCookie), cartIncomeBeforePayment + paid.amountVnd,
+    'repeated confirmation adds the paid cart to income only once');
   assert.match(paid.itemName, /2 × Cola/);
 
   const cancelToken = randomBytes(32).toString('base64url');
@@ -920,6 +933,13 @@ async function runLiveCartFlow(adminCookie) {
   const allOrders = (await snapshotResponse.json()).snapshot.orders;
   assert.equal(allOrders.filter(o => o.orderCode === initial.orderCode).length, 1);
   console.log('Integration: live cart retry, repricing, promo switching, rollback and confirmation passed');
+}
+
+async function currentIncomeToday(cookie) {
+  const response = await http('/api/admin/operations', {headers: {Cookie: cookie}});
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  return Number(payload.snapshot?.income?.today ?? 0);
 }
 
 async function http(pathname, options = {}) {
