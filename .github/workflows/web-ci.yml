@@ -68,6 +68,7 @@ jobs:
           node --check worker/menu_builder.js
           node --check worker/promo_engine.js
           node --check worker/menu_telegram.js
+          node --check worker/menu_telegram_notifications.js
           node --check worker/customer_account.js
           node --check worker/casso_webhook.js
           node --check worker/vcb_device_webhook.js
