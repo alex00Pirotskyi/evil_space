@@ -572,7 +572,7 @@ async function handleIncomeDelete(request, env) {
     actorEmail: session.email,
   });
   if (result.status === 'missing') return jsonError('Transaction not found.', 404);
-  if (result.status === 'deleted') return jsonError('This transaction has already been deleted.', 409);
+  if (result.status === 'deleted') return jsonError('This transaction has already been deleted (' + String(result.deletedAt) + ').', 409);
   if (result.status === 'not_income') return jsonError('This transaction is not a paid income record.', 409);
   if (result.status === 'changed') return jsonError('Transaction changed. Refresh and try again.', 409);
   if (result.status === 'invalid') return jsonError('Invalid income transaction.', 400);
