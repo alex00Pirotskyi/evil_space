@@ -48,9 +48,9 @@ test('daily income uses the requested local-day window for visits and paid menu 
   assert.equal(total, 95000);
   const {query, values} = db.inspect();
   assert.match(query, /status = 'paid'/);
-  assert.match(query, /COALESCE\\(paid_at, created_at\\)/);
-  assert.match(query, /COALESCE\\(paid_at, created_at\\) >= \\?/);
-  assert.match(query, /COALESCE\\(paid_at, created_at\\) < \\?/);
+  assert.match(query, /COALESCE\(paid_at, created_at\)/);
+  assert.match(query, /COALESCE\(paid_at, created_at\) >= \?/);
+  assert.match(query, /COALESCE\(paid_at, created_at\) < \?/);
   assert.match(query, /deleted_at IS NULL/);
   assert.deepEqual(values, [100, 200, 100, 200]);
 });
