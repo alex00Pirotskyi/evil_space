@@ -884,7 +884,8 @@ async function runLiveCartFlow(adminCookie) {
   assert.equal(sale.items.length, 1);
   assert.equal(sale.items[0].item_name, 'Cola');
   assert.equal(sale.items[0].quantity, 2);
-  assert.equal(sale.items[0].line_total_vnd, 50000);
+  assert.equal(sale.items[0].line_total_vnd, 60000);
+  assert.equal(sale.promo_discount_vnd, 10000);
 
   const cancelToken = randomBytes(32).toString('base64url');
   result = await post('order', {token: cancelToken, items, promoGrantId: 9202});
