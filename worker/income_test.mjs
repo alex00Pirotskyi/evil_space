@@ -36,7 +36,7 @@ test('income totals combine visits with paid menu orders using paid_at', async (
   assert.match(query, /FROM visits/);
   assert.match(query, /FROM menu_orders/);
   assert.match(query, /status = 'paid'/);
-  assert.match(query, /paid_at/);
+  assert.match(query, /COALESCE\(paid_at, created_at\)/);\n  assert.match(query, /deleted_at IS NULL/);
   assert.match(query, /SUM\(amount_vnd\)/);
   assert.deepEqual(values, [100, 200, 100, 200, 50, 50, 10, 10]);
 });
