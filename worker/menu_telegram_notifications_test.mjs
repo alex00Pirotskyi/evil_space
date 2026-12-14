@@ -99,3 +99,70 @@ test('cart notification is stored and website payment confirmation edits it to p
   }, null, telegramApi);
   assert.equal(edited.length, 2, 'already updated Telegram messages are not edited again');
 });
+
+
+test('legacy paid order without tracked Telegram messages sends one paid notice per admin', async () => {
+  const rows = [];
+  const sent = [];
+  const env = {
+    TELEGRAM_BOT_TOKEN: 'test-token',
+    evil_space: {
+      prepare(sql) {
+        return {
+          async all() {
+            if (sql.includes('FROM admin_telegram_links')) {
+              return {results: [
+                {telegram_chat_id: 'chat-1', language: 'ru'},
+                {telegram_chat_id: 'chat-2', language: 'en'},
+              ]};
+            }
+            if (sql.includes('FROM telegram_menu_order_messages')) {
+              return {results: rows.filter(row => row.order_id === 8)};
+            }
+            throw new Error('Unexpected all query: ' + sql);
+          },
+          bind(...values) {
+            return {
+              async all() {
+                if (sql.includes('FROM telegram_menu_order_messages')) {
+                  return {results: rows.filter(row => row.order_id === 8)};
+                }
+                throw new Error('Unexpected bound all query: ' + sql);
+              },
+              async run() {
+                if (!sql.includes('INSERT OR IGNORE INTO telegram_menu_order_messages')) {
+                  throw new Error('Unexpected run query: ' + sql);
+                }
+                const [orderId, chatId, messageId, language, createdAt, updatedAt] = values;
+                rows.push({order_id: orderId, telegram_chat_id: chatId,
+                  telegram_message_id: messageId, language, created_at: createdAt,
+                  updated_at: updatedAt});
+              },
+            };
+          },
+        };
+      },
+    },
+  };
+  const telegramApi = async (_env, method, payload) => {
+    assert.equal(method, 'sendMessage');
+    sent.push(payload);
+    return {result: {message_id: sent.length + 200}};
+  };
+  const order = {
+    id: 8, orderCode: 'LEGACY8', itemName: 'Latte',
+    amountVnd: 55000, paymentMessage: 'EVIL LEGACY8',
+    paidByEmail: 'staff@evils.space',
+  };
+
+  await syncTelegramMenuOrderPaid(env, order, null, telegramApi);
+  assert.equal(sent.length, 2);
+  assert.ok(sent.every(message => message.text.includes('PAYMENT CONFIRMED') ||
+    message.text.includes('ОПЛАТА ПОДТВЕРЖДЕНА')));
+  assert.ok(sent.every(message => message.reply_markup == null));
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(row => row.updated_at != null));
+
+  await syncTelegramMenuOrderPaid(env, order, null, telegramApi);
+  assert.equal(sent.length, 2, 'legacy paid fallback is sent only once');
+});
