@@ -13,11 +13,13 @@ class AdminPortal extends StatefulWidget {
     required this.onExit,
     required this.initialLanguageCode,
     this.api,
+    this.previewEnabled,
   });
 
   final VoidCallback onExit;
   final String initialLanguageCode;
   final AdminApi? api;
+  final bool? previewEnabled;
 
   @override
   State<AdminPortal> createState() => _AdminPortalState();
@@ -359,7 +361,7 @@ class _AdminPortalState extends State<AdminPortal> {
     }
 
     if (session.authenticated) {
-      if (!AdminBuildConfig.previewEnabled) {
+      if (!(widget.previewEnabled ?? AdminBuildConfig.previewEnabled)) {
         return _disabled();
       }
       return Stack(
