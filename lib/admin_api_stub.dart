@@ -37,6 +37,19 @@ class AdminApi {
 
   Future<OperationsSnapshot> operations() async => _webOnly();
 
+  Future<IncomeReport> incomeReport({required String date, int days = 7}) async => _webOnly();
+
+  Future<void> updateIncomeTransactionPaymentMethod({
+    required String transactionType,
+    required int id,
+    required String paymentMethod,
+  }) async => _webOnly();
+
+  Future<void> deleteIncomeTransaction({
+    required String transactionType,
+    required int id,
+  }) async => _webOnly();
+
   Future<OperationsSnapshot> updatePricing({
     required int dayPassVnd,
     required int monthPassVnd,
@@ -57,9 +70,9 @@ class AdminApi {
 
   Future<OperationsSnapshot> deletePromotion(int id) async => _webOnly();
 
-  Future<OperationsSnapshot> addDayPass(String name) async => _webOnly();
+  Future<OperationsSnapshot> addDayPass(String name, {required String paymentMethod}) async => _webOnly();
 
-  Future<OperationsSnapshot> addMonthPass(String name) async => _webOnly();
+  Future<OperationsSnapshot> addMonthPass(String name, {required String paymentMethod}) async => _webOnly();
 
   Future<OperationsSnapshot> checkInMembership(int membershipId) async =>
       _webOnly();

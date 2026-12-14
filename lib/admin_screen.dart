@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -37,8 +38,14 @@ class _AdminScreenState extends State<AdminScreen> {
   Timer? _refreshTimer;
   OperationsSnapshot? _snapshot;
   int _section = 0;
-  int _incomePeriod = 0;
+  int _incomeTrendDays = 7;
   int _purchaseTab = 0;
+  DateTime _incomeDate = DateTime.now();
+  IncomeReport? _incomeReport;
+  bool _incomeLoading = false;
+  bool _incomeBusy = false;
+  String? _incomeError;
+  String _incomePaymentFilter = 'all';
   bool _russian = true;
   bool _busy = false;
   bool _loading = true;
@@ -54,6 +61,7 @@ class _AdminScreenState extends State<AdminScreen> {
       (_) {
         if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
           _load(silent: true);
+          if (_section == 3) _loadIncomeReport(silent: true);
         }
       },
     );
@@ -108,6 +116,190 @@ class _AdminScreenState extends State<AdminScreen> {
         _loading = false;
         _error = t('Не удалось загрузить данные.', 'Could not load data.');
       });
+    }
+  }
+
+  void _selectSection(int index) {
+    setState(() => _section = index);
+    if (index == 3) _loadIncomeReport();
+  }
+
+  Future<void> _refreshCurrent() async {
+    await _load();
+    if (_section == 3) await _loadIncomeReport();
+  }
+
+  String _incomeDateKey(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-'
+      '${value.month.toString().padLeft(2, '0')}-'
+      '${value.day.toString().padLeft(2, '0')}';
+
+  Future<void> _loadIncomeReport({bool silent = false}) async {
+    if (!silent && mounted) {
+      setState(() {
+        _incomeLoading = true;
+        _incomeError = null;
+      });
+    }
+    try {
+      final report = await widget.api.incomeReport(
+        date: _incomeDateKey(_incomeDate),
+        days: _incomeTrendDays,
+      ).timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      setState(() {
+        _incomeReport = report;
+        _incomeLoading = false;
+        _incomeError = null;
+      });
+    } on TimeoutException {
+      if (!mounted || silent) return;
+      setState(() {
+        _incomeLoading = false;
+        _incomeError = t('Доход загружается слишком долго.', 'Income report timed out.');
+      });
+    } on AdminApiException catch (error) {
+      if (!mounted || silent) return;
+      setState(() {
+        _incomeLoading = false;
+        _incomeError = error.message;
+      });
+    } catch (_) {
+      if (!mounted || silent) return;
+      setState(() {
+        _incomeLoading = false;
+        _incomeError = t('Не удалось загрузить доход.', 'Could not load income report.');
+      });
+    }
+  }
+
+  Future<void> _chooseIncomeDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _incomeDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      helpText: t('ВЫБЕРИТЕ ДАТУ', 'SELECT DATE'),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: Theme.of(context).colorScheme.copyWith(
+            primary: BrandPalette.ink,
+            onPrimary: BrandPalette.paperLift,
+            surface: BrandPalette.paperLift,
+            onSurface: BrandPalette.ink,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _incomeDate = selected;
+      _incomeReport = null;
+    });
+    await _loadIncomeReport();
+  }
+
+  Future<void> _updateIncomePaymentMethod(
+    IncomeTransactionRecord transaction,
+    String method,
+  ) async {
+    if (_incomeBusy || transaction.paymentMethod == method) return;
+    setState(() => _incomeBusy = true);
+    try {
+      await widget.api.updateIncomeTransactionPaymentMethod(
+        transactionType: transaction.transactionType,
+        id: transaction.id,
+        paymentMethod: method,
+      );
+      await Future.wait([_load(silent: true), _loadIncomeReport(silent: true)]);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Способ оплаты обновлён.', 'Payment method updated.'))),
+      );
+    } on AdminApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Не удалось обновить оплату.', 'Could not update payment method.'))),
+      );
+    } finally {
+      if (mounted) setState(() => _incomeBusy = false);
+    }
+  }
+
+  Future<void> _deleteIncomeTransaction(
+    IncomeTransactionRecord transaction,
+  ) async {
+    if (_incomeBusy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: BrandPalette.paper,
+        shape: const RoundedRectangleBorder(),
+        title: Text(t('УДАЛИТЬ ТРАНЗАКЦИЮ?', 'DELETE TRANSACTION?'), style: _serif(25)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(transaction.title, style: _serif(19)),
+            const SizedBox(height: 5),
+            Text(
+              '${_dateTime(transaction.occurredAt)} · ${_money(transaction.amountVnd)}',
+              style: _mono(9.5, color: BrandPalette.inkMuted),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              t(
+                'Запись исчезнет из дохода, но сам заказ или абонемент не отменяется. Удаление сохранится в журнале аудита.',
+                'This removes the entry from income only. It does not cancel the order or membership. The deletion remains in the audit log.',
+              ),
+              style: _serif(15, color: BrandPalette.inkMuted, height: 1.3),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(t('ОТМЕНА', 'CANCEL'), style: _mono(9.5)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF963E35),
+              foregroundColor: Colors.white,
+              shape: const RoundedRectangleBorder(),
+            ),
+            child: Text(t('УДАЛИТЬ', 'DELETE'), style: _mono(9.5, color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _incomeBusy = true);
+    try {
+      await widget.api.deleteIncomeTransaction(
+        transactionType: transaction.transactionType,
+        id: transaction.id,
+      );
+      await Future.wait([_load(silent: true), _loadIncomeReport(silent: true)]);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Транзакция удалена из дохода.', 'Transaction removed from income.'))),
+      );
+    } on AdminApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Не удалось удалить транзакцию.', 'Could not delete transaction.'))),
+      );
+    } finally {
+      if (mounted) setState(() => _incomeBusy = false);
     }
   }
 
@@ -186,8 +378,10 @@ class _AdminScreenState extends State<AdminScreen> {
     if (passType == 'day') {
       final name = await _askName(t('Дневной пропуск', 'Day pass'));
       if (name == null) return;
+      final method = await _askPaymentMethod();
+      if (method == null) return;
       await _apply(
-        () => widget.api.addDayPass(name),
+        () => widget.api.addDayPass(name, paymentMethod: method),
         success: t('Клиент добавлен', 'Customer added'),
       );
       return;
@@ -224,8 +418,10 @@ class _AdminScreenState extends State<AdminScreen> {
         t('Новый месячный абонемент', 'New month membership'),
       );
       if (name == null) return;
+      final method = await _askPaymentMethod();
+      if (method == null) return;
       await _apply(
-        () => widget.api.addMonthPass(name),
+        () => widget.api.addMonthPass(name, paymentMethod: method),
         success: t('Абонемент создан на 1 месяц', '1-month membership created'),
       );
       return;
@@ -260,6 +456,29 @@ class _AdminScreenState extends State<AdminScreen> {
     await _apply(
       () => widget.api.checkInMembership(membership.id),
       success: t('Клиент отмечен', 'Customer checked in'),
+    );
+  }
+
+  Future<String?> _askPaymentMethod() async {
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => _ChoiceDialog(
+        title: t('СПОСОБ ОПЛАТЫ', 'PAYMENT METHOD'),
+        choices: [
+          _Choice(
+            value: 'cash',
+            icon: Icons.payments_outlined,
+            title: t('НАЛИЧНЫЕ', 'CASH'),
+            subtitle: t('Оплата в кассу', 'Paid at the counter'),
+          ),
+          _Choice(
+            value: 'qr',
+            icon: Icons.qr_code_2_outlined,
+            title: 'QR',
+            subtitle: t('Банковский перевод', 'Bank transfer'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -412,7 +631,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     ? _loadingState()
                     : RefreshIndicator(
                         color: BrandPalette.ink,
-                        onRefresh: _load,
+                        onRefresh: _refreshCurrent,
                         child: _body(snapshot),
                       ),
               ),
@@ -484,7 +703,7 @@ class _AdminScreenState extends State<AdminScreen> {
               ? BrandPalette.paperLift
               : BrandPalette.ink;
           return TextButton.icon(
-            onPressed: () => setState(() => _section = index),
+            onPressed: () => _selectSection(index),
             icon: Icon(icons[index], size: 18),
             label: Text(labels[index], style: _mono(10, color: foreground)),
             style: TextButton.styleFrom(
@@ -869,76 +1088,305 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   Widget _income(OperationsSnapshot snapshot) {
-    final values = [
-      snapshot.income.today,
-      snapshot.income.sevenDays,
-      snapshot.income.thirtyDays,
-      snapshot.income.all,
-    ];
-    final labels = [
-      t('СЕГОДНЯ', 'TODAY'),
-      t('7 ДНЕЙ', '7 DAYS'),
-      t('30 ДНЕЙ', '30 DAYS'),
-      t('ВСЕ', 'ALL'),
-    ];
+    final report = _incomeReport;
+    final width = (MediaQuery.of(context).size.width - 58).clamp(140.0, 430.0).toDouble();
+    final filtered = (report?.transactions ?? const <IncomeTransactionRecord>[])
+        .where((transaction) {
+      if (_incomePaymentFilter == 'all') return true;
+      if (_incomePaymentFilter == 'unknown') return transaction.paymentMethod == 'unknown';
+      return transaction.paymentMethod == _incomePaymentFilter;
+    }).toList(growable: false);
+    final maxRevenue = report == null || report.trend.isEmpty
+        ? 0
+        : report.trend.map((point) => point.revenue).fold<int>(0, (a, b) => a > b ? a : b);
 
     return _page([
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: List.generate(labels.length, (index) {
-          final selected = _incomePeriod == index;
-          final foreground = selected
-              ? BrandPalette.paperLift
-              : BrandPalette.ink;
-          return ChoiceChip(
-            label: Text(labels[index], style: _mono(10, color: foreground)),
-            selected: selected,
-            onSelected: (_) => setState(() => _incomePeriod = index),
-            selectedColor: BrandPalette.ink,
-            backgroundColor: BrandPalette.paper,
-            labelStyle: TextStyle(color: foreground),
-            shape: const RoundedRectangleBorder(
-              side: BorderSide(color: BrandPalette.ink),
-            ),
-            showCheckmark: false,
-          );
-        }),
+      Row(
+        children: [
+          Expanded(child: _sectionTitle(t('ДОХОД', 'INCOME'))),
+          IconButton(
+            tooltip: t('Выбрать дату', 'Choose date'),
+            onPressed: _incomeBusy ? null : _chooseIncomeDate,
+            icon: const Icon(Icons.calendar_month_outlined, size: 22),
+          ),
+          IconButton(
+            tooltip: t('Обновить', 'Refresh'),
+            onPressed: _incomeLoading ? null : () => _loadIncomeReport(),
+            icon: const Icon(Icons.refresh, size: 20),
+          ),
+        ],
       ),
-      const SizedBox(height: 28),
-      Text(_money(values[_incomePeriod]), style: _serif(54)),
       const SizedBox(height: 8),
-      Text(labels[_incomePeriod], style: _mono(11)),
-      const SizedBox(height: 30),
-      _sectionTitle(t('ПРОДАЖИ МЕНЮ', 'MENU SALES')),
-      const SizedBox(height: 6),
-      Text(
-        t('Последние 100 подтверждённых заказов', 'Latest 100 confirmed orders'),
-        style: _mono(8.5, color: BrandPalette.inkMuted),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: BrandPalette.paperLift,
+          border: Border.all(color: BrandPalette.rule),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.calendar_today_outlined, size: 18),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t('ВЫБРАННАЯ ДАТА', 'SELECTED DATE'),
+                      style: _mono(8.5, color: BrandPalette.inkMuted)),
+                  const SizedBox(height: 3),
+                  Text(_incomeDateLabel(_incomeDate), style: _serif(22)),
+                ],
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _incomeBusy ? null : _chooseIncomeDate,
+              icon: const Icon(Icons.edit_calendar_outlined, size: 16),
+              label: Text(t('КАЛЕНДАРЬ', 'CALENDAR'), style: _mono(8.5)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: BrandPalette.ink,
+                side: const BorderSide(color: BrandPalette.ink),
+                shape: const RoundedRectangleBorder(),
+              ),
+            ),
+          ],
+        ),
       ),
-      if (snapshot.menuSales.isEmpty)
-        _empty(t('Подтверждённых заказов пока нет.', 'No confirmed menu orders yet.'))
-      else
-        ...snapshot.menuSales.map(_menuSale),
-      const SizedBox(height: 30),
+      const SizedBox(height: 14),
+      Row(
+        children: [
+          Text(t('ТРЕНД ДОХОДА', 'REVENUE TREND'), style: _mono(9)),
+          const Spacer(),
+          _incomeRangeChip(7),
+          const SizedBox(width: 5),
+          _incomeRangeChip(30),
+        ],
+      ),
+      const SizedBox(height: 8),
+      if (_incomeLoading && report == null)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 40),
+          child: Center(child: CircularProgressIndicator(color: BrandPalette.ink)),
+        )
+      else if (_incomeError != null && report == null)
+        _empty(_incomeError!)
+      else if (report != null) ...[
+        _incomeTrendCard(report, maxRevenue),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            SizedBox(
+              width: width,
+              child: _incomeMetric(
+                t('ОБЩИЙ ДОХОД', 'TOTAL REVENUE'),
+                _money(report.total),
+                t('${report.transactionCount} транзакций', '${report.transactionCount} transactions'),
+                emphasis: true,
+              ),
+            ),
+            SizedBox(
+              width: width,
+              child: _incomeMetric(
+                t('НАЛИЧНЫЕ', 'CASH'),
+                _money(report.cash),
+                t('Оплачено наличными', 'Paid in cash'),
+              ),
+            ),
+            SizedBox(
+              width: width,
+              child: _incomeMetric(
+                'QR',
+                _money(report.qr),
+                t('Банковские переводы', 'Bank transfers'),
+              ),
+            ),
+            if (report.unknown > 0)
+              SizedBox(
+                width: width,
+                child: _incomeMetric(
+                  t('НЕ УКАЗАНО', 'UNMARKED'),
+                  _money(report.unknown),
+                  t('Нужно указать способ оплаты', 'Payment method needs review'),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 28),
+        Row(
+          children: [
+            Expanded(child: _sectionTitle(t('ТРАНЗАКЦИИ', 'TRANSACTIONS'))),
+            Text(
+              '${report.transactionCount}',
+              style: _mono(10, color: BrandPalette.inkMuted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            _incomeFilterChip('all', t('ВСЕ', 'ALL')),
+            _incomeFilterChip('cash', t('НАЛИЧНЫЕ', 'CASH')),
+            _incomeFilterChip('qr', 'QR'),
+            _incomeFilterChip('unknown', t('НЕ УКАЗАНО', 'UNMARKED')),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (_incomeBusy)
+          const LinearProgressIndicator(minHeight: 2, color: BrandPalette.ink),
+        if (filtered.isEmpty)
+          _empty(t('За эту дату транзакций нет.', 'No transactions for this date.'))
+        else
+          ...filtered.map(_incomeTransaction),
+        if (report.transactionsTruncated)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              t('Показаны последние 1 000 транзакций за дату.', 'Showing the latest 1,000 transactions for this date.'),
+              style: _mono(8.5, color: BrandPalette.inkMuted),
+            ),
+          ),
+      ],
+      const SizedBox(height: 28),
       _sectionTitle(t('ТАРИФЫ', 'PRICES')),
-      _row(
-        t('ДНЕВНОЙ ПРОПУСК', 'DAY PASS'),
-        '',
-        _money(snapshot.pricing.dayPassVnd),
-      ),
-      _row(
-        t('МЕСЯЧНЫЙ ПРОПУСК', 'MONTH PASS'),
-        '',
-        _money(snapshot.pricing.monthPassVnd),
-      ),
+      _row(t('ДНЕВНОЙ ПРОПУСК', 'DAY PASS'), '', _money(snapshot.pricing.dayPassVnd)),
+      _row(t('МЕСЯЧНЫЙ ПРОПУСК', 'MONTH PASS'), '', _money(snapshot.pricing.monthPassVnd)),
     ]);
   }
 
-  Widget _menuSale(MenuSaleRecord sale) {
-    final timestamp = sale.paidAt ?? sale.createdAt;
+  Widget _incomeRangeChip(int days) {
+    final selected = _incomeTrendDays == days;
+    return TextButton(
+      onPressed: selected || _incomeBusy
+          ? null
+          : () {
+              setState(() {
+                _incomeTrendDays = days;
+                _incomeReport = null;
+              });
+              _loadIncomeReport();
+            },
+      style: TextButton.styleFrom(
+        foregroundColor: selected ? BrandPalette.paperLift : BrandPalette.ink,
+        backgroundColor: selected ? BrandPalette.ink : Colors.transparent,
+        minimumSize: const Size(48, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        shape: const RoundedRectangleBorder(
+          side: BorderSide(color: BrandPalette.ink),
+        ),
+      ),
+      child: Text('${days}D', style: _mono(9, color: selected ? BrandPalette.paperLift : BrandPalette.ink)),
+    );
+  }
+
+  Widget _incomeMetric(
+    String label,
+    String value,
+    String detail, {
+    bool emphasis = false,
+  }) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: emphasis ? BrandPalette.ink : BrandPalette.paperLift,
+        border: Border.all(color: emphasis ? BrandPalette.ink : BrandPalette.rule),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: _mono(8.5, color: emphasis ? BrandPalette.paperDeep : BrandPalette.inkMuted)),
+          const SizedBox(height: 7),
+          Text(value, style: _serif(23, color: emphasis ? BrandPalette.paperLift : BrandPalette.ink)),
+          const SizedBox(height: 3),
+          Text(detail, style: _mono(8, color: emphasis ? BrandPalette.paperDeep : BrandPalette.inkMuted)),
+        ],
+      ),
+    );
+  }
+
+  Widget _incomeTrendCard(IncomeReport report, int maxRevenue) {
+    final points = report.trend;
+    String shortDate(String value) {
+      if (value.length < 10) return value;
+      return '${value.substring(8, 10)}.${value.substring(5, 7)}';
+    }
+
+    final labels = points.isEmpty
+        ? const <String>[]
+        : <String>{
+            shortDate(points.first.date),
+            shortDate(points[points.length ~/ 2].date),
+            shortDate(points.last.date),
+          }.toList(growable: false);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      decoration: BoxDecoration(
+        color: BrandPalette.paperLift,
+        border: Border.all(color: BrandPalette.rule),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                t('ВЫРУЧКА ПО ДНЯМ', 'DAILY REVENUE'),
+                style: _mono(8.5, color: BrandPalette.inkMuted),
+              ),
+              const Spacer(),
+              Text(_money(maxRevenue), style: _mono(8.5)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 150,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _IncomeTrendPainter(points),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: labels.map((label) => Text(label, style: _mono(8, color: BrandPalette.inkMuted))).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _incomeFilterChip(String value, String label) {
+    final selected = _incomePaymentFilter == value;
+    return ChoiceChip(
+      label: Text(label, style: _mono(8.5, color: selected ? BrandPalette.paperLift : BrandPalette.ink)),
+      selected: selected,
+      onSelected: (_) => setState(() => _incomePaymentFilter = value),
+      selectedColor: BrandPalette.ink,
+      backgroundColor: BrandPalette.paperLift,
+      side: const BorderSide(color: BrandPalette.rule),
+      shape: const RoundedRectangleBorder(),
+      showCheckmark: false,
+    );
+  }
+
+  Widget _incomeTransaction(IncomeTransactionRecord transaction) {
+    final isMenu = transaction.transactionType == 'menu_order';
+    final paymentColor = transaction.paymentMethod == 'cash'
+        ? const Color(0xFF39704B)
+        : transaction.paymentMethod == 'qr'
+            ? const Color(0xFF365E86)
+            : const Color(0xFF9A6A28);
+    final paymentLabel = transaction.paymentMethod == 'cash'
+        ? t('НАЛИЧНЫЕ', 'CASH')
+        : transaction.paymentMethod == 'qr'
+            ? 'QR'
+            : t('УКАЗАТЬ', 'SET METHOD');
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 13),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: BrandPalette.rule)),
       ),
@@ -948,58 +1396,155 @@ class _AdminScreenState extends State<AdminScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: BrandPalette.paperDeep,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+                child: Icon(
+                  isMenu ? Icons.local_cafe_outlined : Icons.workspace_premium_outlined,
+                  size: 17,
+                  color: BrandPalette.ink,
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('ORDER ${sale.orderCode}', style: _mono(10)),
-                    const SizedBox(height: 4),
-                    Text(_dateTime(timestamp), style: _mono(8.5, color: BrandPalette.inkMuted)),
-                    if (sale.customerName != null) ...[
+                    Text(
+                      isMenu && transaction.orderCode != null
+                          ? 'ORDER ${transaction.orderCode}'
+                          : transaction.title.toUpperCase(),
+                      style: _mono(9.5),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${_dateTime(transaction.occurredAt)} · ${isMenu ? t('ЗАКАЗ МЕНЮ', 'MENU ORDER') : transaction.title}',
+                      style: _serif(15, color: BrandPalette.inkMuted),
+                    ),
+                    if (transaction.customerName != null) ...[
                       const SizedBox(height: 3),
                       Text(
-                        '${t('КЛИЕНТ', 'CUSTOMER')}: ${sale.customerName}',
-                        style: _mono(8.5, color: BrandPalette.inkMuted),
+                        '${t('КЛИЕНТ', 'CUSTOMER')}: ${transaction.customerName}',
+                        style: _mono(8, color: BrandPalette.inkMuted),
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Text(_money(sale.amountVnd), style: _serif(19)),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(_money(transaction.amountVnd), style: _serif(18)),
+                  const SizedBox(height: 5),
+                  PopupMenuButton<String>(
+                    tooltip: t('Изменить способ оплаты', 'Change payment method'),
+                    enabled: !_incomeBusy,
+                    onSelected: (method) => _updateIncomePaymentMethod(transaction, method),
+                    padding: EdgeInsets.zero,
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'cash',
+                        child: Row(children: [
+                          const Icon(Icons.payments_outlined, size: 17),
+                          const SizedBox(width: 8),
+                          Text(t('НАЛИЧНЫЕ', 'CASH'), style: _mono(9)),
+                        ]),
+                      ),
+                      PopupMenuItem(
+                        value: 'qr',
+                        child: Row(children: [
+                          const Icon(Icons.qr_code_2_outlined, size: 17),
+                          const SizedBox(width: 8),
+                          Text('QR', style: _mono(9)),
+                        ]),
+                      ),
+                    ],
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: paymentColor),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            transaction.paymentMethod == 'cash'
+                                ? Icons.payments_outlined
+                                : transaction.paymentMethod == 'qr'
+                                    ? Icons.qr_code_2_outlined
+                                    : Icons.edit_outlined,
+                            size: 12,
+                            color: paymentColor,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(paymentLabel, style: _mono(7.5, color: paymentColor)),
+                          const SizedBox(width: 2),
+                          Icon(Icons.expand_more, size: 12, color: paymentColor),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              IconButton(
+                tooltip: t('Удалить транзакцию', 'Delete transaction'),
+                onPressed: _incomeBusy ? null : () => _deleteIncomeTransaction(transaction),
+                icon: const Icon(Icons.delete_outline, color: Color(0xFF963E35), size: 19),
+                visualDensity: VisualDensity.compact,
+              ),
             ],
           ),
-          const SizedBox(height: 10),
-          if (sale.items.isEmpty)
-            _row(sale.itemName, '', _money(sale.amountVnd))
-          else
-            for (final item in sale.items)
-              _row(
-                '${item.quantity} × ${item.itemName}',
-                item.selectionSummary ?? '',
-                _money(item.lineTotalVnd),
+          if (transaction.items.isNotEmpty) ...[
+            const SizedBox(height: 9),
+            for (final item in transaction.items)
+              Padding(
+                padding: const EdgeInsets.only(left: 44, bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${item.quantity} × ${item.itemName}${item.selectionSummary == null ? '' : ' · ${item.selectionSummary}'}',
+                        style: _mono(8.5, color: BrandPalette.inkMuted),
+                      ),
+                    ),
+                    Text(_money(item.lineTotalVnd), style: _mono(8.5)),
+                  ],
+                ),
               ),
-          if (sale.promoDiscountVnd > 0)
+          ],
+          if (transaction.promoDiscountVnd > 0)
             Padding(
-              padding: const EdgeInsets.only(top: 7),
+              padding: const EdgeInsets.only(left: 44, top: 2),
               child: Text(
-                '${sale.promoName ?? 'PROMO'} · -${_money(sale.promoDiscountVnd)} · ${t('БЕЗ СКИДКИ', 'BEFORE DISCOUNT')} ${_money(sale.originalAmountVnd)}',
-                style: _mono(8.5, color: BrandPalette.inkMuted),
+                '${t('СКИДКА', 'DISCOUNT')} · -${_money(transaction.promoDiscountVnd)}',
+                style: _mono(8, color: BrandPalette.inkMuted),
               ),
             ),
-          const SizedBox(height: 7),
-          Text(
-            '${t('ПЕРЕВОД', 'PAYMENT REF')}: ${sale.paymentMessage}',
-            style: _mono(8.5, color: BrandPalette.inkMuted),
-          ),
-          Text(
-            '${t('ПОДТВЕРДИЛ', 'CONFIRMED BY')}: ${sale.paidByEmail ?? t('НЕ ЗАПИСАНО', 'NOT RECORDED')}',
-            style: _mono(8.5, color: BrandPalette.inkMuted),
-          ),
+          if (transaction.paymentReference != null || transaction.employeeEmail != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 44, top: 6),
+              child: Text(
+                [
+                  if (transaction.paymentReference != null) '${t('ПЕРЕВОД', 'REF')}: ${transaction.paymentReference}',
+                  if (transaction.employeeEmail != null) '${t('ПРИНЯЛ', 'STAFF')}: ${transaction.employeeEmail}',
+                ].join(' · '),
+                style: _mono(7.5, color: BrandPalette.inkMuted),
+              ),
+            ),
         ],
       ),
     );
   }
+
+  String _incomeDateLabel(DateTime value) =>
+      '${value.day.toString().padLeft(2, '0')}.${value.month.toString().padLeft(2, '0')}.${value.year}';
 
   Future<void> _editPricing(OperationsSnapshot snapshot) async {
     if (_busy) return;
@@ -1435,6 +1980,89 @@ class _AdminScreenState extends State<AdminScreen> {
     if (hours <= 0) return 0;
     return (hours / 24).ceil();
   }
+}
+
+class _IncomeTrendPainter extends CustomPainter {
+  const _IncomeTrendPainter(this.points);
+
+  final List<IncomeTrendPoint> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const left = 4.0;
+    const right = 4.0;
+    const top = 10.0;
+    const bottom = 10.0;
+    final plotWidth = math.max(1.0, size.width - left - right).toDouble();
+    final plotHeight = math.max(1.0, size.height - top - bottom).toDouble();
+    final baseline = top + plotHeight;
+
+    final gridPaint = Paint()
+      ..color = BrandPalette.rule
+      ..strokeWidth = 0.8;
+    for (var index = 0; index < 4; index++) {
+      final y = top + plotHeight * index / 3;
+      canvas.drawLine(Offset(left, y), Offset(size.width - right, y), gridPaint);
+    }
+
+    if (points.isEmpty) return;
+    final maxValue = math.max(
+      1,
+      points.map((point) => point.revenue).fold<int>(0, (a, b) => a > b ? a : b),
+    ).toDouble();
+
+    Offset pointOffset(int index) {
+      final x = points.length <= 1
+          ? left + plotWidth / 2
+          : left + plotWidth * index / (points.length - 1);
+      final ratio = points[index].revenue / maxValue;
+      final y = baseline - plotHeight * ratio;
+      return Offset(x, y);
+    }
+
+    final line = Path();
+    final area = Path();
+    for (var index = 0; index < points.length; index++) {
+      final point = pointOffset(index);
+      if (index == 0) {
+        line.moveTo(point.dx, point.dy);
+        area
+          ..moveTo(point.dx, baseline)
+          ..lineTo(point.dx, point.dy);
+      } else {
+        line.lineTo(point.dx, point.dy);
+        area.lineTo(point.dx, point.dy);
+      }
+    }
+    area
+      ..lineTo(pointOffset(points.length - 1).dx, baseline)
+      ..close();
+
+    final fillPaint = Paint()
+      ..color = const Color(0xFFB18A55).withOpacity(0.15)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(area, fillPaint);
+
+    final linePaint = Paint()
+      ..color = const Color(0xFF9A7849)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(line, linePaint);
+
+    final dotPaint = Paint()
+      ..color = BrandPalette.ink
+      ..style = PaintingStyle.fill;
+    for (var index = 0; index < points.length; index++) {
+      if (points.length > 12 && index % 5 != 0 && index != points.length - 1) continue;
+      canvas.drawCircle(pointOffset(index), 2.6, dotPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _IncomeTrendPainter oldDelegate) =>
+      oldDelegate.points != points;
 }
 
 class _Choice {

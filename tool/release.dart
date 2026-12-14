@@ -37,6 +37,10 @@ Future<void> main(List<String> args) async {
   await _run('node', ['--check', 'worker/security.js']);
   await _run('node', ['--check', 'worker/telegram.js']);
   await _run('node', ['--check', 'worker/menu.js']);
+  await _run('node', ['--check', 'worker/income.js']);
+  await _run('node', ['--check', 'worker/income_dashboard.js']);
+  await _run('node', ['--check', 'worker/income_dashboard_test.mjs']);
+  await _run('node', ['--check', 'worker/casso_webhook.js']);
   await _run('node', ['--check', 'worker/menu_i18n.js']);
   await _run('node', ['--check', 'worker/menu_cart.js']);
   await _run('node', ['--check', 'worker/menu_options.js']);

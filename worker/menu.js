@@ -303,7 +303,7 @@ async function handleCheckoutStaffConfirm(request, env) {
   }
   const result = await markOrderPaid(env, Number(order.id), {
     email: session.email, telegramUserId: null,
-  }, body.checkoutRevision);
+  }, body.checkoutRevision, null, body.method);
   if (result.status !== 'paid') return jsonError('Payment is no longer active. Refresh the order.', 409);
   return json({ ok: true, status: 'paid' });
 }
@@ -316,11 +316,13 @@ async function handleAdminMarkPaid(request, env) {
   if (!id) return jsonError('Order is required.', 400);
   const revision = Number(body?.revision ?? 0);
   if (!Number.isSafeInteger(revision) || revision < 0) return jsonError('Invalid order revision.', 400);
+  const paymentMethod = body?.method == null ? 'qr' : body.method;
+  if (!['cash', 'qr'].includes(paymentMethod)) return jsonError('Invalid payment method.', 400);
 
   const result = await markOrderPaid(env, id, {
     email: session.email,
     telegramUserId: null,
-  }, revision);
+  }, revision, null, paymentMethod);
   if (result.status === 'missing') return jsonError('Order not found.', 404);
   if (result.status === 'expired') return jsonError('Order has expired.', 409);
   if (result.status === 'changed') return jsonError('The cart changed. Refresh and verify the new total before confirming payment.', 409);
@@ -350,15 +352,26 @@ export async function markMenuOrderPaidByTelegram(env, orderId, telegramUserId, 
   }, revision, currentMessage ? {
     ...currentMessage,
     language: admin.language,
-  } : null);
+  } : null, 'qr');
 }
 
-async function markOrderPaid(env, id, actor, revision, currentMessage = null) {
+async function markOrderPaid(env, id, actor, revision, currentMessage = null, paymentMethod = 'qr') {
   const now = nowSeconds();
   const current = await orderForAdmin(env, id);
   if (!current) return { status: 'missing' };
 
   if (current.status === 'paid') {
+    if (
+      current.payment_method === 'unknown' &&
+      ['cash', 'qr'].includes(paymentMethod)
+    ) {
+      await env.evil_space.prepare(`
+        UPDATE menu_orders
+        SET payment_method = ?, payment_method_updated_at = ?, payment_method_updated_by_email = ?
+        WHERE id = ? AND status = 'paid' AND payment_method = 'unknown' AND deleted_at IS NULL
+      `).bind(paymentMethod, now, actor.email, id).run();
+      current.payment_method = paymentMethod;
+    }
     await consumePromoForMenuOrder(env, id, Number(current.paid_at ?? now));
     const paidOrder = adminOrder(current);
     await syncTelegramMenuOrderPaid(env, paidOrder, currentMessage);
@@ -377,10 +390,10 @@ async function markOrderPaid(env, id, actor, revision, currentMessage = null) {
   const result = await env.evil_space
     .prepare(`
       UPDATE menu_orders
-      SET status = 'paid', paid_at = ?, paid_by_email = ?, paid_by_telegram_user_id = ?
+      SET status = 'paid', paid_at = ?, paid_by_email = ?, paid_by_telegram_user_id = ?, payment_method = ?
       WHERE id = ? AND status = 'pending' AND checkout_revision = ?
     `)
-    .bind(now, actor.email, actor.telegramUserId, id, revision)
+    .bind(now, actor.email, actor.telegramUserId, paymentMethod, id, revision)
     .run();
   if (Number(result.meta?.changes ?? 0) < 1) {
     const raced = await orderForAdmin(env, id);
@@ -400,6 +413,7 @@ async function markOrderPaid(env, id, actor, revision, currentMessage = null) {
       status: 'paid',
       paid_at: now,
       paid_by_email: actor.email,
+      payment_method: paymentMethod,
     });
   await syncTelegramMenuOrderPaid(env, paidOrder);
   return { status: 'paid', order: paidOrder };
@@ -412,7 +426,7 @@ async function orderForAdmin(env, id) {
              o.original_amount_vnd, o.promo_eligible_amount_vnd,
              o.promo_discount_vnd, o.promo_grant_id, p.name AS promo_name,
              o.payment_message, o.status, o.created_at, o.expires_at,
-             o.paid_at, o.paid_by_email, o.checkout_revision
+             o.paid_at, o.paid_by_email, o.checkout_revision, o.payment_method
       FROM menu_orders o
       LEFT JOIN customer_promo_grants g ON g.id = o.promo_grant_id
       LEFT JOIN marketing_promotions p ON p.id = g.promotion_id
@@ -432,10 +446,11 @@ async function adminSnapshot(env) {
              o.original_amount_vnd, o.promo_eligible_amount_vnd,
              o.promo_discount_vnd, o.promo_grant_id, p.name AS promo_name,
              o.payment_message, o.status, o.created_at, o.expires_at,
-             o.paid_at, o.paid_by_email, o.checkout_revision
+             o.paid_at, o.paid_by_email, o.checkout_revision, o.payment_method
       FROM menu_orders o
       LEFT JOIN customer_promo_grants g ON g.id = o.promo_grant_id
       LEFT JOIN marketing_promotions p ON p.id = g.promotion_id
+      WHERE o.deleted_at IS NULL
       ORDER BY CASE o.status WHEN 'pending' THEN 0 ELSE 1 END,
                o.created_at DESC, o.id DESC
       LIMIT 100
@@ -636,6 +651,7 @@ function adminOrder(order) {
     expiresAt: order.status === 'pending' ? 0 : Number(order.expires_at),
     paidAt: order.paid_at == null ? null : Number(order.paid_at),
     paidByEmail: order.paid_by_email == null ? null : String(order.paid_by_email),
+    paymentMethod: order.payment_method == null ? 'unknown' : String(order.payment_method),
   };
 }
 

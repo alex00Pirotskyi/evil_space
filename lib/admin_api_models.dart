@@ -280,6 +280,7 @@ class MenuSaleRecord {
     this.paidByEmail,
     this.promoName,
     this.customerName,
+    this.paymentMethod = 'unknown',
   });
 
   final int id;
@@ -294,6 +295,7 @@ class MenuSaleRecord {
   final String? paidByEmail;
   final String? promoName;
   final String? customerName;
+  final String paymentMethod;
   final List<MenuSaleItemRecord> items;
 
   factory MenuSaleRecord.fromJson(Map<String, dynamic> json) {
@@ -316,7 +318,130 @@ class MenuSaleRecord {
       paidByEmail: optionalText('paid_by_email'),
       promoName: optionalText('promo_name'),
       customerName: optionalText('customer_name'),
+      paymentMethod: json['payment_method']?.toString() ?? 'unknown',
       items: _listOf(json['items'], MenuSaleItemRecord.fromJson),
+    );
+  }
+}
+
+class IncomeTransactionRecord {
+  const IncomeTransactionRecord({
+    required this.id,
+    required this.transactionType,
+    required this.title,
+    required this.category,
+    required this.amountVnd,
+    required this.occurredAt,
+    required this.paymentMethod,
+    required this.promoDiscountVnd,
+    required this.items,
+    this.employeeEmail,
+    this.paymentReference,
+    this.orderCode,
+    this.customerName,
+  });
+
+  final int id;
+  final String transactionType;
+  final String title;
+  final String category;
+  final int amountVnd;
+  final int occurredAt;
+  final String paymentMethod;
+  final int promoDiscountVnd;
+  final String? employeeEmail;
+  final String? paymentReference;
+  final String? orderCode;
+  final String? customerName;
+  final List<MenuSaleItemRecord> items;
+
+  factory IncomeTransactionRecord.fromJson(Map<String, dynamic> json) {
+    String? optionalText(String key) {
+      final value = json[key]?.toString().trim();
+      return value == null || value.isEmpty ? null : value;
+    }
+
+    return IncomeTransactionRecord(
+      id: _asInt(json['id']) ?? 0,
+      transactionType: json['transaction_type']?.toString() ?? 'visit',
+      title: json['title']?.toString() ?? '',
+      category: json['category']?.toString() ?? '',
+      amountVnd: _asInt(json['amount_vnd']) ?? 0,
+      occurredAt: _asInt(json['occurred_at']) ?? 0,
+      paymentMethod: json['payment_method']?.toString() ?? 'unknown',
+      promoDiscountVnd: _asInt(json['promo_discount_vnd']) ?? 0,
+      employeeEmail: optionalText('employee_email'),
+      paymentReference: optionalText('payment_reference'),
+      orderCode: optionalText('order_code'),
+      customerName: optionalText('customer_name'),
+      items: _listOf(json['items'], MenuSaleItemRecord.fromJson),
+    );
+  }
+}
+
+class IncomeTrendPoint {
+  const IncomeTrendPoint({
+    required this.date,
+    required this.revenue,
+    required this.transactionCount,
+    required this.cash,
+    required this.qr,
+  });
+
+  final String date;
+  final int revenue;
+  final int transactionCount;
+  final int cash;
+  final int qr;
+
+  factory IncomeTrendPoint.fromJson(Map<String, dynamic> json) {
+    return IncomeTrendPoint(
+      date: json['date']?.toString() ?? '',
+      revenue: _asInt(json['revenue']) ?? 0,
+      transactionCount: _asInt(json['transaction_count']) ?? 0,
+      cash: _asInt(json['cash']) ?? 0,
+      qr: _asInt(json['qr']) ?? 0,
+    );
+  }
+}
+
+class IncomeReport {
+  const IncomeReport({
+    required this.date,
+    required this.days,
+    required this.total,
+    required this.transactionCount,
+    required this.cash,
+    required this.qr,
+    required this.unknown,
+    required this.transactionsTruncated,
+    required this.transactions,
+    required this.trend,
+  });
+
+  final String date;
+  final int days;
+  final int total;
+  final int transactionCount;
+  final int cash;
+  final int qr;
+  final int unknown;
+  final bool transactionsTruncated;
+  final List<IncomeTransactionRecord> transactions;
+  final List<IncomeTrendPoint> trend;
+
+  factory IncomeReport.fromJson(Map<String, dynamic> json) {
+    return IncomeReport(
+      date: json['date']?.toString() ?? '',
+      days: _asInt(json['days']) ?? 7,
+      total: _asInt(json['total']) ?? 0,
+      transactionCount: _asInt(json['transaction_count']) ?? 0,
+      cash: _asInt(json['cash']) ?? 0,
+      qr: _asInt(json['qr']) ?? 0,
+      unknown: _asInt(json['unknown']) ?? 0,
+      transactionsTruncated: json['transactions_truncated'] == true,
+      transactions: _listOf(json['transactions'], IncomeTransactionRecord.fromJson),
+      trend: _listOf(json['trend'], IncomeTrendPoint.fromJson),
     );
   }
 }
