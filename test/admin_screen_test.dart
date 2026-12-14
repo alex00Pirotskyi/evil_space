@@ -54,13 +54,14 @@ void main() {
     await tester.tap(find.text('INCOME'));
     await tester.pumpAndSettle();
 
-    expect(find.text('MENU SALES'), findsOneWidget);
-    await tester.ensureVisible(find.text('2 × Cola'));
+    expect(find.text('TOTAL REVENUE'), findsOneWidget);
+    await tester.ensureVisible(find.text('2 × Latte'));
     expect(find.text('ORDER ABC234'), findsOneWidget);
-    expect(find.text('2 × Cola'), findsOneWidget);
+    expect(find.text('2 × Latte'), findsOneWidget);
     expect(find.textContaining('EVIL ABC234'), findsOneWidget);
     expect(find.textContaining('staff@evils.space'), findsOneWidget);
     expect(find.textContaining('Test customer'), findsOneWidget);
+    expect(find.text('QR'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -92,6 +93,54 @@ void main() {
 
 
 class SalesAdminApi extends AdminApi {
+  @override
+  Future<IncomeReport> incomeReport({required String date, int days = 7}) async =>
+      IncomeReport.fromJson({
+        'date': date,
+        'days': days,
+        'total': 60000,
+        'transaction_count': 1,
+        'cash': 0,
+        'qr': 60000,
+        'unknown': 0,
+        'transactions_truncated': false,
+        'transactions': [
+          {
+            'id': 7,
+            'transaction_type': 'menu_order',
+            'title': '2 × Latte',
+            'category': 'menu',
+            'amount_vnd': 60000,
+            'occurred_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            'payment_method': 'qr',
+            'employee_email': 'staff@evils.space',
+            'payment_reference': 'EVIL ABC234',
+            'order_code': 'ABC234',
+            'customer_name': 'Test customer',
+            'promo_discount_vnd': 0,
+            'items': [
+              {
+                'item_name': 'Latte',
+                'quantity': 2,
+                'unit_price_vnd': 30000,
+                'line_total_vnd': 60000,
+                'selection_summary': 'Large',
+              },
+            ],
+          },
+        ],
+        'trend': [
+          for (var index = 0; index < days; index++)
+            {
+              'date': '2026-12-${(8 + index).toString().padLeft(2, '0')}',
+              'revenue': index == days - 1 ? 60000 : 0,
+              'transaction_count': index == days - 1 ? 1 : 0,
+              'cash': 0,
+              'qr': index == days - 1 ? 60000 : 0,
+            },
+        ],
+      });
+
   @override
   Future<OperationsSnapshot> operations() async => OperationsSnapshot.fromJson({
     'income': {'today': 60000, 'seven_days': 60000, 'thirty_days': 60000, 'all': 60000},
