@@ -194,7 +194,7 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
     );
     if (!mounted || selected == null) return;
-    setState(() => _incomeDate = selected);
+    setState(() {\n      _incomeDate = selected;\n      _incomeReport = null;\n    });
     await _loadIncomeReport();
   }
 
@@ -1087,7 +1087,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Widget _income(OperationsSnapshot snapshot) {
     final report = _incomeReport;
-    final width = (MediaQuery.of(context).size.width - 58).clamp(140.0, 430.0);
+    final width = (MediaQuery.of(context).size.width - 58).clamp(140.0, 430.0).toDouble();
     final filtered = (report?.transactions ?? const <IncomeTransactionRecord>[])
         .where((transaction) {
       if (_incomePaymentFilter == 'all') return true;
@@ -1096,7 +1096,7 @@ class _AdminScreenState extends State<AdminScreen> {
     }).toList(growable: false);
     final maxRevenue = report == null || report.trend.isEmpty
         ? 0
-        : report.trend.map((point) => point.revenue).fold<int>(0, math.max);
+        : report.trend.map((point) => point.revenue).fold<int>(0, (a, b) => a > b ? a : b);
 
     return _page([
       Row(
