@@ -439,23 +439,6 @@ async function latestDeviceId(env, customerId) {
   return row?.device_id == null ? null : String(row.device_id);
 }
 
-function normalizeLanguage(value) {
-  const language = String(value ?? '').toLowerCase();
-  return language === 'ru' || language === 'vi' ? language : 'en';
-}
-
-function formatVnd(value) {
-  return `${Number(value).toLocaleString('en-US')} VND`;
-}
-
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
 function isSameOrigin(request, url) {
   const origin = request.headers.get('Origin');
   return !origin || origin === url.origin;
