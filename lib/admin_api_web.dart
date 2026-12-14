@@ -185,12 +185,12 @@ class AdminApi {
     return _operation('POST', '/api/admin/promotions/delete', {'id': id});
   }
 
-  Future<OperationsSnapshot> addDayPass(String name) async {
-    return _operation('POST', '/api/admin/day-pass', {'name': name});
+  Future<OperationsSnapshot> addDayPass(String name, {required String paymentMethod}) async {
+    return _operation('POST', '/api/admin/day-pass', {'name': name, 'paymentMethod': paymentMethod});
   }
 
-  Future<OperationsSnapshot> addMonthPass(String name) async {
-    return _operation('POST', '/api/admin/month-new', {'name': name});
+  Future<OperationsSnapshot> addMonthPass(String name, {required String paymentMethod}) async {
+    return _operation('POST', '/api/admin/month-new', {'name': name, 'paymentMethod': paymentMethod});
   }
 
   Future<OperationsSnapshot> checkInMembership(int membershipId) async {
