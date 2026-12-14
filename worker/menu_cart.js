@@ -5,6 +5,7 @@ import {
   resolvePromoForCart,
 } from './promo_engine.js';
 import { orderingMenuOptions, resolveMenuSelection, selectionSignature } from './menu_options.js';
+import { notifyAdminsCartOrder } from './menu_telegram_notifications.js';
 
 const CUSTOMER_SESSION_COOKIE = '__Host-evil_customer_session';
 const MAX_LINES = 20;
@@ -214,11 +215,9 @@ async function writeCartOrder(request, env, ctx, updating) {
   }
   const saved = await env.evil_space.prepare('SELECT id FROM menu_orders WHERE public_token_hash = ?')
     .bind(tokenHash).first();
-  const notification = notifyAdminsCartOrder(env, { id: Number(saved.id), orderCode,
+  await notifyAdminsCartOrder(env, { id: Number(saved.id), orderCode,
     paymentMessage, amountVnd, originalAmountVnd, promoDiscountVnd: promo?.discountVnd ?? 0,
     promoName: promo?.name ?? null, lines, updated: !!order, revision: Number(order?.checkout_revision ?? -1) + 1 });
-  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(notification);
-  else notification.catch(error => console.error('Cart notification failed', safeError(error)));
   return json({ok: true, order: responseOrder}, order ? 200 : 201);
 }
 
