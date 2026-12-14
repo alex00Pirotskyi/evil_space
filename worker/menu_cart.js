@@ -346,7 +346,7 @@ async function loadTrustedCart(env, requestedItems) {
   return { lines, catalogId, originalAmountVnd };
 }
 
-export function cleanPublicToken(value) {
+function cleanPublicToken(value) {
   const text = typeof value === 'string' ? value.trim() : '';
   if (text.length < 32 || text.length > 256 || !/^[A-Za-z0-9_-]+$/.test(text)) return '';
   return text;
@@ -373,7 +373,7 @@ function cleanBankBin(value) {
   return /^\d{6}$/.test(text) ? text : '';
 }
 
-function normalizeCartInput(body) {
+export function normalizeCartInput(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { error: 'Invalid cart.' };
   }
