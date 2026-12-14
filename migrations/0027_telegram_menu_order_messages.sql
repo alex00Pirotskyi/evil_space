@@ -10,3 +10,6 @@ CREATE TABLE IF NOT EXISTS telegram_menu_order_messages (
 
 CREATE INDEX IF NOT EXISTS idx_telegram_menu_order_messages_order
   ON telegram_menu_order_messages(order_id);
+
+CREATE INDEX IF NOT EXISTS idx_menu_orders_status_paid_at
+  ON menu_orders(status, paid_at);
