@@ -12,17 +12,19 @@ class AdminPortal extends StatefulWidget {
     super.key,
     required this.onExit,
     required this.initialLanguageCode,
+    this.api,
   });
 
   final VoidCallback onExit;
   final String initialLanguageCode;
+  final AdminApi? api;
 
   @override
   State<AdminPortal> createState() => _AdminPortalState();
 }
 
 class _AdminPortalState extends State<AdminPortal> {
-  final _api = AdminApi();
+  late final AdminApi _api = widget.api ?? AdminApi();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
