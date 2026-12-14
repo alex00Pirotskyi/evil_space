@@ -150,71 +150,21 @@ class _AdminPortalState extends State<AdminPortal> {
     );
   }
 
-  Future<String?> _askSuperPassword(AdminAccount admin) async {
-    final controller = TextEditingController();
-    final result = await showDialog<String>(
+  Future<String?> _askSuperPassword(AdminAccount admin) {
+    return showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: BrandPalette.paper,
-        shape: const RoundedRectangleBorder(),
-        title: Text(t('УДАЛИТЬ АДМИНИСТРАТОРА?', 'DELETE ADMIN?'), style: _serif(23)),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(admin.email, style: _mono(10)),
-              const SizedBox(height: 10),
-              Text(
-                t(
-                  'Доступ этого администратора будет удалён. Для подтверждения введите суперпароль.',
-                  'This administrator will lose access. Enter the super password to confirm.',
-                ),
-                style: _serif(16, color: BrandPalette.inkMuted, height: 1.3),
-              ),
-              const SizedBox(height: 18),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                obscureText: true,
-                onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-                decoration: InputDecoration(
-                  labelText: t('СУПЕРПАРОЛЬ', 'SUPER PASSWORD'),
-                  labelStyle: _mono(9),
-                  border: const OutlineInputBorder(borderRadius: BorderRadius.zero),
-                  enabledBorder: const OutlineInputBorder(
-                    borderSide: BorderSide(color: BrandPalette.ink),
-                    borderRadius: BorderRadius.zero,
-                  ),
-                  focusedBorder: const OutlineInputBorder(
-                    borderSide: BorderSide(color: BrandPalette.ink, width: 2),
-                    borderRadius: BorderRadius.zero,
-                  ),
-                ),
-              ),
-            ],
-          ),
+      builder: (_) => _SuperPasswordDialog(
+        email: admin.email,
+        title: t('УДАЛИТЬ АДМИНИСТРАТОРА?', 'DELETE ADMIN?'),
+        description: t(
+          'Доступ этого администратора будет удалён. Для подтверждения введите суперпароль.',
+          'This administrator will lose access. Enter the super password to confirm.',
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(t('ОТМЕНА', 'CANCEL'), style: _mono(9.5)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            style: FilledButton.styleFrom(
-              backgroundColor: BrandPalette.ink,
-              foregroundColor: BrandPalette.paperLift,
-              shape: const RoundedRectangleBorder(),
-            ),
-            child: Text(t('УДАЛИТЬ', 'DELETE'), style: _mono(9.5, color: BrandPalette.paperLift)),
-          ),
-        ],
+        passwordLabel: t('СУПЕРПАРОЛЬ', 'SUPER PASSWORD'),
+        cancelLabel: t('ОТМЕНА', 'CANCEL'),
+        deleteLabel: t('УДАЛИТЬ', 'DELETE'),
       ),
     );
-    controller.dispose();
-    return result;
   }
 
   Future<void> _showAdmins() async {
@@ -917,6 +867,97 @@ class _TelegramAdminDialogState extends State<_TelegramAdminDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(t('ЗАКРЫТЬ', 'CLOSE'), style: _mono(9.5)),
+        ),
+      ],
+    );
+  }
+}
+
+
+class _SuperPasswordDialog extends StatefulWidget {
+  const _SuperPasswordDialog({
+    required this.email,
+    required this.title,
+    required this.description,
+    required this.passwordLabel,
+    required this.cancelLabel,
+    required this.deleteLabel,
+  });
+
+  final String email;
+  final String title;
+  final String description;
+  final String passwordLabel;
+  final String cancelLabel;
+  final String deleteLabel;
+
+  @override
+  State<_SuperPasswordDialog> createState() => _SuperPasswordDialogState();
+}
+
+class _SuperPasswordDialogState extends State<_SuperPasswordDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: BrandPalette.paper,
+      shape: const RoundedRectangleBorder(),
+      title: Text(widget.title, style: _serif(23)),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.email, style: _mono(10)),
+            const SizedBox(height: 10),
+            Text(
+              widget.description,
+              style: _serif(16, color: BrandPalette.inkMuted, height: 1.3),
+            ),
+            const SizedBox(height: 18),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              obscureText: true,
+              onSubmitted: (value) => Navigator.of(context).pop(value),
+              decoration: InputDecoration(
+                labelText: widget.passwordLabel,
+                labelStyle: _mono(9),
+                border: const OutlineInputBorder(borderRadius: BorderRadius.zero),
+                enabledBorder: const OutlineInputBorder(
+                  borderSide: BorderSide(color: BrandPalette.ink),
+                  borderRadius: BorderRadius.zero,
+                ),
+                focusedBorder: const OutlineInputBorder(
+                  borderSide: BorderSide(color: BrandPalette.ink, width: 2),
+                  borderRadius: BorderRadius.zero,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.cancelLabel, style: _mono(9.5)),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          style: FilledButton.styleFrom(
+            backgroundColor: BrandPalette.ink,
+            foregroundColor: BrandPalette.paperLift,
+            shape: const RoundedRectangleBorder(),
+          ),
+          child: Text(widget.deleteLabel, style: _mono(9.5, color: BrandPalette.paperLift)),
         ),
       ],
     );
