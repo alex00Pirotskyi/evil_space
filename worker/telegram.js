@@ -10,6 +10,7 @@ import {
   visitTimestampForServiceDay,
 } from './booking_rules.js';
 import { resolvePricing } from './pricing.js';
+import { incomeBetween, incomeTotals } from './income.js';
 const SESSION_COOKIE = '__Host-evil_admin_session';
 const BOT_USERNAME = 'CoworkingEvilAdminBot';
 const ADMIN_LINK_TTL = 10 * 60;
@@ -1524,21 +1525,16 @@ async function sendIncome(env, admin, chatId) {
   const { start, end } = nhaTrangDayBounds(now);
   const seven = start - 6 * 86400;
   const thirty = start - 29 * 86400;
-  const row = await env.evil_space
-    .prepare(`
-      SELECT
-        COALESCE(SUM(CASE WHEN created_at >= ? AND created_at < ? THEN amount ELSE 0 END), 0) AS today,
-        COALESCE(SUM(CASE WHEN created_at >= ? THEN amount ELSE 0 END), 0) AS seven,
-        COALESCE(SUM(CASE WHEN created_at >= ? THEN amount ELSE 0 END), 0) AS thirty,
-        COALESCE(SUM(amount), 0) AS total
-      FROM visits
-    `)
-    .bind(start, end, seven, thirty)
-    .first();
+  const row = await incomeTotals(env, {
+    start,
+    end,
+    sevenDaysStart: seven,
+    thirtyDaysStart: thirty,
+  });
   return sendText(
     env,
     chatId,
-    `💰 <b>${tr(lang, 'income')}</b>\n\n${tr(lang, 'today')}: <b>${formatMoney(row?.today)}</b>\n7: <b>${formatMoney(row?.seven)}</b>\n30: <b>${formatMoney(row?.thirty)}</b>\nALL: <b>${formatMoney(row?.total)}</b>`,
+    `💰 <b>${tr(lang, 'income')}</b>\n\n${tr(lang, 'today')}: <b>${formatMoney(row.today)}</b>\n7: <b>${formatMoney(row.seven)}</b>\n30: <b>${formatMoney(row.thirty)}</b>\nALL: <b>${formatMoney(row.all)}</b>`,
     adminMenuKeyboard(lang),
     true,
   );
@@ -1999,17 +1995,19 @@ async function customerTelegramForBooking(env, bookingId) {
 async function todaySummary(env) {
   const now = nowSeconds();
   const { today, tomorrow, end } = bookingWindow(now);
-  const row = await env.evil_space
-    .prepare(`
-      SELECT
-        COALESCE((SELECT total_desks FROM site_state WHERE id = 1), 10) AS total,
-        (SELECT COUNT(*) FROM visits WHERE created_at >= ? AND created_at < ?) AS occupied,
-        (SELECT COUNT(*) FROM booking_requests WHERE status IN ('new', 'accepted') AND service_day = ?) AS bookings_today,
-        (SELECT COUNT(*) FROM booking_requests WHERE status IN ('new', 'accepted') AND service_day = ?) AS bookings_tomorrow,
-        COALESCE((SELECT SUM(amount) FROM visits WHERE created_at >= ? AND created_at < ?), 0) AS income
-    `)
-    .bind(today, tomorrow, today, tomorrow, today, tomorrow)
-    .first();
+  const [row, income] = await Promise.all([
+    env.evil_space
+      .prepare(`
+        SELECT
+          COALESCE((SELECT total_desks FROM site_state WHERE id = 1), 10) AS total,
+          (SELECT COUNT(*) FROM visits WHERE created_at >= ? AND created_at < ?) AS occupied,
+          (SELECT COUNT(*) FROM booking_requests WHERE status IN ('new', 'accepted') AND service_day = ?) AS bookings_today,
+          (SELECT COUNT(*) FROM booking_requests WHERE status IN ('new', 'accepted') AND service_day = ?) AS bookings_tomorrow
+      `)
+      .bind(today, tomorrow, today, tomorrow)
+      .first(),
+    incomeBetween(env, today, tomorrow),
+  ]);
   const bookingsToday = Math.max(0, Number(row?.bookings_today ?? 0));
   const bookingsTomorrow = Math.max(0, Number(row?.bookings_tomorrow ?? 0));
   return {
@@ -2018,7 +2016,7 @@ async function todaySummary(env) {
     bookings: bookingsToday + bookingsTomorrow,
     bookingsToday,
     bookingsTomorrow,
-    income: Math.max(0, Number(row?.income ?? 0)),
+    income: Math.max(0, Number(income ?? 0)),
     tomorrowFree: Math.max(0, Number(row?.total ?? 10) - Number((await serviceDayCapacity(env, tomorrow)).occupied ?? 0)),
     end,
   };
