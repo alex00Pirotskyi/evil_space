@@ -10,4 +10,5 @@ const prepared=menu.groups.filter(g=>!['coworking','drinks','snacks'].includes(g
 const actual=Object.fromEntries(prepared.map(i=>[i.id,i.options?.find(o=>o.id==='size')?Object.fromEntries(i.options.find(o=>o.id==='size').values.map(v=>[v.id,i.priceVnd+v.priceDeltaVnd])):{single:i.priceVnd}]));
 assert.equal(prepared.length,41);
 assert.deepEqual(actual,expected);
+assert.deepEqual(prepared.find(i=>i.id==='halva-latte').description,{"en":"Latte with natural halva at the bottom and natural halva crumbles on top. Contains sesame and milk.","ru":"Латте с натуральной халвой на дне и крошкой натуральной халвы сверху. Содержит кунжут и молоко.","vi":"Latte với halva tự nhiên ở đáy ly và vụn halva tự nhiên rắc bên trên. Có chứa mè và sữa."});
 console.log('Verified all 41 prepared drinks and 69 size/price variants on the public API.');

@@ -15,6 +15,10 @@ active,version,source=db.execute('SELECT id,version,source_json FROM menu_catalo
 assert active!=old_catalog and version==44
 groups=json.loads(source)['groups']
 approved=json.loads((root/'docs/menu.json').read_text())
+# Compare the historical v2 catalog independently of the later copy-only revision.
+historical_halva=next(i for g in groups for i in g['items'] if i['id']=='halva-latte')
+approved_halva=next(i for g in approved['groups'] for i in g['items'] if i['id']=='halva-latte')
+approved_halva['description']=historical_halva['description']
 assert groups==approved['groups']
 assert groups[0]['id']=='coworking'
 retained={'coworking','drinks','snacks'}

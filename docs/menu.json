@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "groups": [
     {
       "id": "coworking",
@@ -796,9 +796,9 @@
           },
           "priceVnd": 100000,
           "description": {
-            "en": "Evil Space signature · Premium latte with tahini, honey, halva and cream cheese",
-            "ru": "Фирменный напиток Evil Space · Премиальный латте с тахини, мёдом, халвой и крем-чизом",
-            "vi": "Đồ uống đặc trưng Evil Space · Latte cao cấp với tahini, mật ong, halva và kem phô mai"
+            "en": "Latte with natural halva at the bottom and natural halva crumbles on top. Contains sesame and milk.",
+            "ru": "Латте с натуральной халвой на дне и крошкой натуральной халвы сверху. Содержит кунжут и молоко.",
+            "vi": "Latte với halva tự nhiên ở đáy ly và vụn halva tự nhiên rắc bên trên. Có chứa mè và sữa."
           },
           "enabled": true,
           "options": [
