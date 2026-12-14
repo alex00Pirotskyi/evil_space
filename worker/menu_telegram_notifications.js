@@ -168,6 +168,54 @@ export async function syncTelegramMenuOrderPaid(
     }
   }
 
+  if (messages.size === 0 && storedMessages.length === 0) {
+    const links = await env.evil_space
+      .prepare(`
+        SELECT atl.telegram_chat_id, atl.language
+        FROM admin_telegram_links atl
+        JOIN admins a ON a.id = atl.admin_id
+        WHERE a.status = 'approved'
+          AND atl.notifications_enabled = 1
+          AND atl.purchase_notifications = 1
+      `)
+      .all();
+
+    await Promise.all(
+      (links.results ?? []).map(async (link) => {
+        const language = normalizeLanguage(link.language);
+        try {
+          const sent = await telegramApi(env, 'sendMessage', {
+            chat_id: link.telegram_chat_id,
+            text: paidOrderCopy(language, order),
+            parse_mode: 'HTML',
+          });
+          const messageId = Number(sent?.result?.message_id ?? 0);
+          if (Number.isSafeInteger(messageId) && messageId > 0) {
+            const now = nowSeconds();
+            await env.evil_space
+              .prepare(`
+                INSERT OR IGNORE INTO telegram_menu_order_messages
+                  (order_id, telegram_chat_id, telegram_message_id, language, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+              `)
+              .bind(
+                Number(order.id),
+                String(link.telegram_chat_id),
+                messageId,
+                language,
+                now,
+                now,
+              )
+              .run();
+          }
+        } catch (error) {
+          console.error('Telegram paid-order fallback notification failed', safeError(error));
+        }
+      }),
+    );
+    return;
+  }
+
   await Promise.all(
     [...messages.values()].map(async (message) => {
       try {
