@@ -120,6 +120,187 @@ class _AdminScreenState extends State<AdminScreen> {
     }
   }
 
+  void _selectSection(int index) {
+    setState(() => _section = index);
+    if (index == 3) _loadIncomeReport();
+  }
+
+  Future<void> _refreshCurrent() async {
+    await _load();
+    if (_section == 3) await _loadIncomeReport();
+  }
+
+  String _incomeDateKey(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-'
+      '${value.month.toString().padLeft(2, '0')}-'
+      '${value.day.toString().padLeft(2, '0')}';
+
+  Future<void> _loadIncomeReport({bool silent = false}) async {
+    if (!silent && mounted) {
+      setState(() {
+        _incomeLoading = true;
+        _incomeError = null;
+      });
+    }
+    try {
+      final report = await widget.api.incomeReport(
+        date: _incomeDateKey(_incomeDate),
+        days: _incomeTrendDays,
+      ).timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      setState(() {
+        _incomeReport = report;
+        _incomeLoading = false;
+        _incomeError = null;
+      });
+    } on TimeoutException {
+      if (!mounted || silent) return;
+      setState(() {
+        _incomeLoading = false;
+        _incomeError = t('Доход загружается слишком долго.', 'Income report timed out.');
+      });
+    } on AdminApiException catch (error) {
+      if (!mounted || silent) return;
+      setState(() {
+        _incomeLoading = false;
+        _incomeError = error.message;
+      });
+    } catch (_) {
+      if (!mounted || silent) return;
+      setState(() {
+        _incomeLoading = false;
+        _incomeError = t('Не удалось загрузить доход.', 'Could not load income report.');
+      });
+    }
+  }
+
+  Future<void> _chooseIncomeDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _incomeDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      helpText: t('ВЫБЕРИТЕ ДАТУ', 'SELECT DATE'),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: Theme.of(context).colorScheme.copyWith(
+            primary: BrandPalette.ink,
+            onPrimary: BrandPalette.paperLift,
+            surface: BrandPalette.paperLift,
+            onSurface: BrandPalette.ink,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (!mounted || selected == null) return;
+    setState(() => _incomeDate = selected);
+    await _loadIncomeReport();
+  }
+
+  Future<void> _updateIncomePaymentMethod(
+    IncomeTransactionRecord transaction,
+    String method,
+  ) async {
+    if (_incomeBusy || transaction.paymentMethod == method) return;
+    setState(() => _incomeBusy = true);
+    try {
+      await widget.api.updateIncomeTransactionPaymentMethod(
+        transactionType: transaction.transactionType,
+        id: transaction.id,
+        paymentMethod: method,
+      );
+      await Future.wait([_load(silent: true), _loadIncomeReport(silent: true)]);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Способ оплаты обновлён.', 'Payment method updated.'))),
+      );
+    } on AdminApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Не удалось обновить оплату.', 'Could not update payment method.'))),
+      );
+    } finally {
+      if (mounted) setState(() => _incomeBusy = false);
+    }
+  }
+
+  Future<void> _deleteIncomeTransaction(
+    IncomeTransactionRecord transaction,
+  ) async {
+    if (_incomeBusy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: BrandPalette.paper,
+        shape: const RoundedRectangleBorder(),
+        title: Text(t('УДАЛИТЬ ТРАНЗАКЦИЮ?', 'DELETE TRANSACTION?'), style: _serif(25)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(transaction.title, style: _serif(19)),
+            const SizedBox(height: 5),
+            Text(
+              '${_dateTime(transaction.occurredAt)} · ${_money(transaction.amountVnd)}',
+              style: _mono(9.5, color: BrandPalette.inkMuted),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              t(
+                'Транзакция исчезнет из дохода. Запись об удалении останется в журнале аудита.',
+                'This transaction will be removed from income. Its deletion will remain in the audit log.',
+              ),
+              style: _serif(15, color: BrandPalette.inkMuted, height: 1.3),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(t('ОТМЕНА', 'CANCEL'), style: _mono(9.5)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF963E35),
+              foregroundColor: Colors.white,
+              shape: const RoundedRectangleBorder(),
+            ),
+            child: Text(t('УДАЛИТЬ', 'DELETE'), style: _mono(9.5, color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _incomeBusy = true);
+    try {
+      await widget.api.deleteIncomeTransaction(
+        transactionType: transaction.transactionType,
+        id: transaction.id,
+      );
+      await Future.wait([_load(silent: true), _loadIncomeReport(silent: true)]);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Транзакция удалена из дохода.', 'Transaction removed from income.'))),
+      );
+    } on AdminApiException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(t('Не удалось удалить транзакцию.', 'Could not delete transaction.'))),
+      );
+    } finally {
+      if (mounted) setState(() => _incomeBusy = false);
+    }
+  }
+
   Future<void> _apply(
     Future<OperationsSnapshot> Function() action, {
     String? success,
