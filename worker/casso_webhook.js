@@ -111,6 +111,7 @@ export async function applyTransaction(env, transaction, provider = 'casso') {
         UPDATE menu_orders
         SET status = 'paid',
             paid_at = ?,
+            payment_method = 'qr',
             payment_provider = ?,
             payment_transaction_id = ?,
             payment_bank_reference = ?,
