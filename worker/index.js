@@ -1,6 +1,11 @@
 import { serviceDayForOffset, serviceDayFromDateKey } from './booking_rules.js';
 import { incomeTotals } from './income.js';
 import {
+  deleteIncomeTransaction,
+  getIncomeReport,
+  updateIncomeTransactionPaymentMethod,
+} from './income_dashboard.js';
+import {
   DEFAULT_DAY_PASS_VND,
   listPromotions,
   pricingSnapshot,
@@ -68,6 +73,17 @@ export default {
       }
       if (request.method === 'GET' && url.pathname === '/api/admin/operations') {
         return handleOperations(request, env);
+      }
+      if (request.method === 'GET' && url.pathname === '/api/admin/income') {
+        return handleIncomeReport(request, url, env);
+      }
+      if (request.method === 'POST' && url.pathname === '/api/admin/income/payment-method') {
+        if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
+        return handleIncomePaymentMethod(request, env);
+      }
+      if (request.method === 'POST' && url.pathname === '/api/admin/income/delete') {
+        if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
+        return handleIncomeDelete(request, env);
       }
       if (request.method === 'POST' && url.pathname === '/api/admin/pricing') {
         if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
@@ -507,6 +523,66 @@ async function handleDeleteAdmin(request, env) {
   );
 }
 
+async function handleIncomeReport(request, url, env) {
+  const session = await authenticatedAdmin(request, env);
+  if (!session) return jsonError('Sign in required.', 401);
+  const report = await getIncomeReport(
+    env,
+    url.searchParams.get('date'),
+    url.searchParams.get('days'),
+  );
+  if (report.status === 'invalid_date') return jsonError('Invalid income date.', 400);
+  return json({ok: true, report});
+}
+
+async function handleIncomePaymentMethod(request, env) {
+  const session = await authenticatedAdmin(request, env);
+  if (!session) return jsonError('Sign in required.', 401);
+  const body = await readJson(request);
+  const transactionType = typeof body?.transactionType === 'string' ? body.transactionType : '';
+  const id = toPositiveInt(body?.id);
+  const paymentMethod = cleanIncomePaymentMethod(body?.paymentMethod);
+  if (!id || !transactionType || !['cash', 'qr'].includes(paymentMethod)) {
+    return jsonError('Invalid income transaction payment method.', 400);
+  }
+  const result = await updateIncomeTransactionPaymentMethod(env, {
+    transactionType,
+    id,
+    paymentMethod,
+    actorEmail: session.email,
+  });
+  if (result.status === 'missing') return jsonError('Transaction not found.', 404);
+  if (result.status === 'deleted') return jsonError('This transaction has been deleted.', 409);
+  if (result.status === 'not_income') return jsonError('This transaction is not a paid income record.', 409);
+  if (result.status === 'changed') return jsonError('Transaction changed. Refresh and try again.', 409);
+  if (result.status === 'invalid') return jsonError('Invalid transaction or payment method.', 400);
+  return json({ok: true, changed: result.status !== 'unchanged'});
+}
+
+async function handleIncomeDelete(request, env) {
+  const session = await authenticatedAdmin(request, env);
+  if (!session) return jsonError('Sign in required.', 401);
+  const body = await readJson(request);
+  const transactionType = typeof body?.transactionType === 'string' ? body.transactionType : '';
+  const id = toPositiveInt(body?.id);
+  if (!id || !transactionType) return jsonError('Invalid income transaction.', 400);
+  const result = await deleteIncomeTransaction(env, {
+    transactionType,
+    id,
+    actorEmail: session.email,
+  });
+  if (result.status === 'missing') return jsonError('Transaction not found.', 404);
+  if (result.status === 'deleted') return jsonError('This transaction has already been deleted.', 409);
+  if (result.status === 'not_income') return jsonError('This transaction is not a paid income record.', 409);
+  if (result.status === 'changed') return jsonError('Transaction changed. Refresh and try again.', 409);
+  if (result.status === 'invalid') return jsonError('Invalid income transaction.', 400);
+  return json({ok: true, deleted: true});
+}
+
+function cleanIncomePaymentMethod(value) {
+  return value === 'cash' || value === 'qr' ? value : 'unknown';
+}
+
 async function handleOperations(request, env) {
   const session = await authenticatedAdmin(request, env);
   if (!session) return jsonError('Sign in required.', 401);
@@ -627,6 +703,7 @@ async function handleDayPass(request, env) {
   const body = await readJson(request);
   const name = cleanText(body?.name, MAX_NAME_LENGTH);
   if (!name) return jsonError('Name is required.', 400);
+  const paymentMethod = cleanIncomePaymentMethod(body?.paymentMethod);
 
   const now = nowSeconds();
   const customer = await ensureCustomer(env, { name });
@@ -634,10 +711,10 @@ async function handleDayPass(request, env) {
   await env.evil_space
     .prepare(`
       INSERT INTO visits
-        (name, kind, membership_id, amount, created_at, created_by_email, customer_id)
-      VALUES (?, 'day', NULL, ?, ?, ?, ?)
+        (name, kind, membership_id, amount, created_at, created_by_email, customer_id, payment_method)
+      VALUES (?, 'day', NULL, ?, ?, ?, ?, ?)
     `)
-    .bind(name, pricing.dayPassVnd, now, session.email, customer.id)
+    .bind(name, pricing.dayPassVnd, now, session.email, customer.id, paymentMethod)
     .run();
 
   return json({ ok: true, snapshot: await operationsSnapshot(env) }, 201);
@@ -649,6 +726,7 @@ async function handleNewMonth(request, env) {
   const body = await readJson(request);
   const name = cleanText(body?.name, MAX_NAME_LENGTH);
   if (!name) return jsonError('Name is required.', 400);
+  const paymentMethod = cleanIncomePaymentMethod(body?.paymentMethod);
 
   const now = nowSeconds();
   const customer = await ensureCustomer(env, { name });
@@ -678,10 +756,10 @@ async function handleNewMonth(request, env) {
   await env.evil_space
     .prepare(`
       INSERT INTO visits
-        (name, kind, membership_id, amount, created_at, created_by_email, customer_id)
-      VALUES (?, 'month', ?, ?, ?, ?, ?)
+        (name, kind, membership_id, amount, created_at, created_by_email, customer_id, payment_method)
+      VALUES (?, 'month', ?, ?, ?, ?, ?, ?)
     `)
-    .bind(name, membership.id, pricing.monthPassVnd, now, session.email, customer.id)
+    .bind(name, membership.id, pricing.monthPassVnd, now, session.email, customer.id, paymentMethod)
     .run();
 
   return json({ ok: true, snapshot: await operationsSnapshot(env) }, 201);
@@ -959,7 +1037,7 @@ async function operationsSnapshot(env) {
       .prepare(`
         SELECT id, name, kind, amount, created_at, customer_id
         FROM visits
-        WHERE created_at >= ? AND created_at < ?
+        WHERE created_at >= ? AND created_at < ? AND deleted_at IS NULL
         ORDER BY created_at DESC, id DESC
       `)
       .bind(start, end)
@@ -1030,7 +1108,7 @@ AND (status = 'new' OR (status = 'accepted' AND service_day >= ?))
         LEFT JOIN customer_promo_grants g ON g.id = o.promo_grant_id
         LEFT JOIN marketing_promotions p ON p.id = g.promotion_id
         LEFT JOIN customers c ON c.id = o.customer_id
-        WHERE o.status = 'paid'
+        WHERE o.status = 'paid' AND o.deleted_at IS NULL
         ORDER BY COALESCE(o.paid_at, o.created_at) DESC, o.id DESC
         LIMIT 100
       `)
@@ -1041,10 +1119,10 @@ AND (status = 'new' OR (status = 'accepted' AND service_day >= ?))
                oi.line_total_vnd, oi.selection_summary
         FROM menu_order_items oi
         JOIN menu_orders o ON o.id = oi.order_id
-        WHERE o.status = 'paid'
+        WHERE o.status = 'paid' AND o.deleted_at IS NULL
           AND o.id IN (
             SELECT id FROM menu_orders
-            WHERE status = 'paid'
+            WHERE status = 'paid' AND deleted_at IS NULL
             ORDER BY COALESCE(paid_at, created_at) DESC, id DESC
             LIMIT 100
           )
