@@ -376,8 +376,10 @@ class _AdminScreenState extends State<AdminScreen> {
     if (passType == 'day') {
       final name = await _askName(t('Дневной пропуск', 'Day pass'));
       if (name == null) return;
+      final method = await _askPaymentMethod();
+      if (method == null) return;
       await _apply(
-        () => widget.api.addDayPass(name),
+        () => widget.api.addDayPass(name, paymentMethod: method),
         success: t('Клиент добавлен', 'Customer added'),
       );
       return;
@@ -414,8 +416,10 @@ class _AdminScreenState extends State<AdminScreen> {
         t('Новый месячный абонемент', 'New month membership'),
       );
       if (name == null) return;
+      final method = await _askPaymentMethod();
+      if (method == null) return;
       await _apply(
-        () => widget.api.addMonthPass(name),
+        () => widget.api.addMonthPass(name, paymentMethod: method),
         success: t('Абонемент создан на 1 месяц', '1-month membership created'),
       );
       return;
@@ -450,6 +454,29 @@ class _AdminScreenState extends State<AdminScreen> {
     await _apply(
       () => widget.api.checkInMembership(membership.id),
       success: t('Клиент отмечен', 'Customer checked in'),
+    );
+  }
+
+  Future<String?> _askPaymentMethod() async {
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => _ChoiceDialog(
+        title: t('СПОСОБ ОПЛАТЫ', 'PAYMENT METHOD'),
+        choices: [
+          _Choice(
+            value: 'cash',
+            icon: Icons.payments_outlined,
+            title: t('НАЛИЧНЫЕ', 'CASH'),
+            subtitle: t('Оплата в кассу', 'Paid at the counter'),
+          ),
+          _Choice(
+            value: 'qr',
+            icon: Icons.qr_code_2_outlined,
+            title: 'QR',
+            subtitle: t('Банковский перевод', 'Bank transfer'),
+          ),
+        ],
+      ),
     );
   }
 
