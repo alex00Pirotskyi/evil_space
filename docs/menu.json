@@ -1,5 +1,5 @@
 {
-  "version": 8,
+  "version": 9,
   "groups": [
     {
       "id": "coworking",
@@ -118,7 +118,11 @@
             "vi": "Espresso"
           },
           "priceVnd": 45000,
-          "description": null,
+          "description": {
+            "en": "Complimentary Monin syrups at the bar.",
+            "ru": "Сиропы Monin бесплатно на баре.",
+            "vi": "Siro Monin miễn phí tại quầy."
+          },
           "enabled": true
         },
         {
@@ -145,23 +149,23 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
                     "en": "M",
                     "ru": "M",
                     "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 10000
                 }
@@ -189,23 +193,23 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
                     "en": "M",
                     "ru": "M",
                     "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 15000
                 }
@@ -220,7 +224,7 @@
             "ru": "Латте",
             "vi": "Latte"
           },
-          "priceVnd": 60000,
+          "priceVnd": 55000,
           "description": {
             "en": "Hot or iced",
             "ru": "Горячий или со льдом",
@@ -481,7 +485,11 @@
             "vi": "Cappuccino mâm xôi"
           },
           "priceVnd": 65000,
-          "description": null,
+          "description": {
+            "en": "Evil Space signature",
+            "ru": "Фирменный напиток Evil Space",
+            "vi": "Đồ uống đặc trưng Evil Space"
+          },
           "enabled": true,
           "options": [
             {
@@ -493,23 +501,23 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
                     "en": "M",
                     "ru": "M",
                     "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 15000
                 }
@@ -524,7 +532,7 @@
             "ru": "Малиновый Латте",
             "vi": "Latte mâm xôi"
           },
-          "priceVnd": 75000,
+          "priceVnd": 65000,
           "description": {
             "en": "Hot or iced",
             "ru": "Горячий или со льдом",
@@ -572,7 +580,7 @@
             "ru": "Сырный Латте",
             "vi": "Latte kem phô mai"
           },
-          "priceVnd": 80000,
+          "priceVnd": 100000,
           "description": {
             "en": "Hot or iced, with cream cheese foam",
             "ru": "Горячий или со льдом, с сырной пенкой",
@@ -589,17 +597,8 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "m",
+              "default": "l",
               "values": [
-                {
-                  "id": "m",
-                  "name": {
-                    "en": "M",
-                    "ru": "M",
-                    "vi": "M"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "l",
                   "name": {
@@ -607,7 +606,7 @@
                     "ru": "L",
                     "vi": "L"
                   },
-                  "priceDeltaVnd": 15000
+                  "priceDeltaVnd": 0
                 }
               ]
             }
@@ -709,7 +708,11 @@
             "vi": "Bumble lựu"
           },
           "priceVnd": 80000,
-          "description": null,
+          "description": {
+            "en": "Evil Space signature",
+            "ru": "Фирменный напиток Evil Space",
+            "vi": "Đồ uống đặc trưng Evil Space"
+          },
           "enabled": true,
           "options": [
             {
@@ -754,9 +757,9 @@
           },
           "priceVnd": 90000,
           "description": {
-            "en": "Fresh banana",
-            "ru": "Натуральный банан",
-            "vi": "Chuối tươi"
+            "en": "Evil Space signature · Fresh banana",
+            "ru": "Фирменный напиток Evil Space · Натуральный банан",
+            "vi": "Đồ uống đặc trưng Evil Space · Chuối tươi"
           },
           "enabled": true,
           "options": [
@@ -769,14 +772,14 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "m",
+              "default": "l",
               "values": [
                 {
-                  "id": "m",
+                  "id": "l",
                   "name": {
-                    "en": "M",
-                    "ru": "M",
-                    "vi": "M"
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 0
                 }
@@ -791,11 +794,11 @@
             "ru": "Халва Латте",
             "vi": "Latte halva"
           },
-          "priceVnd": 150000,
+          "priceVnd": 100000,
           "description": {
-            "en": "Premium latte with tahini, honey, halva and cream cheese",
-            "ru": "Премиальный латте с тахини, мёдом, халвой и крем-чизом",
-            "vi": "Latte cao cấp với tahini, mật ong, halva và kem phô mai"
+            "en": "Evil Space signature · Premium latte with tahini, honey, halva and cream cheese",
+            "ru": "Фирменный напиток Evil Space · Премиальный латте с тахини, мёдом, халвой и крем-чизом",
+            "vi": "Đồ uống đặc trưng Evil Space · Latte cao cấp với tahini, mật ong, halva và kem phô mai"
           },
           "enabled": true,
           "options": [
@@ -808,14 +811,14 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "m",
+              "default": "l",
               "values": [
                 {
-                  "id": "m",
+                  "id": "l",
                   "name": {
-                    "en": "M",
-                    "ru": "M",
-                    "vi": "M"
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 0
                 }
@@ -888,7 +891,7 @@
             "ru": "Матча классическая",
             "vi": "Matcha truyền thống"
           },
-          "priceVnd": 70000,
+          "priceVnd": 65000,
           "description": {
             "en": "Hot or iced",
             "ru": "Горячая или со льдом",
@@ -949,17 +952,8 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
@@ -967,32 +961,31 @@
                     "ru": "M",
                     "vi": "M"
                   },
-                  "priceDeltaVnd": 10000
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
                 }
               ]
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "cocoa",
-      "name": {
-        "en": "Cocoa",
-        "ru": "Какао",
-        "vi": "Ca cao"
-      },
-      "items": [
+        },
         {
-          "id": "cocoa",
+          "id": "matcha-strawberry",
           "name": {
-            "en": "Hot Cocoa",
-            "ru": "Какао",
-            "vi": "Ca cao nóng"
+            "en": "Strawberry Matcha",
+            "ru": "Матча клубничная",
+            "vi": "Matcha dâu tây"
           },
-          "priceVnd": 55000,
           "description": null,
           "enabled": true,
+          "priceVnd": 75000,
           "options": [
             {
               "id": "size",
@@ -1003,17 +996,8 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
@@ -1021,7 +1005,16 @@
                     "ru": "M",
                     "vi": "M"
                   },
-                  "priceDeltaVnd": 10000
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
                 }
               ]
             }
@@ -1093,6 +1086,21 @@
           "enabled": true
         },
         {
+          "id": "hibiscus-tea",
+          "name": {
+            "en": "Hibiscus Tea",
+            "ru": "Каркаде",
+            "vi": "Trà hibiscus"
+          },
+          "description": {
+            "en": "Tart, caffeine-free hibiscus tea",
+            "ru": "Кисло-ягодный чай без кофеина",
+            "vi": "Trà hoa hibiscus chua nhẹ, không caffeine"
+          },
+          "enabled": true,
+          "priceVnd": 60000
+        },
+        {
           "id": "jasmine-green-tea",
           "name": {
             "en": "Jasmine Green Tea",
@@ -1100,17 +1108,6 @@
             "vi": "Trà xanh hoa nhài"
           },
           "priceVnd": 65000,
-          "description": null,
-          "enabled": true
-        },
-        {
-          "id": "sea-buckthorn-orange-rosemary",
-          "name": {
-            "en": "Sea Buckthorn, Orange & Rosemary",
-            "ru": "Облепиха-апельсин-розмарин",
-            "vi": "Trà hắc mai biển, cam và hương thảo"
-          },
-          "priceVnd": 80000,
           "description": null,
           "enabled": true
         },
@@ -1166,23 +1163,23 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
                     "en": "M",
                     "ru": "M",
                     "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 15000
                 }
@@ -1210,23 +1207,23 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
                     "en": "M",
                     "ru": "M",
                     "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 15000
                 }
@@ -1295,8 +1292,12 @@
             "ru": "Pineapple Basil",
             "vi": "Dứa húng quế"
           },
-          "priceVnd": 65000,
-          "description": null,
+          "priceVnd": 75000,
+          "description": {
+            "en": "Evil Space signature",
+            "ru": "Фирменный напиток Evil Space",
+            "vi": "Đồ uống đặc trưng Evil Space"
+          },
           "enabled": true,
           "options": [
             {
@@ -1419,6 +1420,94 @@
               ]
             }
           ]
+        },
+        {
+          "id": "raspberry-mojito",
+          "name": {
+            "en": "Raspberry Virgin Mojito",
+            "ru": "Мохито малиновый",
+            "vi": "Mojito mâm xôi không cồn"
+          },
+          "description": null,
+          "enabled": true,
+          "priceVnd": 75000,
+          "options": [
+            {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "m",
+              "values": [
+                {
+                  "id": "m",
+                  "name": {
+                    "en": "M",
+                    "ru": "M",
+                    "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "strawberry-mojito",
+          "name": {
+            "en": "Strawberry Virgin Mojito",
+            "ru": "Мохито клубничный",
+            "vi": "Mojito dâu tây không cồn"
+          },
+          "description": null,
+          "enabled": true,
+          "priceVnd": 75000,
+          "options": [
+            {
+              "id": "size",
+              "type": "single",
+              "name": {
+                "en": "Size",
+                "ru": "Размер",
+                "vi": "Kích cỡ"
+              },
+              "required": true,
+              "default": "m",
+              "values": [
+                {
+                  "id": "m",
+                  "name": {
+                    "en": "M",
+                    "ru": "M",
+                    "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
+                  },
+                  "priceDeltaVnd": 15000
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -1508,23 +1597,23 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
                     "en": "M",
                     "ru": "M",
                     "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 15000
                 }
@@ -1552,23 +1641,23 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
                     "en": "M",
                     "ru": "M",
                     "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 15000
                 }
@@ -1596,23 +1685,23 @@
                 "vi": "Kích cỡ"
               },
               "required": true,
-              "default": "s",
+              "default": "m",
               "values": [
-                {
-                  "id": "s",
-                  "name": {
-                    "en": "S",
-                    "ru": "S",
-                    "vi": "S"
-                  },
-                  "priceDeltaVnd": 0
-                },
                 {
                   "id": "m",
                   "name": {
                     "en": "M",
                     "ru": "M",
                     "vi": "M"
+                  },
+                  "priceDeltaVnd": 0
+                },
+                {
+                  "id": "l",
+                  "name": {
+                    "en": "L",
+                    "ru": "L",
+                    "vi": "L"
                   },
                   "priceDeltaVnd": 15000
                 }
