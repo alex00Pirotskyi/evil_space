@@ -18,6 +18,9 @@ on:
       - 'worker/app.js'
       - 'migrations/0022_casso_payments.sql'
       - 'migrations/0023_coworking_catalog_v7.sql'
+      - 'migrations/0024_barcard_v6_7.sql'
+      - 'tool/barcard_catalog_migration_test.py'
+      - 'tool/verify_barcard_catalog.mjs'
       - 'wrangler.toml'
       - 'docs/menu.json'
       - 'tool/living_home.html'
@@ -43,6 +46,9 @@ jobs:
 
       - name: Verify legacy coworking database migration
         run: python3 tool/coworking_catalog_migration_test.py
+
+      - name: Verify final drink catalog migration
+        run: python3 tool/barcard_catalog_migration_test.py
 
       - name: Check Cloudflare credentials
         env:
@@ -123,6 +129,12 @@ jobs:
         run: |
           if git log -1 --format=%B | grep -Fxq 'Verify-Coworking-Catalog: true'; then
             node tool/verify_coworking_catalog.mjs https://evils.space
+          fi
+
+      - name: Verify published bar card
+        run: |
+          if git log -1 --format=%B | grep -Fxq 'Verify-Barcard-Catalog: true'; then
+            node tool/verify_barcard_catalog.mjs https://evils.space
           fi
 
       - name: Verify deployed browser interaction

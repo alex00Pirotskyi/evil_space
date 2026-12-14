@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+const expected={"espresso":{"single":45000},"americano":{"s":45000,"m":55000},"cappuccino":{"s":55000,"m":70000},"latte":{"m":60000,"l":75000},"vanilla-raf":{"m":90000,"l":110000},"peanut-raf":{"m":95000,"l":115000},"raspberry-raf":{"m":95000,"l":115000},"salted-caramel-raf":{"m":95000,"l":115000},"raspberry-cappuccino":{"s":65000,"m":80000},"raspberry-latte":{"m":75000,"l":90000},"cheese-latte":{"m":80000,"l":95000},"espresso-tonic":{"m":70000,"l":85000},"bumble-orange":{"m":80000,"l":95000},"bumble-pomegranate":{"m":80000,"l":95000},"banana-iced-latte":{"m":90000},"halva-latte":{"m":150000},"pumpkin-latte":{"m":80000,"l":95000},"matcha-classic":{"m":70000,"l":85000},"matcha-raspberry":{"s":75000,"m":85000},"cocoa":{"s":55000,"m":65000},"black-tea-mint":{"single":60000},"black-tea":{"single":55000},"earl-grey":{"single":60000},"milk-oolong":{"single":75000},"herbal-tea":{"single":60000},"jasmine-green-tea":{"single":65000},"sea-buckthorn-orange-rosemary":{"single":80000},"shu-puer":{"single":80000},"sheng-puer":{"single":85000},"pomegranate-iced-tea":{"s":65000,"m":80000},"peach-iced-tea":{"s":60000,"m":75000},"pomegranate-lemonade":{"m":70000,"l":85000},"pineapple-basil":{"m":65000,"l":80000},"strawberry-lime":{"m":65000,"l":80000},"virgin-mojito":{"m":65000,"l":80000},"strawberry-banana-smoothie":{"m":65000,"l":80000},"carrot-cream":{"s":70000,"m":85000},"orange-juice":{"s":60000,"m":75000},"pineapple-juice":{"s":65000,"m":80000}};
+const root=process.argv[2]??'https://evils.space';
+const response=await fetch(new URL('/api/public/menu',root),{cache:'no-store'});
+assert.equal(response.status,200);
+const {ok,menu}=await response.json();
+assert.equal(ok,true);
+assert.equal(menu.groups[0].id,'coworking');
+const prepared=menu.groups.filter(g=>!['coworking','drinks','snacks'].includes(g.id)).flatMap(g=>g.items);
+const actual=Object.fromEntries(prepared.map(i=>[i.id,i.options?.find(o=>o.id==='size')?Object.fromEntries(i.options.find(o=>o.id==='size').values.map(v=>[v.id,i.priceVnd+v.priceDeltaVnd])):{single:i.priceVnd}]));
+assert.equal(prepared.length,39);
+assert.deepEqual(actual,expected);
+console.log('Verified all 39 prepared drinks and 66 size/price variants on the public API.');
