@@ -1980,6 +1980,89 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 }
 
+class _IncomeTrendPainter extends CustomPainter {
+  const _IncomeTrendPainter(this.points);
+
+  final List<IncomeTrendPoint> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const left = 4.0;
+    const right = 4.0;
+    const top = 10.0;
+    const bottom = 10.0;
+    final plotWidth = math.max(1.0, size.width - left - right);
+    final plotHeight = math.max(1.0, size.height - top - bottom);
+    final baseline = top + plotHeight;
+
+    final gridPaint = Paint()
+      ..color = BrandPalette.rule
+      ..strokeWidth = 0.8;
+    for (var index = 0; index < 4; index++) {
+      final y = top + plotHeight * index / 3;
+      canvas.drawLine(Offset(left, y), Offset(size.width - right, y), gridPaint);
+    }
+
+    if (points.isEmpty) return;
+    final maxValue = math.max(
+      1,
+      points.map((point) => point.revenue).fold<int>(0, math.max),
+    );
+
+    Offset pointOffset(int index) {
+      final x = points.length <= 1
+          ? left + plotWidth / 2
+          : left + plotWidth * index / (points.length - 1);
+      final ratio = points[index].revenue / maxValue;
+      final y = baseline - plotHeight * ratio;
+      return Offset(x, y);
+    }
+
+    final line = Path();
+    final area = Path();
+    for (var index = 0; index < points.length; index++) {
+      final point = pointOffset(index);
+      if (index == 0) {
+        line.moveTo(point.dx, point.dy);
+        area
+          ..moveTo(point.dx, baseline)
+          ..lineTo(point.dx, point.dy);
+      } else {
+        line.lineTo(point.dx, point.dy);
+        area.lineTo(point.dx, point.dy);
+      }
+    }
+    area
+      ..lineTo(pointOffset(points.length - 1).dx, baseline)
+      ..close();
+
+    final fillPaint = Paint()
+      ..color = const Color(0xFFB18A55).withOpacity(0.15)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(area, fillPaint);
+
+    final linePaint = Paint()
+      ..color = const Color(0xFF9A7849)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(line, linePaint);
+
+    final dotPaint = Paint()
+      ..color = BrandPalette.ink
+      ..style = PaintingStyle.fill;
+    for (var index = 0; index < points.length; index++) {
+      if (points.length > 12 && index % 5 != 0 && index != points.length - 1) continue;
+      canvas.drawCircle(pointOffset(index), 2.6, dotPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _IncomeTrendPainter oldDelegate) =>
+      oldDelegate.points != points;
+}
+
 class _Choice {
   const _Choice({
     required this.value,
