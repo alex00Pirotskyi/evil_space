@@ -61,6 +61,7 @@ void main() {
       MaterialApp(
         home: AdminPortal(
           api: api,
+          previewEnabled: true,
           onExit: () {},
           initialLanguageCode: 'en',
         ),
