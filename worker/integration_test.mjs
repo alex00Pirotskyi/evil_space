@@ -398,31 +398,6 @@ async function runFlow() {
   assert.equal(payload.authenticated, true);
   assert.equal(payload.email, adminEmail);
 
-  response = await http('/api/admin/admins', {headers: {Cookie: cookie}});
-  assert.equal(response.status, 200);
-  payload = await response.json();
-  assert.ok(payload.admins.some((admin) => admin.email === reviewAdminEmail));
-
-  response = await jsonRequest('/api/admin/delete', {
-    email: reviewAdminEmail,
-    superPassword: 'incorrect-super-password',
-  }, {Cookie: cookie});
-  assert.equal(response.status, 403, 'admin deletion requires the super password');
-
-  response = await jsonRequest('/api/admin/delete', {
-    email: reviewAdminEmail,
-    superPassword: testSuperPassword,
-  }, {Cookie: cookie});
-  assert.equal(response.status, 200);
-  payload = await response.json();
-  assert.equal(payload.email, reviewAdminEmail);
-  assert.equal(payload.deletedSelf, false);
-
-  response = await http('/api/admin/admins', {headers: {Cookie: cookie}});
-  assert.equal(response.status, 200);
-  payload = await response.json();
-  assert.ok(!payload.admins.some((admin) => admin.email === reviewAdminEmail));
-
   response = await jsonRequest(
     '/api/admin/menu/upload',
     {
@@ -704,6 +679,31 @@ async function runFlow() {
   assert.equal(response.status, 200);
   html = await response.text();
   assert.match(html, /Admin rejected/);
+
+  response = await http('/api/admin/admins', {headers: {Cookie: cookie}});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.ok(payload.admins.some((admin) => admin.email === reviewAdminEmail));
+
+  response = await jsonRequest('/api/admin/delete', {
+    email: reviewAdminEmail,
+    superPassword: 'incorrect-super-password',
+  }, {Cookie: cookie});
+  assert.equal(response.status, 403, 'admin deletion requires the super password');
+
+  response = await jsonRequest('/api/admin/delete', {
+    email: reviewAdminEmail,
+    superPassword: testSuperPassword,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.equal(payload.email, reviewAdminEmail);
+  assert.equal(payload.deletedSelf, false);
+
+  response = await http('/api/admin/admins', {headers: {Cookie: cookie}});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.ok(!payload.admins.some((admin) => admin.email === reviewAdminEmail));
 
   response = await http(
     `/api/admin/review?token=${encodeURIComponent(reviewToken)}`,
