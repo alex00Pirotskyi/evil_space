@@ -55,7 +55,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('TOTAL REVENUE'), findsOneWidget);
-    await tester.scrollUntilVisible(\n      find.text('ORDER ABC234'),\n      350,\n      scrollable: find.byType(Scrollable).last,\n    );
+    await tester.scrollUntilVisible(
+      find.text('ORDER ABC234'),
+      350,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('ORDER ABC234'), findsOneWidget);
     expect(find.text('2 × Latte'), findsOneWidget);
     expect(find.textContaining('EVIL ABC234'), findsOneWidget);
