@@ -25,6 +25,7 @@ on:
       - 'docs/menu.json'
       - 'tool/living_home.html'
       - 'worker/menu.js'
+      - 'worker/menu_options_test.mjs'
       - 'lib/menu_live_checkout.dart'
       - '.github/workflows/release.yml'
       - 'web/index.html'

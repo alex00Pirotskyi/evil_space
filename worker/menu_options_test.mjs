@@ -157,8 +157,11 @@ test('simple ordering preserves real two-size prices and removes every extra', a
   assert.equal(orderingMenuOptions({},old,'cappuccino').length,3);
   // Legacy catalogs without a configured size must not gain invented prices.
   assert.deepEqual(orderingMenuOptions(env, old.filter(o=>o.id!=='size'), 'cappuccino'), []);
-  const flat = menu.groups.flatMap(g=>g.items).find(i=>i.id==='flat-white');
-  assert.deepEqual(orderingMenuOptions(env,flat.options,'flat-white'),[]);
+  // The final bar card uses a single fixed-price espresso, not Flat White.
+  const espresso = menu.groups.flatMap(g=>g.items).find(i=>i.id==='espresso');
+  assert.ok(espresso);
+  assert.equal(espresso.priceVnd,45000);
+  assert.deepEqual(orderingMenuOptions(env,espresso.options,espresso.id),[]);
   const energy = menu.groups.flatMap(g=>g.items).find(i=>i.id==='energy-drink');
   const options = orderingMenuOptions(env,energy.options,energy.id);
   const red = resolveMenuSelection({itemName:'Energy Drink',basePriceVnd:energy.priceVnd,
