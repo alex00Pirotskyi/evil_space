@@ -68,7 +68,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final adminsButton = find.byTooltip('Admins');
+    final adminsButton = find.byTooltip('Администраторы');
     expect(adminsButton, findsOneWidget);
     await tester.tap(adminsButton);
     await tester.pumpAndSettle();
