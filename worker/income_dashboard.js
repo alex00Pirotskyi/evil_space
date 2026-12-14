@@ -184,7 +184,7 @@ export async function updateIncomeTransactionPaymentMethod(
   if (!table || !['cash', 'qr'].includes(paymentMethod)) return {status: 'invalid'};
   const current = await transactionForUpdate(env, table, id);
   if (!current) return {status: 'missing'};
-  if (current.deleted_at != null) return {status: 'deleted', deletedAt: current.deleted_at};
+  if (current.deleted_at != null) return {status: 'already_deleted'};
   if (transactionType === 'menu_order' && current.status !== 'paid') {
     return {status: 'not_income'};
   }
@@ -225,7 +225,7 @@ export async function deleteIncomeTransaction(env, {transactionType, id, actorEm
   if (!table) return {status: 'invalid'};
   const current = await transactionForUpdate(env, table, id);
   if (!current) return {status: 'missing'};
-  if (current.deleted_at != null) return {status: 'deleted'};
+  if (current.deleted_at != null) return {status: 'already_deleted'};
   if (transactionType === 'menu_order' && current.status !== 'paid') {
     return {status: 'not_income'};
   }
