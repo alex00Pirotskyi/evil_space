@@ -1423,7 +1423,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${_dateTime(transaction.occurredAt)} · ${transaction.title}',
+                      '${_dateTime(transaction.occurredAt)} · ${isMenu ? t('ЗАКАЗ МЕНЮ', 'MENU ORDER') : transaction.title}',
                       style: _serif(15, color: BrandPalette.inkMuted),
                     ),
                     if (transaction.customerName != null) ...[
