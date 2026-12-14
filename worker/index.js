@@ -1,4 +1,5 @@
 import { serviceDayForOffset, serviceDayFromDateKey } from './booking_rules.js';
+import { incomeTotals } from './income.js';
 import {
   DEFAULT_DAY_PASS_VND,
   listPromotions,
@@ -1016,17 +1017,7 @@ AND (status = 'new' OR (status = 'accepted' AND service_day >= ?))
         LIMIT 100
       `)
       .all(),
-    env.evil_space
-      .prepare(`
-        SELECT
-          COALESCE(SUM(CASE WHEN created_at >= ? AND created_at < ? THEN amount ELSE 0 END), 0) AS today,
-          COALESCE(SUM(CASE WHEN created_at >= ? THEN amount ELSE 0 END), 0) AS seven_days,
-          COALESCE(SUM(CASE WHEN created_at >= ? THEN amount ELSE 0 END), 0) AS thirty_days,
-          COALESCE(SUM(amount), 0) AS all_total
-        FROM visits
-      `)
-      .bind(start, end, sevenDaysStart, thirtyDaysStart)
-      .first(),
+    incomeTotals(env, { start, end, sevenDaysStart, thirtyDaysStart }),
   ]);
 
   const [pricing, promotions] = await Promise.all([
@@ -1044,10 +1035,10 @@ AND (status = 'new' OR (status = 'accepted' AND service_day >= ?))
     pricing,
     promotions,
     income: {
-      today: Number(income?.today ?? 0),
-      seven_days: Number(income?.seven_days ?? 0),
-      thirty_days: Number(income?.thirty_days ?? 0),
-      all: Number(income?.all_total ?? 0),
+      today: income.today,
+      seven_days: income.seven,
+      thirty_days: income.thirty,
+      all: income.all,
     },
   };
 }

@@ -1,0 +1,43 @@
+export async function incomeTotals(env, { start, end, sevenDaysStart, thirtyDaysStart }) {
+  const row = await env.evil_space
+    .prepare(`
+      SELECT
+        COALESCE((SELECT SUM(amount) FROM visits
+          WHERE created_at >= ? AND created_at < ?), 0)
+        + COALESCE((SELECT SUM(amount_vnd) FROM menu_orders
+          WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?), 0) AS today,
+        COALESCE((SELECT SUM(amount) FROM visits WHERE created_at >= ?), 0)
+        + COALESCE((SELECT SUM(amount_vnd) FROM menu_orders
+          WHERE status = 'paid' AND paid_at >= ?), 0) AS seven,
+        COALESCE((SELECT SUM(amount) FROM visits WHERE created_at >= ?), 0)
+        + COALESCE((SELECT SUM(amount_vnd) FROM menu_orders
+          WHERE status = 'paid' AND paid_at >= ?), 0) AS thirty,
+        COALESCE((SELECT SUM(amount) FROM visits), 0)
+        + COALESCE((SELECT SUM(amount_vnd) FROM menu_orders
+          WHERE status = 'paid'), 0) AS total
+    `)
+    .bind(start, end, start, end, sevenDaysStart, sevenDaysStart,
+      thirtyDaysStart, thirtyDaysStart)
+    .first();
+
+  return {
+    today: Number(row?.today ?? 0),
+    seven: Number(row?.seven ?? 0),
+    thirty: Number(row?.thirty ?? 0),
+    all: Number(row?.total ?? 0),
+  };
+}
+
+export async function incomeBetween(env, start, end) {
+  const row = await env.evil_space
+    .prepare(`
+      SELECT
+        COALESCE((SELECT SUM(amount) FROM visits
+          WHERE created_at >= ? AND created_at < ?), 0)
+        + COALESCE((SELECT SUM(amount_vnd) FROM menu_orders
+          WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?), 0) AS total
+    `)
+    .bind(start, end, start, end)
+    .first();
+  return Number(row?.total ?? 0);
+}

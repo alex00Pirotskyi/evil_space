@@ -5,6 +5,7 @@ import {
   resolvePromoForCart,
 } from './promo_engine.js';
 import { orderingMenuOptions, resolveMenuSelection, selectionSignature } from './menu_options.js';
+import { notifyAdminsCartOrder } from './menu_telegram_notifications.js';
 
 const CUSTOMER_SESSION_COOKIE = '__Host-evil_customer_session';
 const MAX_LINES = 20;
@@ -214,11 +215,9 @@ async function writeCartOrder(request, env, ctx, updating) {
   }
   const saved = await env.evil_space.prepare('SELECT id FROM menu_orders WHERE public_token_hash = ?')
     .bind(tokenHash).first();
-  const notification = notifyAdminsCartOrder(env, { id: Number(saved.id), orderCode,
+  await notifyAdminsCartOrder(env, { id: Number(saved.id), orderCode,
     paymentMessage, amountVnd, originalAmountVnd, promoDiscountVnd: promo?.discountVnd ?? 0,
     promoName: promo?.name ?? null, lines, updated: !!order, revision: Number(order?.checkout_revision ?? -1) + 1 });
-  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(notification);
-  else notification.catch(error => console.error('Cart notification failed', safeError(error)));
   return json({ok: true, order: responseOrder}, order ? 200 : 201);
 }
 
@@ -347,6 +346,33 @@ async function loadTrustedCart(env, requestedItems) {
   return { lines, catalogId, originalAmountVnd };
 }
 
+function cleanPublicToken(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (text.length < 32 || text.length > 256 || !/^[A-Za-z0-9_-]+$/.test(text)) return '';
+  return text;
+}
+
+function cleanId(value) {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (!text || text.length > MAX_ID_LENGTH || !/^[a-z0-9][a-z0-9_-]*$/.test(text)) return '';
+  return text;
+}
+
+function toPositiveInt(value) {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : 0;
+}
+
+function cleanAccountNumber(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^[A-Za-z0-9]{6,32}$/.test(text) ? text : '';
+}
+
+function cleanBankBin(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^\d{6}$/.test(text) ? text : '';
+}
+
 export function normalizeCartInput(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { error: 'Invalid cart.' };
@@ -438,121 +464,6 @@ async function latestDeviceId(env, customerId) {
     .bind(customerId)
     .first();
   return row?.device_id == null ? null : String(row.device_id);
-}
-
-async function notifyAdminsCartOrder(env, order) {
-  if (!env.TELEGRAM_BOT_TOKEN) return;
-  const links = await env.evil_space
-    .prepare(`
-      SELECT telegram_chat_id, language
-      FROM admin_telegram_links
-      WHERE notifications_enabled = 1 AND purchase_notifications = 1
-    `)
-    .all();
-
-  await Promise.all(
-    (links.results ?? []).map(async (link) => {
-      const language = normalizeLanguage(link.language);
-      const copy = cartOrderCopy(language, order);
-      try {
-        await telegramApi(env, 'sendMessage', {
-          chat_id: link.telegram_chat_id,
-          text: copy.text,
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [[{ text: copy.button, callback_data: `mp:${order.id}:${order.revision}` }]],
-          },
-        });
-      } catch (error) {
-        console.error('Telegram cart notification failed', safeError(error));
-      }
-    }),
-  );
-}
-
-function cartOrderCopy(language, order) {
-  const lines = order.lines
-    .map((line) => `${line.quantity} × ${escapeHtml(line.itemName)} — ${formatVnd(line.lineTotalVnd)}`)
-    .join('\n');
-  const code = escapeHtml(order.orderCode);
-  const reference = escapeHtml(order.paymentMessage);
-  const total = formatVnd(order.amountVnd);
-  const promo = order.promoDiscountVnd > 0
-    ? `\n${escapeHtml(order.promoName ?? 'Promo')}: -${formatVnd(order.promoDiscountVnd)}\nOriginal: ${formatVnd(order.originalAmountVnd)}`
-    : '';
-  if (language === 'ru') {
-    return {
-      text: `🛒 <b>${order.updated ? 'ЗАКАЗ ОБНОВЛЁН' : 'НОВЫЙ ЗАКАЗ'}</b>\n\nЗаказ: <b>${code}</b>\n${lines}${promo}\n\n<b>ИТОГО: ${total}</b>\nПеревод: <code>${reference}</code>\n\nПроверьте оплату в банке.`,
-      button: '✅ ЗАКАЗ ОПЛАЧЕН',
-    };
-  }
-  if (language === 'vi') {
-    return {
-      text: `🛒 <b>${order.updated ? 'ĐƠN HÀNG ĐÃ CẬP NHẬT' : 'ĐƠN HÀNG MỚI'}</b>\n\nĐơn: <b>${code}</b>\n${lines}${promo}\n\n<b>TỔNG: ${total}</b>\nNội dung CK: <code>${reference}</code>\n\nHãy kiểm tra thanh toán trong ngân hàng.`,
-      button: '✅ ĐÃ THANH TOÁN',
-    };
-  }
-  return {
-    text: `🛒 <b>${order.updated ? 'ORDER UPDATED' : 'NEW ORDER'}</b>\n\nOrder: <b>${code}</b>\n${lines}${promo}\n\n<b>TOTAL: ${total}</b>\nTransfer reference: <code>${reference}</code>\n\nCheck the bank payment, then confirm below.`,
-    button: '✅ ORDER PAID',
-  };
-}
-
-async function telegramApi(env, method, payload) {
-  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok || data?.ok !== true) {
-    throw new Error(`Telegram ${method} failed (${response.status}).`);
-  }
-  return data;
-}
-
-function cleanPublicToken(value) {
-  const text = typeof value === 'string' ? value.trim() : '';
-  if (text.length < 32 || text.length > 256 || !/^[A-Za-z0-9_-]+$/.test(text)) return '';
-  return text;
-}
-
-function cleanId(value) {
-  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  if (!text || text.length > MAX_ID_LENGTH || !/^[a-z0-9][a-z0-9_-]*$/.test(text)) return '';
-  return text;
-}
-
-function toPositiveInt(value) {
-  const number = Number(value);
-  return Number.isSafeInteger(number) && number > 0 ? number : 0;
-}
-
-function cleanAccountNumber(value) {
-  const text = typeof value === 'string' ? value.trim() : '';
-  return /^[A-Za-z0-9]{6,32}$/.test(text) ? text : '';
-}
-
-function cleanBankBin(value) {
-  const text = typeof value === 'string' ? value.trim() : '';
-  return /^\d{6}$/.test(text) ? text : '';
-}
-
-function normalizeLanguage(value) {
-  const language = String(value ?? '').toLowerCase();
-  return language === 'ru' || language === 'vi' ? language : 'en';
-}
-
-function formatVnd(value) {
-  return `${Number(value).toLocaleString('en-US')} VND`;
-}
-
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
 }
 
 function isSameOrigin(request, url) {
