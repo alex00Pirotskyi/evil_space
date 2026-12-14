@@ -579,6 +579,16 @@ async function runFlow() {
   assert.equal(payload.order.status, 'paid');
   assert.equal(await currentIncomeToday(cookie), legacyIncomeBefore + menuOrder.amountVnd,
     'admin-marked legacy menu payment is included in income');
+  const legacySalesResponse = await http('/api/admin/operations', {headers: {Cookie: cookie}});
+  assert.equal(legacySalesResponse.status, 200);
+  const legacySales = (await legacySalesResponse.json()).snapshot.menu_sales;
+  const legacySale = legacySales.find((sale) => sale.order_code === menuOrder.orderCode);
+  assert.ok(legacySale);
+  assert.equal(legacySale.item_name, menuOrder.itemName);
+  assert.equal(legacySale.amount_vnd, menuOrder.amountVnd);
+  assert.equal(legacySale.items.length, 1);
+  assert.equal(legacySale.items[0].item_name, 'Cola');
+  assert.equal(legacySale.items[0].quantity, 1);
 
   await runLiveCartFlow(cookie);
 
@@ -864,6 +874,18 @@ async function runLiveCartFlow(adminCookie) {
   assert.equal(await currentIncomeToday(adminCookie), cartIncomeBeforePayment + paid.amountVnd,
     'repeated confirmation adds the paid cart to income only once');
   assert.match(paid.itemName, /2 × Cola/);
+  const salesResponse = await http('/api/admin/operations', {headers: {Cookie: adminCookie}});
+  assert.equal(salesResponse.status, 200);
+  const sales = (await salesResponse.json()).snapshot.menu_sales;
+  const sale = sales.find((row) => row.order_code === initial.orderCode);
+  assert.ok(sale, 'paid cart appears in admin sales history');
+  assert.equal(sale.amount_vnd, paid.amountVnd);
+  assert.equal(sale.payment_message, initial.paymentMessage);
+  assert.equal(sale.items.length, 1);
+  assert.equal(sale.items[0].item_name, 'Cola');
+  assert.equal(sale.items[0].quantity, 2);
+  assert.equal(sale.items[0].line_total_vnd, 60000);
+  assert.equal(sale.promo_discount_vnd, 10000);
 
   const cancelToken = randomBytes(32).toString('base64url');
   result = await post('order', {token: cancelToken, items, promoGrantId: 9202});

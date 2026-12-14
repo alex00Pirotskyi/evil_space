@@ -238,6 +238,89 @@ class IncomeSummary {
   }
 }
 
+class MenuSaleItemRecord {
+  const MenuSaleItemRecord({
+    required this.itemName,
+    required this.quantity,
+    required this.unitPriceVnd,
+    required this.lineTotalVnd,
+    this.selectionSummary,
+  });
+
+  final String itemName;
+  final int quantity;
+  final int unitPriceVnd;
+  final int lineTotalVnd;
+  final String? selectionSummary;
+
+  factory MenuSaleItemRecord.fromJson(Map<String, dynamic> json) {
+    final summary = json['selection_summary']?.toString().trim();
+    return MenuSaleItemRecord(
+      itemName: json['item_name']?.toString() ?? '',
+      quantity: _asInt(json['quantity']) ?? 0,
+      unitPriceVnd: _asInt(json['unit_price_vnd']) ?? 0,
+      lineTotalVnd: _asInt(json['line_total_vnd']) ?? 0,
+      selectionSummary: summary == null || summary.isEmpty ? null : summary,
+    );
+  }
+}
+
+class MenuSaleRecord {
+  const MenuSaleRecord({
+    required this.id,
+    required this.orderCode,
+    required this.itemName,
+    required this.amountVnd,
+    required this.originalAmountVnd,
+    required this.promoDiscountVnd,
+    required this.paymentMessage,
+    required this.createdAt,
+    required this.items,
+    this.paidAt,
+    this.paidByEmail,
+    this.promoName,
+    this.customerName,
+  });
+
+  final int id;
+  final String orderCode;
+  final String itemName;
+  final int amountVnd;
+  final int originalAmountVnd;
+  final int promoDiscountVnd;
+  final String paymentMessage;
+  final int createdAt;
+  final int? paidAt;
+  final String? paidByEmail;
+  final String? promoName;
+  final String? customerName;
+  final List<MenuSaleItemRecord> items;
+
+  factory MenuSaleRecord.fromJson(Map<String, dynamic> json) {
+    String? optionalText(String key) {
+      final value = json[key]?.toString().trim();
+      return value == null || value.isEmpty ? null : value;
+    }
+
+    final amount = _asInt(json['amount_vnd']) ?? 0;
+    return MenuSaleRecord(
+      id: _asInt(json['id']) ?? 0,
+      orderCode: json['order_code']?.toString() ?? '',
+      itemName: json['item_name']?.toString() ?? '',
+      amountVnd: amount,
+      originalAmountVnd: _asInt(json['original_amount_vnd']) ?? amount,
+      promoDiscountVnd: _asInt(json['promo_discount_vnd']) ?? 0,
+      paymentMessage: json['payment_message']?.toString() ?? '',
+      createdAt: _asInt(json['created_at']) ?? 0,
+      paidAt: _asInt(json['paid_at']),
+      paidByEmail: optionalText('paid_by_email'),
+      promoName: optionalText('promo_name'),
+      customerName: optionalText('customer_name'),
+      items: _listOf(json['items'], MenuSaleItemRecord.fromJson),
+    );
+  }
+}
+
 class PricingConfig {
   const PricingConfig({
     required this.dayPassVnd,
@@ -334,6 +417,7 @@ class OperationsSnapshot {
     required this.pricing,
     required this.promotions,
     required this.income,
+    this.menuSales = const [],
   });
 
   final List<VisitRecord> todayVisits;
@@ -345,6 +429,7 @@ class OperationsSnapshot {
   final PricingConfig pricing;
   final List<PromotionRecord> promotions;
   final IncomeSummary income;
+  final List<MenuSaleRecord> menuSales;
 
   factory OperationsSnapshot.fromJson(Map<String, dynamic> json) {
     return OperationsSnapshot(
@@ -366,6 +451,7 @@ class OperationsSnapshot {
       pricing: PricingConfig.fromJson(_map(json['pricing'])),
       promotions: _listOf(json['promotions'], PromotionRecord.fromJson),
       income: IncomeSummary.fromJson(_map(json['income'])),
+      menuSales: _listOf(json['menu_sales'], MenuSaleRecord.fromJson),
     );
   }
 }
