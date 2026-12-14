@@ -272,6 +272,8 @@ function startDev() {
       '--var',
       `VIETQR_ACCOUNT_NUMBER:${testPaymentAccount}`,
       '--var',
+      `SUPER_ADMIN_PASSWORD:${testSuperPassword}`,
+      '--var',
       'EVIL_SPACE_DISABLE_STATUS_CACHE:1',
       // Keep the comprehensive legacy checkout regression exercising every
       // existing option type, even when production opts into size-only orders.
