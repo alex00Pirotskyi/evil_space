@@ -586,7 +586,9 @@ async function runFlow() {
   assert.ok(legacySale);
   assert.equal(legacySale.item_name, menuOrder.itemName);
   assert.equal(legacySale.amount_vnd, menuOrder.amountVnd);
-  assert.deepEqual(legacySale.items, [], 'legacy single-item orders retain their item-name fallback');
+  assert.equal(legacySale.items.length, 1);
+  assert.equal(legacySale.items[0].item_name, 'Cola');
+  assert.equal(legacySale.items[0].quantity, 1);
 
   await runLiveCartFlow(cookie);
 
