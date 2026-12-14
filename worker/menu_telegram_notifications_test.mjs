@@ -29,6 +29,12 @@ test('cart notification is stored and website payment confirmation edits it to p
           },
           bind(...values) {
             return {
+              async all() {
+                if (sql.includes('FROM telegram_menu_order_messages')) {
+                  return {results: rows.filter(row => row.order_id === 7)};
+                }
+                throw new Error('Unexpected bound all query: ' + sql);
+              },
               async run() {
                 if (sql.includes('INSERT OR IGNORE INTO telegram_menu_order_messages')) {
                   const [orderId, chatId, messageId, language, createdAt] = values;
