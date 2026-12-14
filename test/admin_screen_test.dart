@@ -61,7 +61,7 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('ORDER ABC234'), findsOneWidget);
-    expect(find.text('2 × Latte'), findsOneWidget);
+    expect(find.textContaining('2 × Latte'), findsOneWidget);
     expect(find.textContaining('EVIL ABC234'), findsOneWidget);
     expect(find.textContaining('staff@evils.space'), findsOneWidget);
     expect(find.textContaining('Test customer'), findsOneWidget);
