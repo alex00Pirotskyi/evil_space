@@ -31,7 +31,7 @@ export async function getIncomeReport(env, requestedDate, requestedDays = 7) {
         SELECT amount_vnd AS amount, COALESCE(payment_method, 'unknown') AS payment_method
         FROM menu_orders
         WHERE status = 'paid' AND deleted_at IS NULL
-          AND paid_at >= ? AND paid_at < ?
+          AND COALESCE(paid_at, created_at) >= ? AND COALESCE(paid_at, created_at) < ?
       )
       SELECT
         COUNT(*) AS transaction_count,
