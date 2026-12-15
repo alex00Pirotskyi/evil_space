@@ -1,15 +1,24 @@
 class AdminSession {
-  const AdminSession({required this.authenticated, this.email});
+  const AdminSession({
+    required this.authenticated,
+    this.email,
+    this.mustChangePassword = false,
+  });
 
-  const AdminSession.signedOut() : authenticated = false, email = null;
+  const AdminSession.signedOut()
+      : authenticated = false,
+        email = null,
+        mustChangePassword = false;
 
   final bool authenticated;
   final String? email;
+  final bool mustChangePassword;
 
   factory AdminSession.fromJson(Map<String, dynamic> json) {
     return AdminSession(
       authenticated: json['authenticated'] == true,
       email: json['email']?.toString(),
+      mustChangePassword: json['mustChangePassword'] == true,
     );
   }
 }
@@ -20,12 +29,16 @@ class AdminAccount {
     required this.status,
     required this.createdAt,
     this.approvedAt,
+    this.mustChangePassword = false,
+    this.createdByEmail,
   });
 
   final String email;
   final String status;
   final int createdAt;
   final int? approvedAt;
+  final bool mustChangePassword;
+  final String? createdByEmail;
 
   factory AdminAccount.fromJson(Map<String, dynamic> json) {
     return AdminAccount(
@@ -33,6 +46,25 @@ class AdminAccount {
       status: json['status']?.toString() ?? 'unknown',
       createdAt: _asInt(json['created_at']) ?? 0,
       approvedAt: _asInt(json['approved_at']),
+      mustChangePassword: _asInt(json['must_change_password']) == 1,
+      createdByEmail: json['created_by_email']?.toString(),
+    );
+  }
+}
+
+class CreatePresetAdminResult {
+  const CreatePresetAdminResult({
+    required this.email,
+    required this.temporaryPassword,
+  });
+
+  final String email;
+  final String temporaryPassword;
+
+  factory CreatePresetAdminResult.fromJson(Map<String, dynamic> json) {
+    return CreatePresetAdminResult(
+      email: json['email']?.toString() ?? '',
+      temporaryPassword: json['temporaryPassword']?.toString() ?? '',
     );
   }
 }
