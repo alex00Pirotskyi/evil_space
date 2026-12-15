@@ -20,6 +20,7 @@ const baseUrl = `http://127.0.0.1:${port}`;
 const adminEmail = `ci-${randomBytes(6).toString('hex')}@example.invalid`;
 const reviewAdminEmail = `review-${randomBytes(6).toString('hex')}@example.invalid`;
 const presetAdminEmail = `preset-${randomBytes(6).toString('hex')}@example.invalid`;
+const presetAdminLogin = `barista-${randomBytes(4).toString('hex')}`;
 const adminPassword = randomBytes(24).toString('base64url');
 const testSuperPassword = randomBytes(24).toString('base64url');
 const reviewApprovalToken = randomBytes(32).toString('base64url');
@@ -451,6 +452,40 @@ async function runFlow() {
   response = await http('/api/admin/session', {headers: {Cookie: oldPresetCookie}});
   assert.equal(response.status, 200);
   assert.equal((await response.json()).authenticated, false, 'password change revokes the temporary-password session');
+
+  response = await jsonRequest('/api/admin/admins/preset', {
+    login: presetAdminLogin,
+    superPassword: testSuperPassword,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 201, await response.clone().text());
+  payload = await response.json();
+  assert.equal(payload.login, presetAdminLogin);
+  assert.equal(payload.email, presetAdminLogin);
+  const usernameTemporaryPassword = payload.temporaryPassword;
+
+  response = await jsonRequest('/api/admin/login', {
+    login: presetAdminLogin,
+    password: usernameTemporaryPassword,
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  payload = await response.json();
+  assert.equal(payload.login, presetAdminLogin);
+  assert.equal(payload.mustChangePassword, true);
+  const usernameCookie = response.headers.get('set-cookie').split(';', 1)[0];
+
+  response = await http('/api/admin/session', {headers: {Cookie: usernameCookie}});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.equal(payload.login, presetAdminLogin);
+  assert.equal(payload.mustChangePassword, true);
+
+  response = await jsonRequest('/api/admin/delete', {
+    login: presetAdminLogin,
+    superPassword: testSuperPassword,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.equal(payload.login, presetAdminLogin);
 
   response = await jsonRequest('/api/admin/login', {
     email: presetAdminEmail,

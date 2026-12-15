@@ -28,7 +28,7 @@ class AdminPortal extends StatefulWidget {
 
 class _AdminPortalState extends State<AdminPortal> {
   late final AdminApi _api = widget.api ?? AdminApi();
-  final _emailController = TextEditingController();
+  final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -57,7 +57,7 @@ class _AdminPortalState extends State<AdminPortal> {
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _identifierController.dispose();
     _passwordController.dispose();
     _newPasswordController.dispose();
     _confirmPasswordController.dispose();
@@ -77,14 +77,23 @@ class _AdminPortalState extends State<AdminPortal> {
 
   Future<void> _submit() async {
     if (_busy) return;
-    final email = _emailController.text.trim();
+    final identifier = _identifierController.text.trim();
     final password = _passwordController.text;
 
-    if (!email.contains('@')) {
+    if (_requestAccess && !identifier.contains('@')) {
       setState(
         () => _message = t(
           'Введите правильный email.',
           'Enter a valid email.',
+        ),
+      );
+      return;
+    }
+    if (!_requestAccess && identifier.isEmpty) {
+      setState(
+        () => _message = t(
+          'Введите email или логин.',
+          'Enter an email or login.',
         ),
       );
       return;
@@ -106,7 +115,7 @@ class _AdminPortalState extends State<AdminPortal> {
 
     try {
       if (_requestAccess) {
-        await _api.register(email: email, password: password);
+        await _api.register(email: identifier, password: password);
         if (!mounted) return;
         setState(() {
           _busy = false;
@@ -117,7 +126,7 @@ class _AdminPortalState extends State<AdminPortal> {
           _passwordController.clear();
         });
       } else {
-        final session = await _api.login(email: email, password: password);
+        final session = await _api.login(identifier: identifier, password: password);
         if (!mounted) return;
         setState(() {
           _busy = false;
@@ -209,7 +218,7 @@ class _AdminPortalState extends State<AdminPortal> {
     return showDialog<String>(
       context: context,
       builder: (_) => _SuperPasswordDialog(
-        email: admin.email,
+        identifier: admin.email,
         title: t('УДАЛИТЬ АДМИНИСТРАТОРА?', 'DELETE ADMIN?'),
         description: t(
           'Доступ этого администратора будет удалён. Для подтверждения введите суперпароль.',
@@ -230,7 +239,7 @@ class _AdminPortalState extends State<AdminPortal> {
       context: context,
       builder: (_) => _PresetAdminCreateDialog(
         title: t('НОВЫЙ АДМИНИСТРАТОР', 'CREATE PRESET ACCOUNT'),
-        emailLabel: 'EMAIL',
+        identifierLabel: t('EMAIL / ЛОГИН', 'EMAIL OR LOGIN'),
         superPasswordLabel: t('СУПЕРПАРОЛЬ', 'SUPER PASSWORD'),
         cancelLabel: t('ОТМЕНА', 'CANCEL'),
         createLabel: t('СОЗДАТЬ', 'CREATE'),
@@ -245,7 +254,7 @@ class _AdminPortalState extends State<AdminPortal> {
     setDialogState(() => _adminManagementBusy = true);
     try {
       final credentials = await _api.createPresetAdmin(
-        email: request.email,
+        identifier: request.identifier,
         superPassword: request.superPassword,
       );
       final refreshed = await _api.admins();
@@ -267,7 +276,7 @@ class _AdminPortalState extends State<AdminPortal> {
           closeLabel: t('ГОТОВО', 'DONE'),
           onCopy: () async {
             await Clipboard.setData(ClipboardData(
-              text: 'Evil Space Admin\nEmail: ${credentials.email}\nTemporary password: ${credentials.temporaryPassword}\nSign in: https://evils.space/admin',
+              text: 'Evil Space Admin\nLogin: ${credentials.email}\nTemporary password: ${credentials.temporaryPassword}\nSign in: https://evils.space/admin',
             ));
             if (mounted) {
               ScaffoldMessenger.of(this.context).showSnackBar(
@@ -312,7 +321,7 @@ class _AdminPortalState extends State<AdminPortal> {
         setDialogState(() => deleting = true);
         try {
           final result = await _api.deleteAdmin(
-            email: admin.email,
+            identifier: admin.email,
             superPassword: superPassword,
           );
           if (!mounted || !dialogContext.mounted) return;
@@ -693,12 +702,21 @@ class _AdminPortalState extends State<AdminPortal> {
                       ),
                       const SizedBox(height: 26),
                       TextField(
-                        controller: _emailController,
-                        autofillHints: const [AutofillHints.email],
-                        keyboardType: TextInputType.emailAddress,
+                        controller: _identifierController,
+                        autofillHints: _requestAccess
+                            ? const [AutofillHints.email]
+                            : const [AutofillHints.username],
+                        keyboardType: _requestAccess
+                            ? TextInputType.emailAddress
+                            : TextInputType.text,
+                        autocorrect: false,
                         textInputAction: TextInputAction.next,
                         enabled: !_busy,
-                        decoration: _input('EMAIL'),
+                        decoration: _input(
+                          _requestAccess
+                              ? 'EMAIL'
+                              : t('EMAIL / ЛОГИН', 'EMAIL OR LOGIN'),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       TextField(
@@ -1119,18 +1137,18 @@ class _TelegramAdminDialogState extends State<_TelegramAdminDialog> {
 
 class _PresetAdminCreateRequest {
   const _PresetAdminCreateRequest({
-    required this.email,
+    required this.identifier,
     required this.superPassword,
   });
 
-  final String email;
+  final String identifier;
   final String superPassword;
 }
 
 class _PresetAdminCreateDialog extends StatefulWidget {
   const _PresetAdminCreateDialog({
     required this.title,
-    required this.emailLabel,
+    required this.identifierLabel,
     required this.superPasswordLabel,
     required this.cancelLabel,
     required this.createLabel,
@@ -1138,7 +1156,7 @@ class _PresetAdminCreateDialog extends StatefulWidget {
   });
 
   final String title;
-  final String emailLabel;
+  final String identifierLabel;
   final String superPasswordLabel;
   final String cancelLabel;
   final String createLabel;
@@ -1149,23 +1167,23 @@ class _PresetAdminCreateDialog extends StatefulWidget {
 }
 
 class _PresetAdminCreateDialogState extends State<_PresetAdminCreateDialog> {
-  final _email = TextEditingController();
+  final _identifier = TextEditingController();
   final _superPassword = TextEditingController();
   bool _visible = false;
 
   @override
   void dispose() {
-    _email.dispose();
+    _identifier.dispose();
     _superPassword.dispose();
     super.dispose();
   }
 
   void _submit() {
-    final email = _email.text.trim();
+    final identifier = _identifier.text.trim();
     final password = _superPassword.text;
-    if (!email.contains('@') || password.isEmpty) return;
+    if (identifier.isEmpty || password.isEmpty) return;
     Navigator.of(context).pop(
-      _PresetAdminCreateRequest(email: email, superPassword: password),
+      _PresetAdminCreateRequest(identifier: identifier, superPassword: password),
     );
   }
 
@@ -1184,11 +1202,12 @@ class _PresetAdminCreateDialogState extends State<_PresetAdminCreateDialog> {
             Text(widget.description, style: _serif(15, color: BrandPalette.inkMuted, height: 1.3)),
             const SizedBox(height: 18),
             TextField(
-              controller: _email,
+              controller: _identifier,
               autofocus: true,
-              keyboardType: TextInputType.emailAddress,
+              keyboardType: TextInputType.text,
+              autocorrect: false,
               textInputAction: TextInputAction.next,
-              decoration: _input(widget.emailLabel),
+              decoration: _input(widget.identifierLabel),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -1289,7 +1308,7 @@ class _PresetAdminCredentialsDialog extends StatelessWidget {
 
 class _SuperPasswordDialog extends StatefulWidget {
   const _SuperPasswordDialog({
-    required this.email,
+    required this.identifier,
     required this.title,
     required this.description,
     required this.passwordLabel,
@@ -1297,7 +1316,7 @@ class _SuperPasswordDialog extends StatefulWidget {
     required this.deleteLabel,
   });
 
-  final String email;
+  final String identifier;
   final String title;
   final String description;
   final String passwordLabel;
@@ -1329,7 +1348,7 @@ class _SuperPasswordDialogState extends State<_SuperPasswordDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.email, style: _mono(10)),
+            Text(widget.identifier, style: _mono(10)),
             const SizedBox(height: 10),
             Text(
               widget.description,

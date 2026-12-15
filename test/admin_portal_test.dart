@@ -38,6 +38,33 @@ void main() {
     expect(find.text('REQUEST ACCESS'), findsOneWidget);
   });
 
+  testWidgets('admin sign-in accepts a username', (tester) async {
+    final api = AdminLoginApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminPortal(
+          api: api,
+          previewEnabled: false,
+          onExit: () {},
+          initialLanguageCode: 'en',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('EMAIL OR LOGIN'), findsOneWidget);
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.first, 'barista01');
+    await tester.enterText(fields.last, 'temporary-pass');
+    await tester.tap(find.text('SIGN IN'));
+    await tester.pumpAndSettle();
+
+    expect(api.loginIdentifier, 'barista01');
+    expect(api.loginPassword, 'temporary-pass');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Vietnamese web language is preserved for Telegram pairing', (
     tester,
   ) async {
@@ -109,18 +136,18 @@ void main() {
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'new-staff@example.com');
+    await tester.enterText(fields.at(0), 'barista01');
     await tester.enterText(fields.at(1), 'super-secret');
     await tester.tap(find.text('CREATE'));
     await tester.pumpAndSettle();
 
-    expect(api.createdEmail, 'new-staff@example.com');
+    expect(api.createdIdentifier, 'barista01');
     expect(api.createdSuperPassword, 'super-secret');
     expect(find.text('temporary-123456'), findsOneWidget);
-    expect(find.text('new-staff@example.com'), findsWidgets);
+    expect(find.text('barista01'), findsWidgets);
     await tester.tap(find.text('DONE'));
     await tester.pumpAndSettle();
-    expect(find.text('new-staff@example.com'), findsOneWidget);
+    expect(find.text('barista01'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -163,21 +190,39 @@ void main() {
   });
 }
 
+class AdminLoginApi extends AdminApi {
+  String? loginIdentifier;
+  String? loginPassword;
+
+  @override
+  Future<AdminSession> session() async => const AdminSession.signedOut();
+
+  @override
+  Future<AdminSession> login({
+    required String identifier,
+    required String password,
+  }) async {
+    loginIdentifier = identifier;
+    loginPassword = password;
+    return AdminSession(authenticated: true, email: identifier);
+  }
+}
+
 class AdminManagementApi extends AdminApi {
   String? deletedEmail;
   String? usedSuperPassword;
-  String? createdEmail;
+  String? createdIdentifier;
   String? createdSuperPassword;
 
   @override
   Future<CreatePresetAdminResult> createPresetAdmin({
-    required String email,
+    required String identifier,
     required String superPassword,
   }) async {
-    createdEmail = email;
+    createdIdentifier = identifier;
     createdSuperPassword = superPassword;
     return CreatePresetAdminResult(
-      email: email,
+      email: identifier,
       temporaryPassword: 'temporary-123456',
     );
   }
@@ -199,9 +244,9 @@ class AdminManagementApi extends AdminApi {
       status: 'approved',
       createdAt: 1,
     ),
-    if (createdEmail != null)
+    if (createdIdentifier != null)
       AdminAccount(
-        email: createdEmail!,
+        email: createdIdentifier!,
         status: 'approved',
         createdAt: 2,
         mustChangePassword: true,
@@ -210,12 +255,12 @@ class AdminManagementApi extends AdminApi {
 
   @override
   Future<DeleteAdminResult> deleteAdmin({
-    required String email,
+    required String identifier,
     required String superPassword,
   }) async {
-    deletedEmail = email;
+    deletedEmail = identifier;
     usedSuperPassword = superPassword;
-    return DeleteAdminResult(email: email, deletedSelf: false);
+    return DeleteAdminResult(email: identifier, deletedSelf: false);
   }
 }
 

@@ -27,13 +27,13 @@ class AdminApi {
   }
 
   Future<AdminSession> login({
-    required String email,
+    required String identifier,
     required String password,
   }) async {
     final data = await _request(
       'POST',
       '/api/admin/login',
-      body: {'email': email, 'password': password},
+      body: {'login': identifier, 'password': password},
     );
     return AdminSession.fromJson(data);
   }
@@ -52,13 +52,13 @@ class AdminApi {
   }
 
   Future<CreatePresetAdminResult> createPresetAdmin({
-    required String email,
+    required String identifier,
     required String superPassword,
   }) async {
     final data = await _request(
       'POST',
       '/api/admin/admins/preset',
-      body: {'email': email, 'superPassword': superPassword},
+      body: {'login': identifier, 'superPassword': superPassword},
     );
     return CreatePresetAdminResult.fromJson(data);
   }
@@ -75,13 +75,13 @@ class AdminApi {
   }
 
   Future<DeleteAdminResult> deleteAdmin({
-    required String email,
+    required String identifier,
     required String superPassword,
   }) async {
     final data = await _request(
       'POST',
       '/api/admin/delete',
-      body: {'email': email, 'superPassword': superPassword},
+      body: {'login': identifier, 'superPassword': superPassword},
     );
     return DeleteAdminResult.fromJson(data);
   }

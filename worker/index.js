@@ -236,6 +236,7 @@ async function handleSession(request, env) {
     ok: true,
     authenticated: true,
     email: session.email,
+    login: session.email,
     mustChangePassword: Number(session.must_change_password ?? 0) === 1,
   });
 }
@@ -345,22 +346,22 @@ async function handleLogin(request, env) {
   const body = await readJson(request);
   if (!body) return jsonError('Invalid request.', 400);
 
-  const email = normalizeEmail(body.email);
+  const identifier = normalizeAdminIdentifier(body.login ?? body.email);
   const password = typeof body.password === 'string' ? body.password : '';
-  if (validateCredentials(email, password)) {
-    return jsonError('Invalid email or password.', 401);
+  if (validateAdminLoginCredentials(identifier, password)) {
+    return jsonError('Invalid login or password.', 401);
   }
 
   const admin = await env.evil_space
     .prepare(`
-      SELECT id, email, password_hash, password_salt, status
+      SELECT id, email, password_hash, password_salt, status, must_change_password
       FROM admins
       WHERE email = ?
     `)
-    .bind(email)
+    .bind(identifier)
     .first();
 
-  if (!admin) return jsonError('Invalid email or password.', 401);
+  if (!admin) return jsonError('Invalid login or password.', 401);
   if (admin.status === 'pending') {
     return jsonError('This account is waiting for owner approval.', 403);
   }
@@ -370,7 +371,7 @@ async function handleLogin(request, env) {
 
   const candidateHash = await hashPassword(password, admin.password_salt);
   if (!timingSafeEqual(candidateHash, admin.password_hash)) {
-    return jsonError('Invalid email or password.', 401);
+    return jsonError('Invalid login or password.', 401);
   }
 
   const token = randomToken(32);
@@ -395,6 +396,7 @@ async function handleLogin(request, env) {
       ok: true,
       authenticated: true,
       email: admin.email,
+      login: admin.email,
       mustChangePassword: Number(admin.must_change_password ?? 0) === 1,
     },
     200,
@@ -498,7 +500,7 @@ async function handleAdmins(request, env) {
 
   const result = await env.evil_space
     .prepare(`
-      SELECT email, status, created_at, approved_at,
+      SELECT email, email AS login, status, created_at, approved_at,
              must_change_password, created_by_email
       FROM admins
       ORDER BY
@@ -516,9 +518,9 @@ async function handleCreatePresetAdmin(request, env) {
 
   const body = await readJson(request);
   if (!body) return jsonError('Invalid request.', 400);
-  const email = normalizeEmail(body.email);
-  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return jsonError('Enter a valid admin email address.', 400);
+  const identifier = normalizeAdminIdentifier(body.login ?? body.email);
+  if (!isValidAdminIdentifier(identifier)) {
+    return jsonError('Enter a valid email address or login.', 400);
   }
 
   const superPassword = typeof body.superPassword === 'string' ? body.superPassword : '';
@@ -531,7 +533,7 @@ async function handleCreatePresetAdmin(request, env) {
 
   const existing = await env.evil_space
     .prepare('SELECT id, status FROM admins WHERE email = ?')
-    .bind(email)
+    .bind(identifier)
     .first();
   if (existing?.status === 'approved') {
     return jsonError('This admin is already active.', 409);
@@ -560,12 +562,13 @@ async function handleCreatePresetAdmin(request, env) {
         (email, password_hash, password_salt, status, created_at, approved_at,
          must_change_password, created_by_email)
       VALUES (?, ?, ?, 'approved', ?, ?, 1, ?)
-    `).bind(email, passwordHash, salt, now, now, session.email).run();
+    `).bind(identifier, passwordHash, salt, now, now, session.email).run();
   }
 
   return json({
     ok: true,
-    email,
+    email: identifier,
+    login: identifier,
     temporaryPassword,
     mustChangePassword: true,
   }, 201);
@@ -614,6 +617,7 @@ async function handleChangePassword(request, env) {
       ok: true,
       authenticated: true,
       email: session.email,
+      login: session.email,
       mustChangePassword: false,
     },
     200,
@@ -628,9 +632,9 @@ async function handleDeleteAdmin(request, env) {
   const body = await readJson(request);
   if (!body) return jsonError('Invalid request.', 400);
 
-  const email = normalizeEmail(body.email);
+  const identifier = normalizeAdminIdentifier(body.login ?? body.email);
   const superPassword = typeof body.superPassword === 'string' ? body.superPassword : '';
-  if (!email) return jsonError('Admin email is required.', 400);
+  if (!identifier) return jsonError('Admin login is required.', 400);
   if (typeof env.SUPER_ADMIN_PASSWORD !== 'string' || !env.SUPER_ADMIN_PASSWORD) {
     return jsonError('Super password is not configured on the Worker.', 503);
   }
@@ -640,14 +644,14 @@ async function handleDeleteAdmin(request, env) {
 
   const admin = await env.evil_space
     .prepare('SELECT id, email FROM admins WHERE email = ?')
-    .bind(email)
+    .bind(identifier)
     .first();
   if (!admin) return jsonError('Admin not found.', 404);
 
   await env.evil_space.prepare('DELETE FROM admins WHERE id = ?').bind(admin.id).run();
-  const deletedSelf = normalizeEmail(session.email) === normalizeEmail(admin.email);
+  const deletedSelf = normalizeAdminIdentifier(session.email) === normalizeAdminIdentifier(admin.email);
   return json(
-    { ok: true, email: admin.email, deletedSelf },
+    { ok: true, email: admin.email, login: admin.email, deletedSelf },
     200,
     deletedSelf ? { 'Set-Cookie': sessionCookie('', 0) } : {},
   );
@@ -1344,8 +1348,31 @@ function validateCredentials(email, password) {
   return null;
 }
 
-function normalizeEmail(value) {
+function validateAdminLoginCredentials(identifier, password) {
+  if (!isValidAdminIdentifier(identifier)) {
+    return 'Enter a valid email address or login.';
+  }
+  if (password.length < 1) return 'Password cannot be empty.';
+  if (password.length > 200) return 'Password is too long.';
+  return null;
+}
+
+function isValidAdminIdentifier(identifier) {
+  if (!identifier || identifier.length > 254 || /\s/.test(identifier)) {
+    return false;
+  }
+  if (identifier.includes('@')) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+  }
+  return /^[a-z0-9][a-z0-9._-]{0,63}$/.test(identifier);
+}
+
+function normalizeAdminIdentifier(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+function normalizeEmail(value) {
+  return normalizeAdminIdentifier(value);
 }
 
 function cleanText(value, maxLength) {

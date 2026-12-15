@@ -10,7 +10,7 @@ class AdminApi {
   }) async => _webOnly();
 
   Future<AdminSession> login({
-    required String email,
+    required String identifier,
     required String password,
   }) async => _webOnly();
 
@@ -19,14 +19,14 @@ class AdminApi {
   Future<AdminSession> changePassword({required String password}) async => _webOnly();
 
   Future<CreatePresetAdminResult> createPresetAdmin({
-    required String email,
+    required String identifier,
     required String superPassword,
   }) async => _webOnly();
 
   Future<List<AdminAccount>> admins() async => _webOnly();
 
   Future<DeleteAdminResult> deleteAdmin({
-    required String email,
+    required String identifier,
     required String superPassword,
   }) async => _webOnly();
 

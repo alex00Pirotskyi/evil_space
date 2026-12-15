@@ -17,7 +17,7 @@ class AdminSession {
   factory AdminSession.fromJson(Map<String, dynamic> json) {
     return AdminSession(
       authenticated: json['authenticated'] == true,
-      email: json['email']?.toString(),
+      email: json['login']?.toString() ?? json['email']?.toString(),
       mustChangePassword: json['mustChangePassword'] == true,
     );
   }
@@ -42,7 +42,7 @@ class AdminAccount {
 
   factory AdminAccount.fromJson(Map<String, dynamic> json) {
     return AdminAccount(
-      email: json['email']?.toString() ?? '',
+      email: json['login']?.toString() ?? json['email']?.toString() ?? '',
       status: json['status']?.toString() ?? 'unknown',
       createdAt: _asInt(json['created_at']) ?? 0,
       approvedAt: _asInt(json['approved_at']),
@@ -63,7 +63,7 @@ class CreatePresetAdminResult {
 
   factory CreatePresetAdminResult.fromJson(Map<String, dynamic> json) {
     return CreatePresetAdminResult(
-      email: json['email']?.toString() ?? '',
+      email: json['login']?.toString() ?? json['email']?.toString() ?? '',
       temporaryPassword: json['temporaryPassword']?.toString() ?? '',
     );
   }
@@ -77,7 +77,7 @@ class DeleteAdminResult {
 
   factory DeleteAdminResult.fromJson(Map<String, dynamic> json) {
     return DeleteAdminResult(
-      email: json['email']?.toString() ?? '',
+      email: json['login']?.toString() ?? json['email']?.toString() ?? '',
       deletedSelf: json['deletedSelf'] == true,
     );
   }
@@ -211,7 +211,7 @@ class CustomerRecord {
       id: _asInt(json['id']) ?? 0,
       name: json['name']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
-      email: json['email']?.toString() ?? '',
+      email: json['login']?.toString() ?? json['email']?.toString() ?? '',
       telegram: json['telegram']?.toString() ?? '',
       contactOther: json['contact_other']?.toString() ?? '',
       notes: json['notes']?.toString() ?? '',
