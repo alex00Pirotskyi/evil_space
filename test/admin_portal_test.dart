@@ -76,6 +76,7 @@ void main() {
     expect(fields, findsNWidgets(2));
     await tester.enterText(fields.at(0), '7');
     await tester.enterText(fields.at(1), '7');
+    await tester.ensureVisible(find.text('SAVE AND CONTINUE'));
     await tester.tap(find.text('SAVE AND CONTINUE'));
     await tester.pumpAndSettle();
 
