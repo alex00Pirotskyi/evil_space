@@ -435,6 +435,7 @@ async function runFlow() {
   response = await http('/api/admin/operations', {headers: {Cookie: presetCookie}});
   assert.equal(response.status, 401, 'preset account cannot access the dashboard before changing its password');
 
+  const oldPresetCookie = presetCookie;
   response = await jsonRequest('/api/admin/password/change', {
     password: '7',
   }, {Cookie: presetCookie});
@@ -447,10 +448,9 @@ async function runFlow() {
   payload = await response.json();
   assert.equal(payload.mustChangePassword, false);
 
-  response = await http('/api/admin/session', {
-    headers: {Cookie: response.headers.get('set-cookie')?.split(';', 1)[0] ?? ''},
-  });
+  response = await http('/api/admin/session', {headers: {Cookie: oldPresetCookie}});
   assert.equal(response.status, 200);
+  assert.equal((await response.json()).authenticated, false, 'password change revokes the temporary-password session');
 
   response = await jsonRequest('/api/admin/login', {
     email: presetAdminEmail,
