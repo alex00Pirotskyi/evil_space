@@ -296,9 +296,10 @@ class _AdminPortalState extends State<AdminPortal> {
 
   Future<void> _showAdmins() async {
     try {
-      var admins = await _api.admins();
+      _adminsForDialog = await _api.admins();
       if (!mounted) return;
-      var deleting = false;\n      _adminsForDialog = admins;\n      _adminManagementBusy = false;
+      var deleting = false;
+      _adminManagementBusy = false;
 
       Future<void> deleteAdmin(
         AdminAccount admin,
