@@ -321,7 +321,7 @@ class _AdminPortalState extends State<AdminPortal> {
             return;
           }
           setDialogState(() {
-            admins = admins
+            _adminsForDialog = _adminsForDialog
                 .where((entry) => entry.email.toLowerCase() != admin.email.toLowerCase())
                 .toList(growable: false);
             deleting = false;
@@ -359,7 +359,7 @@ class _AdminPortalState extends State<AdminPortal> {
             content: SizedBox(
               width: 500,
               height: MediaQuery.of(context).size.height * 0.58,
-              child: admins.isEmpty
+              child: _adminsForDialog.isEmpty
                   ? Center(
                       child: Text(
                         t('Список пуст.', 'No administrators.'),
@@ -367,13 +367,13 @@ class _AdminPortalState extends State<AdminPortal> {
                       ),
                     )
                   : ListView.separated(
-                      itemCount: admins.length,
+                      itemCount: _adminsForDialog.length,
                       separatorBuilder: (_, _) => const Divider(
                         height: 1,
                         color: BrandPalette.rule,
                       ),
                       itemBuilder: (context, index) {
-                        final admin = admins[index];
+                        final admin = _adminsForDialog[index];
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 7),
                           child: Row(
@@ -397,7 +397,7 @@ class _AdminPortalState extends State<AdminPortal> {
                               ),
                               IconButton(
                                 tooltip: t('УДАЛИТЬ АДМИНИСТРАТОРА', 'DELETE ADMIN'),
-                                onPressed: deleting
+                                onPressed: deleting || _adminManagementBusy
                                     ? null
                                     : () => deleteAdmin(admin, setDialogState, dialogContext),
                                 icon: const Icon(Icons.delete_outline, color: Color(0xFF9B3434)),
@@ -1115,6 +1115,176 @@ class _TelegramAdminDialogState extends State<_TelegramAdminDialog> {
   }
 }
 
+
+class _PresetAdminCreateRequest {
+  const _PresetAdminCreateRequest({
+    required this.email,
+    required this.superPassword,
+  });
+
+  final String email;
+  final String superPassword;
+}
+
+class _PresetAdminCreateDialog extends StatefulWidget {
+  const _PresetAdminCreateDialog({
+    required this.title,
+    required this.emailLabel,
+    required this.superPasswordLabel,
+    required this.cancelLabel,
+    required this.createLabel,
+    required this.description,
+  });
+
+  final String title;
+  final String emailLabel;
+  final String superPasswordLabel;
+  final String cancelLabel;
+  final String createLabel;
+  final String description;
+
+  @override
+  State<_PresetAdminCreateDialog> createState() => _PresetAdminCreateDialogState();
+}
+
+class _PresetAdminCreateDialogState extends State<_PresetAdminCreateDialog> {
+  final _email = TextEditingController();
+  final _superPassword = TextEditingController();
+  bool _visible = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _superPassword.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final email = _email.text.trim();
+    final password = _superPassword.text;
+    if (!email.contains('@') || password.isEmpty) return;
+    Navigator.of(context).pop(
+      _PresetAdminCreateRequest(email: email, superPassword: password),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: BrandPalette.paper,
+      shape: const RoundedRectangleBorder(),
+      title: Text(widget.title, style: _serif(24)),
+      content: SizedBox(
+        width: 430,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.description, style: _serif(15, color: BrandPalette.inkMuted, height: 1.3)),
+            const SizedBox(height: 18),
+            TextField(
+              controller: _email,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              decoration: _input(widget.emailLabel),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _superPassword,
+              obscureText: !_visible,
+              onSubmitted: (_) => _submit(),
+              decoration: _input(widget.superPasswordLabel).copyWith(
+                suffixIcon: IconButton(
+                  onPressed: () => setState(() => _visible = !_visible),
+                  icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.cancelLabel, style: _mono(9.5)),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          style: FilledButton.styleFrom(
+            backgroundColor: BrandPalette.ink,
+            foregroundColor: BrandPalette.paperLift,
+            shape: const RoundedRectangleBorder(),
+          ),
+          child: Text(widget.createLabel, style: _mono(9.5, color: BrandPalette.paperLift)),
+        ),
+      ],
+    );
+  }
+}
+
+class _PresetAdminCredentialsDialog extends StatelessWidget {
+  const _PresetAdminCredentialsDialog({
+    required this.credentials,
+    required this.title,
+    required this.description,
+    required this.copyLabel,
+    required this.closeLabel,
+    required this.onCopy,
+  });
+
+  final CreatePresetAdminResult credentials;
+  final String title;
+  final String description;
+  final String copyLabel;
+  final String closeLabel;
+  final Future<void> Function() onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: BrandPalette.paper,
+      shape: const RoundedRectangleBorder(),
+      title: Text(title, style: _serif(25)),
+      content: SizedBox(
+        width: 440,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(description, style: _serif(15, color: BrandPalette.inkMuted, height: 1.3)),
+            const SizedBox(height: 18),
+            Text('LOGIN / EMAIL', style: _mono(8.5, color: BrandPalette.inkMuted)),
+            const SizedBox(height: 4),
+            SelectableText(credentials.email, style: _mono(12)),
+            const SizedBox(height: 16),
+            Text('TEMPORARY PASSWORD', style: _mono(8.5, color: BrandPalette.inkMuted)),
+            const SizedBox(height: 4),
+            SelectableText(credentials.temporaryPassword, style: _mono(17)),
+            const SizedBox(height: 14),
+            Text('https://evils.space/admin', style: _mono(9, color: BrandPalette.inkMuted)),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(closeLabel, style: _mono(9.5)),
+        ),
+        FilledButton.icon(
+          onPressed: onCopy,
+          icon: const Icon(Icons.copy, size: 15),
+          label: Text(copyLabel, style: _mono(9.5, color: BrandPalette.paperLift)),
+          style: FilledButton.styleFrom(
+            backgroundColor: BrandPalette.ink,
+            foregroundColor: BrandPalette.paperLift,
+            shape: const RoundedRectangleBorder(),
+          ),
+        ),
+      ],
+    );
+  }
+}
 
 class _SuperPasswordDialog extends StatefulWidget {
   const _SuperPasswordDialog({
