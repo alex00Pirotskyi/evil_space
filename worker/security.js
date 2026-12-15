@@ -20,6 +20,17 @@ export async function securityGate(request, env) {
     limiter = env.AUTH_RATE_LIMITER;
     scope = url.pathname.endsWith('/login') ? 'admin-login' : 'admin-register';
     identity = email;
+  } else if (
+    url.pathname === '/api/admin/admins/preset' ||
+    url.pathname === '/api/admin/password/change'
+  ) {
+    const session = cookieValue(request, SESSION_COOKIE);
+    if (!session) return null;
+    limiter = env.AUTH_RATE_LIMITER;
+    scope = url.pathname.endsWith('/preset')
+      ? 'admin-create-preset'
+      : 'admin-password-change';
+    identity = session;
   } else if (url.pathname === '/api/admin/delete') {
     const session = cookieValue(request, SESSION_COOKIE);
     if (!session) return null;

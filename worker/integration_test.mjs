@@ -19,6 +19,7 @@ const port = 8794;
 const baseUrl = `http://127.0.0.1:${port}`;
 const adminEmail = `ci-${randomBytes(6).toString('hex')}@example.invalid`;
 const reviewAdminEmail = `review-${randomBytes(6).toString('hex')}@example.invalid`;
+const presetAdminEmail = `preset-${randomBytes(6).toString('hex')}@example.invalid`;
 const adminPassword = randomBytes(24).toString('base64url');
 const testSuperPassword = randomBytes(24).toString('base64url');
 const reviewApprovalToken = randomBytes(32).toString('base64url');
@@ -399,6 +400,76 @@ async function runFlow() {
   let payload = await response.json();
   assert.equal(payload.authenticated, true);
   assert.equal(payload.email, adminEmail);
+  assert.equal(payload.mustChangePassword, false);
+
+  response = await jsonRequest('/api/admin/admins/preset', {
+    email: presetAdminEmail,
+    superPassword: testSuperPassword,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 201);
+  payload = await response.json();
+  assert.equal(payload.email, presetAdminEmail);
+  assert.equal(payload.mustChangePassword, true);
+  const temporaryPassword = payload.temporaryPassword;
+  assert.ok(temporaryPassword.length >= 12);
+
+  response = await http('/api/admin/admins', {headers: {Cookie: cookie}});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  const presetAccount = payload.admins.find((admin) => admin.email === presetAdminEmail);
+  assert.equal(presetAccount?.status, 'approved');
+  assert.equal(presetAccount?.must_change_password, 1);
+
+  response = await jsonRequest('/api/admin/login', {
+    email: presetAdminEmail,
+    password: temporaryPassword,
+  });
+  assert.equal(response.status, 200);
+  let presetCookie = response.headers.get('set-cookie').split(';', 1)[0];
+
+  response = await http('/api/admin/session', {headers: {Cookie: presetCookie}});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.equal(payload.mustChangePassword, true);
+
+  response = await http('/api/admin/operations', {headers: {Cookie: presetCookie}});
+  assert.equal(response.status, 401, 'preset account cannot access the dashboard before changing its password');
+
+  const oldPresetCookie = presetCookie;
+  response = await jsonRequest('/api/admin/password/change', {
+    password: '7',
+  }, {Cookie: presetCookie});
+  assert.equal(response.status, 200, 'a single-character password is allowed');
+  assert.equal((await response.json()).mustChangePassword, false);
+  presetCookie = response.headers.get('set-cookie').split(';', 1)[0];
+
+  response = await http('/api/admin/session', {headers: {Cookie: presetCookie}});
+  assert.equal(response.status, 200);
+  payload = await response.json();
+  assert.equal(payload.mustChangePassword, false);
+
+  response = await http('/api/admin/session', {headers: {Cookie: oldPresetCookie}});
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).authenticated, false, 'password change revokes the temporary-password session');
+
+  response = await jsonRequest('/api/admin/login', {
+    email: presetAdminEmail,
+    password: temporaryPassword,
+  });
+  assert.equal(response.status, 401, 'temporary password is invalid after the first password change');
+
+  response = await jsonRequest('/api/admin/login', {
+    email: presetAdminEmail,
+    password: '7',
+  });
+  assert.equal(response.status, 200, 'single-character password can be used for later sign-ins');
+
+  response = await jsonRequest('/api/admin/delete', {
+    email: presetAdminEmail,
+    superPassword: testSuperPassword,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 200);
+  console.log('Integration: preset admin creation, forced first password change and one-character password passed');
 
   response = await jsonRequest(
     '/api/admin/menu/upload',

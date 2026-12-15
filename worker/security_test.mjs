@@ -125,6 +125,36 @@ test('multi-item menu carts are rate limited too', async () => {
   assert.equal(bookings.calls[0].key.includes('coworking-day'), false);
 });
 
+test('preset admin creation is rate limited per session', async () => {
+  const auth = limiter(false);
+  const response = await securityGate(
+    request(
+      '/api/admin/admins/preset',
+      { email: 'staff@example.com', superPassword: 'secret' },
+      { Cookie: '__Host-evil_admin_session=admin-session-token' },
+    ),
+    { AUTH_RATE_LIMITER: auth },
+  );
+  assert.equal(response?.status, 429);
+  assert.match(auth.calls[0].key, /^admin-create-preset:[a-f0-9]{64}$/);
+  assert.equal(auth.calls[0].key.includes('admin-session-token'), false);
+});
+
+test('forced password changes are rate limited per session', async () => {
+  const auth = limiter(false);
+  const response = await securityGate(
+    request(
+      '/api/admin/password/change',
+      { password: '7' },
+      { Cookie: '__Host-evil_admin_session=admin-session-token' },
+    ),
+    { AUTH_RATE_LIMITER: auth },
+  );
+  assert.equal(response?.status, 429);
+  assert.match(auth.calls[0].key, /^admin-password-change:[a-f0-9]{64}$/);
+  assert.equal(auth.calls[0].key.includes('admin-session-token'), false);
+});
+
 test('admin delete attempts are rate limited per session', async () => {
   const auth = limiter(false);
   const response = await securityGate(

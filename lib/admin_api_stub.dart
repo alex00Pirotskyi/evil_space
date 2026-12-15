@@ -16,6 +16,13 @@ class AdminApi {
 
   Future<void> logout() async {}
 
+  Future<AdminSession> changePassword({required String password}) async => _webOnly();
+
+  Future<CreatePresetAdminResult> createPresetAdmin({
+    required String email,
+    required String superPassword,
+  }) async => _webOnly();
+
   Future<List<AdminAccount>> admins() async => _webOnly();
 
   Future<DeleteAdminResult> deleteAdmin({

@@ -46,6 +46,10 @@ export default {
       if (request.method === 'GET' && url.pathname === '/api/admin/session') {
         return handleSession(request, env);
       }
+      if (request.method === 'POST' && url.pathname === '/api/admin/password/change') {
+        if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
+        return handleChangePassword(request, env);
+      }
       if (request.method === 'POST' && url.pathname === '/api/admin/register') {
         if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
         return handleRegister(request, env, url);
@@ -66,6 +70,10 @@ export default {
       }
       if (request.method === 'GET' && url.pathname === '/api/admin/admins') {
         return handleAdmins(request, env);
+      }
+      if (request.method === 'POST' && url.pathname === '/api/admin/admins/preset') {
+        if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
+        return handleCreatePresetAdmin(request, env);
       }
       if (request.method === 'POST' && url.pathname === '/api/admin/delete') {
         if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
@@ -224,7 +232,12 @@ async function handlePublicBooking(request, env) {
 async function handleSession(request, env) {
   const session = await authenticatedAdmin(request, env);
   if (!session) return json({ ok: true, authenticated: false });
-  return json({ ok: true, authenticated: true, email: session.email });
+  return json({
+    ok: true,
+    authenticated: true,
+    email: session.email,
+    mustChangePassword: Number(session.must_change_password ?? 0) === 1,
+  });
 }
 
 async function handleRegister(request, env, url) {
@@ -378,7 +391,12 @@ async function handleLogin(request, env) {
   ]);
 
   return json(
-    { ok: true, authenticated: true, email: admin.email },
+    {
+      ok: true,
+      authenticated: true,
+      email: admin.email,
+      mustChangePassword: Number(admin.must_change_password ?? 0) === 1,
+    },
     200,
     { 'Set-Cookie': sessionCookie(token, SESSION_TTL_SECONDS) },
   );
@@ -480,7 +498,8 @@ async function handleAdmins(request, env) {
 
   const result = await env.evil_space
     .prepare(`
-      SELECT email, status, created_at, approved_at
+      SELECT email, status, created_at, approved_at,
+             must_change_password, created_by_email
       FROM admins
       ORDER BY
         CASE status WHEN 'approved' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
@@ -489,6 +508,117 @@ async function handleAdmins(request, env) {
     .all();
 
   return json({ ok: true, admins: result.results ?? [] });
+}
+
+async function handleCreatePresetAdmin(request, env) {
+  const session = await authenticatedAdmin(request, env);
+  if (!session) return jsonError('Sign in required.', 401);
+
+  const body = await readJson(request);
+  if (!body) return jsonError('Invalid request.', 400);
+  const email = normalizeEmail(body.email);
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return jsonError('Enter a valid admin email address.', 400);
+  }
+
+  const superPassword = typeof body.superPassword === 'string' ? body.superPassword : '';
+  if (typeof env.SUPER_ADMIN_PASSWORD !== 'string' || !env.SUPER_ADMIN_PASSWORD) {
+    return jsonError('Super password is not configured on the Worker.', 503);
+  }
+  if (!timingSafeEqual(superPassword, env.SUPER_ADMIN_PASSWORD)) {
+    return jsonError('Wrong super password.', 403);
+  }
+
+  const existing = await env.evil_space
+    .prepare('SELECT id, status FROM admins WHERE email = ?')
+    .bind(email)
+    .first();
+  if (existing?.status === 'approved') {
+    return jsonError('This admin is already active.', 409);
+  }
+
+  const temporaryPassword = randomToken(12);
+  const salt = randomBase64(16);
+  const passwordHash = await hashPassword(temporaryPassword, salt);
+  const now = nowSeconds();
+
+  if (existing) {
+    await env.evil_space.batch([
+      env.evil_space.prepare(`
+        UPDATE admins
+        SET password_hash = ?, password_salt = ?, status = 'approved',
+            approval_token_hash = NULL, approval_expires_at = NULL,
+            created_at = ?, approved_at = ?, must_change_password = 1,
+            created_by_email = ?
+        WHERE id = ?
+      `).bind(passwordHash, salt, now, now, session.email, existing.id),
+      env.evil_space.prepare('DELETE FROM admin_sessions WHERE admin_id = ?').bind(existing.id),
+    ]);
+  } else {
+    await env.evil_space.prepare(`
+      INSERT INTO admins
+        (email, password_hash, password_salt, status, created_at, approved_at,
+         must_change_password, created_by_email)
+      VALUES (?, ?, ?, 'approved', ?, ?, 1, ?)
+    `).bind(email, passwordHash, salt, now, now, session.email).run();
+  }
+
+  return json({
+    ok: true,
+    email,
+    temporaryPassword,
+    mustChangePassword: true,
+  }, 201);
+}
+
+async function handleChangePassword(request, env) {
+  const session = await authenticatedAdmin(request, env);
+  if (!session) return jsonError('Sign in required.', 401);
+  if (Number(session.must_change_password ?? 0) !== 1) {
+    return jsonError('Password change is not required for this session.', 409);
+  }
+
+  const body = await readJson(request);
+  if (!body || typeof body.password !== 'string') {
+    return jsonError('Enter a new password.', 400);
+  }
+  const password = body.password;
+  if (password.length < 1) return jsonError('Password cannot be empty.', 400);
+  if (password.length > 200) return jsonError('Password is too long.', 400);
+
+  const salt = randomBase64(16);
+  const passwordHash = await hashPassword(password, salt);
+  const now = nowSeconds();
+  const updated = await env.evil_space.prepare(`
+    UPDATE admins
+    SET password_hash = ?, password_salt = ?, must_change_password = 0
+    WHERE id = ? AND status = 'approved' AND must_change_password = 1
+  `).bind(passwordHash, salt, session.id).run();
+  if (Number(updated.meta?.changes ?? 0) !== 1) {
+    return jsonError('This password setup has already been completed. Sign in again.', 409);
+  }
+
+  const newToken = randomToken(32);
+  const newTokenHash = await hashToken(newToken);
+  const expiresAt = now + SESSION_TTL_SECONDS;
+  await env.evil_space.batch([
+    env.evil_space.prepare('DELETE FROM admin_sessions WHERE admin_id = ?').bind(session.id),
+    env.evil_space.prepare(`
+      INSERT INTO admin_sessions (admin_id, token_hash, created_at, expires_at)
+      VALUES (?, ?, ?, ?)
+    `).bind(session.id, newTokenHash, now, expiresAt),
+  ]);
+
+  return json(
+    {
+      ok: true,
+      authenticated: true,
+      email: session.email,
+      mustChangePassword: false,
+    },
+    200,
+    { 'Set-Cookie': sessionCookie(newToken, SESSION_TTL_SECONDS) },
+  );
 }
 
 async function handleDeleteAdmin(request, env) {
@@ -1183,21 +1313,33 @@ async function authenticatedAdmin(request, env) {
   const now = nowSeconds();
   const session = await env.evil_space
     .prepare(`
-      SELECT a.id, a.email, s.expires_at
+      SELECT a.id, a.email, a.must_change_password, s.expires_at
       FROM admin_sessions s
       JOIN admins a ON a.id = s.admin_id
       WHERE s.token_hash = ? AND s.expires_at > ? AND a.status = 'approved'
     `)
     .bind(tokenHash, now)
     .first();
-  return session ?? null;
+  if (!session) return null;
+
+  if (
+    Number(session.must_change_password ?? 0) === 1 &&
+    ![
+      '/api/admin/session',
+      '/api/admin/password/change',
+      '/api/admin/logout',
+    ].includes(new URL(request.url).pathname)
+  ) {
+    return null;
+  }
+  return session;
 }
 
 function validateCredentials(email, password) {
   if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return 'Enter a valid email address.';
   }
-  if (password.length < 4) return 'Password must be at least 4 characters.';
+  if (password.length < 1) return 'Password cannot be empty.';
   if (password.length > 200) return 'Password is too long.';
   return null;
 }

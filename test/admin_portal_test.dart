@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:evil_space/admin_api.dart';
+import 'package:evil_space/admin_screen.dart';
 import 'package:evil_space/admin_portal.dart';
 
 void main() {
@@ -53,6 +54,76 @@ void main() {
     expect(find.text('Sign in'), findsOneWidget);
     expect(find.text('SIGN IN'), findsOneWidget);
   });
+  testWidgets('preset admins must set a new password before entering the dashboard', (
+    tester,
+  ) async {
+    final api = PresetPasswordApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminPortal(
+          api: api,
+          previewEnabled: true,
+          onExit: () {},
+          initialLanguageCode: 'en',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('SET YOUR PASSWORD'), findsOneWidget);
+    expect(find.text('SIGN IN'), findsNothing);
+    final fields = find.byType(TextField);
+    expect(fields, findsNWidgets(2));
+    await tester.enterText(fields.at(0), '7');
+    await tester.enterText(fields.at(1), '7');
+    await tester.ensureVisible(find.text('SAVE AND CONTINUE'));
+    await tester.tap(find.text('SAVE AND CONTINUE'));
+    await tester.pumpAndSettle();
+
+    expect(api.changedPassword, '7');
+    expect(find.text('SET YOUR PASSWORD'), findsNothing);
+    expect(find.byType(AdminScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('owner can create a preset admin and copy the one-time credentials', (
+    tester,
+  ) async {
+    final api = AdminManagementApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AdminPortal(
+          api: api,
+          previewEnabled: true,
+          onExit: () {},
+          initialLanguageCode: 'en',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Администраторы'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CREATE PRESET ACCOUNT'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'new-staff@example.com');
+    await tester.enterText(fields.at(1), 'super-secret');
+    await tester.tap(find.text('CREATE'));
+    await tester.pumpAndSettle();
+
+    expect(api.createdEmail, 'new-staff@example.com');
+    expect(api.createdSuperPassword, 'super-secret');
+    expect(find.text('temporary-123456'), findsOneWidget);
+    expect(find.text('new-staff@example.com'), findsWidgets);
+    await tester.tap(find.text('DONE'));
+    await tester.pumpAndSettle();
+    expect(find.text('new-staff@example.com'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('administrator deletion prompts for the super password', (
     tester,
   ) async {
@@ -95,6 +166,21 @@ void main() {
 class AdminManagementApi extends AdminApi {
   String? deletedEmail;
   String? usedSuperPassword;
+  String? createdEmail;
+  String? createdSuperPassword;
+
+  @override
+  Future<CreatePresetAdminResult> createPresetAdmin({
+    required String email,
+    required String superPassword,
+  }) async {
+    createdEmail = email;
+    createdSuperPassword = superPassword;
+    return CreatePresetAdminResult(
+      email: email,
+      temporaryPassword: 'temporary-123456',
+    );
+  }
 
   @override
   Future<AdminSession> session() async => const AdminSession(
@@ -107,12 +193,19 @@ class AdminManagementApi extends AdminApi {
       OperationsSnapshot.fromJson({});
 
   @override
-  Future<List<AdminAccount>> admins() async => const [
-    AdminAccount(
+  Future<List<AdminAccount>> admins() async => [
+    const AdminAccount(
       email: 'staff@example.com',
       status: 'approved',
       createdAt: 1,
     ),
+    if (createdEmail != null)
+      AdminAccount(
+        email: createdEmail!,
+        status: 'approved',
+        createdAt: 2,
+        mustChangePassword: true,
+      ),
   ];
 
   @override
@@ -124,4 +217,30 @@ class AdminManagementApi extends AdminApi {
     usedSuperPassword = superPassword;
     return DeleteAdminResult(email: email, deletedSelf: false);
   }
+}
+
+
+class PresetPasswordApi extends AdminApi {
+  String? changedPassword;
+
+  @override
+  Future<AdminSession> session() async => const AdminSession(
+    authenticated: true,
+    email: 'staff@example.com',
+    mustChangePassword: true,
+  );
+
+  @override
+  Future<AdminSession> changePassword({required String password}) async {
+    changedPassword = password;
+    return const AdminSession(
+      authenticated: true,
+      email: 'staff@example.com',
+      mustChangePassword: false,
+    );
+  }
+
+  @override
+  Future<OperationsSnapshot> operations() async =>
+      OperationsSnapshot.fromJson({});
 }
