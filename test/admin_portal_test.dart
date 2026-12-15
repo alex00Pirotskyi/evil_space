@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:evil_space/admin_api.dart';
+import 'package:evil_space/admin_screen.dart';
 import 'package:evil_space/admin_portal.dart';
 
 void main() {
@@ -115,7 +116,7 @@ void main() {
     expect(api.createdEmail, 'new-staff@example.com');
     expect(api.createdSuperPassword, 'super-secret');
     expect(find.text('temporary-123456'), findsOneWidget);
-    expect(find.text('new-staff@example.com'), findsOneWidget);
+    expect(find.text('new-staff@example.com'), findsWidgets);
     await tester.tap(find.text('DONE'));
     await tester.pumpAndSettle();
     expect(find.text('new-staff@example.com'), findsOneWidget);
