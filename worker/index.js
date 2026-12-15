@@ -516,7 +516,7 @@ async function handleCreatePresetAdmin(request, env) {
   const body = await readJson(request);
   if (!body) return jsonError('Invalid request.', 400);
   const email = normalizeEmail(body.email);
-  if (!email || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return jsonError('Enter a valid admin email address.', 400);
   }
 
