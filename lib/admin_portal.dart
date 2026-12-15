@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:evil_space/admin_api.dart';
@@ -29,14 +30,20 @@ class _AdminPortalState extends State<AdminPortal> {
   late final AdminApi _api = widget.api ?? AdminApi();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _newPasswordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
   AdminSession? _session;
   bool _requestAccess = false;
   bool _busy = false;
   bool _passwordVisible = false;
+  bool _newPasswordVisible = false;
+  bool _confirmPasswordVisible = false;
   late bool _russian;
   late String _telegramLanguageCode;
   String? _message;
+  List<AdminAccount> _adminsForDialog = const [];
+  bool _adminManagementBusy = false;
 
   String t(String ru, String en) => _russian ? ru : en;
 
@@ -52,6 +59,8 @@ class _AdminPortalState extends State<AdminPortal> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -80,11 +89,11 @@ class _AdminPortalState extends State<AdminPortal> {
       );
       return;
     }
-    if (password.length < 4) {
+    if (password.isEmpty) {
       setState(
         () => _message = t(
-          'Пароль минимум 4 символа.',
-          'Password must be at least 4 characters.',
+          'Введите пароль.',
+          'Enter a password.',
         ),
       );
       return;
@@ -131,6 +140,52 @@ class _AdminPortalState extends State<AdminPortal> {
     }
   }
 
+  Future<void> _changeFirstPassword() async {
+    if (_busy) return;
+    final password = _newPasswordController.text;
+    final confirmation = _confirmPasswordController.text;
+    if (password.isEmpty) {
+      setState(() => _message = t('Пароль не может быть пустым.', 'Password cannot be empty.'));
+      return;
+    }
+    if (password.length > 200) {
+      setState(() => _message = t('Максимум 200 символов.', 'Maximum 200 characters.'));
+      return;
+    }
+    if (password != confirmation) {
+      setState(() => _message = t('Пароли не совпадают.', 'Passwords do not match.'));
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final session = await _api.changePassword(password: password);
+      if (!mounted) return;
+      setState(() {
+        _session = session;
+        _busy = false;
+        _newPasswordController.clear();
+        _confirmPasswordController.clear();
+        _message = null;
+      });
+    } on AdminApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _message = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _message = t('Не удалось сохранить пароль.', 'Could not save the password.');
+      });
+    }
+  }
+
   Future<void> _logoutAndExit() async {
     try {
       await _api.logout();
@@ -167,11 +222,83 @@ class _AdminPortalState extends State<AdminPortal> {
     );
   }
 
+  Future<void> _createPresetAdmin(
+    StateSetter setDialogState,
+    BuildContext dialogContext,
+  ) async {
+    final request = await showDialog<_PresetAdminCreateRequest>(
+      context: context,
+      builder: (_) => _PresetAdminCreateDialog(
+        title: t('НОВЫЙ АДМИНИСТРАТОР', 'CREATE PRESET ACCOUNT'),
+        emailLabel: 'EMAIL',
+        superPasswordLabel: t('СУПЕРПАРОЛЬ', 'SUPER PASSWORD'),
+        cancelLabel: t('ОТМЕНА', 'CANCEL'),
+        createLabel: t('СОЗДАТЬ', 'CREATE'),
+        description: t(
+          'Будет создан отдельный аккаунт. Временный пароль покажется один раз и потребуется сменить при первом входе.',
+          'Creates an individual account. The temporary password is shown once and must be changed on first sign-in.',
+        ),
+      ),
+    );
+    if (request == null || !dialogContext.mounted) return;
+
+    setDialogState(() => _adminManagementBusy = true);
+    try {
+      final credentials = await _api.createPresetAdmin(
+        email: request.email,
+        superPassword: request.superPassword,
+      );
+      final refreshed = await _api.admins();
+      if (!mounted || !dialogContext.mounted) return;
+      setDialogState(() {
+        _adminsForDialog = refreshed;
+        _adminManagementBusy = false;
+      });
+      await showDialog<void>(
+        context: this.context,
+        builder: (_) => _PresetAdminCredentialsDialog(
+          credentials: credentials,
+          title: t('АККАУНТ СОЗДАН', 'ACCOUNT CREATED'),
+          description: t(
+            'Отправьте эти данные администратору. Временный пароль больше не будет показан.',
+            'Send these credentials to the administrator. The temporary password will not be shown again.',
+          ),
+          copyLabel: t('КОПИРОВАТЬ ДАННЫЕ', 'COPY CREDENTIALS'),
+          closeLabel: t('ГОТОВО', 'DONE'),
+          onCopy: () async {
+            await Clipboard.setData(ClipboardData(
+              text: 'Evil Space Admin\nEmail: ${credentials.email}\nTemporary password: ${credentials.temporaryPassword}\nSign in: https://evils.space/admin',
+            ));
+            if (mounted) {
+              ScaffoldMessenger.of(this.context).showSnackBar(
+                SnackBar(content: Text(t('Данные скопированы.', 'Credentials copied.'))),
+              );
+            }
+          },
+        ),
+      );
+    } on AdminApiException catch (error) {
+      if (dialogContext.mounted) setDialogState(() => _adminManagementBusy = false);
+      if (mounted) {
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
+    } catch (_) {
+      if (dialogContext.mounted) setDialogState(() => _adminManagementBusy = false);
+      if (mounted) {
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          SnackBar(content: Text(t('Не удалось создать аккаунт.', 'Could not create admin account.'))),
+        );
+      }
+    }
+  }
+
   Future<void> _showAdmins() async {
     try {
       var admins = await _api.admins();
       if (!mounted) return;
-      var deleting = false;
+      var deleting = false;\n      _adminsForDialog = admins;\n      _adminManagementBusy = false;
 
       Future<void> deleteAdmin(
         AdminAccount admin,
@@ -258,9 +385,11 @@ class _AdminPortalState extends State<AdminPortal> {
                                     Text(admin.email, style: _mono(9.5)),
                                     const SizedBox(height: 4),
                                     Text(
-                                      admin.status == 'approved'
-                                          ? t('АКТИВЕН', 'ACTIVE')
-                                          : admin.status.toUpperCase(),
+                                      admin.mustChangePassword
+                                          ? t('ТРЕБУЕТСЯ СМЕНА ПАРОЛЯ', 'MUST CHANGE PASSWORD')
+                                          : admin.status == 'approved'
+                                              ? t('АКТИВЕН', 'ACTIVE')
+                                              : admin.status.toUpperCase(),
                                       style: _mono(8.5, color: BrandPalette.inkMuted),
                                     ),
                                   ],
@@ -281,7 +410,13 @@ class _AdminPortalState extends State<AdminPortal> {
             ),
             actions: [
               TextButton(
-                onPressed: deleting ? null : () => Navigator.of(dialogContext).pop(),
+                onPressed: deleting || _adminManagementBusy
+                    ? null
+                    : () => _createPresetAdmin(setDialogState, dialogContext),
+                child: Text(t('СОЗДАТЬ АККАУНТ', 'CREATE PRESET ACCOUNT'), style: _mono(9)),
+              ),
+              TextButton(
+                onPressed: deleting || _adminManagementBusy ? null : () => Navigator.of(dialogContext).pop(),
                 child: Text(t('ЗАКРЫТЬ', 'CLOSE'), style: _mono(10)),
               ),
             ],
@@ -308,6 +443,10 @@ class _AdminPortalState extends State<AdminPortal> {
           ),
         ),
       );
+    }
+
+    if (session.authenticated && session.mustChangePassword) {
+      return _forcePasswordChange();
     }
 
     if (session.authenticated) {
@@ -345,6 +484,109 @@ class _AdminPortalState extends State<AdminPortal> {
     }
 
     return _login();
+  }
+
+  Widget _forcePasswordChange() {
+    return Scaffold(
+      backgroundColor: BrandPalette.paper,
+      body: BrandPaper(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const EvilCoworkingLogo(width: 210),
+                    const SizedBox(height: 30),
+                    const Divider(color: BrandPalette.ink),
+                    const SizedBox(height: 18),
+                    Text(
+                      t('СОЗДАЙТЕ СВОЙ ПАРОЛЬ', 'SET YOUR PASSWORD'),
+                      style: _serif(34),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      t(
+                        'Это первый вход в аккаунт. Придумайте свой пароль, чтобы продолжить.',
+                        'This is your first sign-in. Set your own password to continue.',
+                      ),
+                      style: _serif(17, color: BrandPalette.inkMuted, height: 1.35),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      t(
+                        'Любой непустой пароль до 200 символов. Требований к сложности нет.',
+                        'Any non-empty password up to 200 characters. No complexity rules.',
+                      ),
+                      style: _mono(8.5, color: BrandPalette.inkMuted),
+                    ),
+                    const SizedBox(height: 24),
+                    TextField(
+                      controller: _newPasswordController,
+                      obscureText: !_newPasswordVisible,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      enabled: !_busy,
+                      decoration: _input(t('НОВЫЙ ПАРОЛЬ', 'NEW PASSWORD')).copyWith(
+                        suffixIcon: IconButton(
+                          onPressed: _busy ? null : () => setState(() => _newPasswordVisible = !_newPasswordVisible),
+                          icon: Icon(_newPasswordVisible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _confirmPasswordController,
+                      obscureText: !_confirmPasswordVisible,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      enabled: !_busy,
+                      onSubmitted: (_) => _changeFirstPassword(),
+                      decoration: _input(t('ПОВТОРИТЕ ПАРОЛЬ', 'CONFIRM PASSWORD')).copyWith(
+                        suffixIcon: IconButton(
+                          onPressed: _busy ? null : () => setState(() => _confirmPasswordVisible = !_confirmPasswordVisible),
+                          icon: Icon(_confirmPasswordVisible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                        ),
+                      ),
+                    ),
+                    if (_message != null) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(border: Border.all(color: BrandPalette.ink)),
+                        child: Text(_message!, style: _mono(10.5, height: 1.35)),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      onPressed: _busy ? null : _changeFirstPassword,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: BrandPalette.ink,
+                        foregroundColor: BrandPalette.paperLift,
+                        minimumSize: const Size.fromHeight(56),
+                        shape: const RoundedRectangleBorder(),
+                      ),
+                      child: Text(
+                        _busy ? '…' : t('СОХРАНИТЬ И ПРОДОЛЖИТЬ', 'SAVE AND CONTINUE'),
+                        style: _mono(10, color: BrandPalette.paperLift),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _busy ? null : _logoutAndExit,
+                      child: Text(t('ВЫЙТИ', 'SIGN OUT'), style: _mono(9)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _disabled() {
