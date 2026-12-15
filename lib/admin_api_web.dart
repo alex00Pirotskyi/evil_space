@@ -42,6 +42,27 @@ class AdminApi {
     await _request('POST', '/api/admin/logout');
   }
 
+  Future<AdminSession> changePassword({required String password}) async {
+    final data = await _request(
+      'POST',
+      '/api/admin/password/change',
+      body: {'password': password},
+    );
+    return AdminSession.fromJson(data);
+  }
+
+  Future<CreatePresetAdminResult> createPresetAdmin({
+    required String email,
+    required String superPassword,
+  }) async {
+    final data = await _request(
+      'POST',
+      '/api/admin/admins/preset',
+      body: {'email': email, 'superPassword': superPassword},
+    );
+    return CreatePresetAdminResult.fromJson(data);
+  }
+
   Future<List<AdminAccount>> admins() async {
     final data = await _request('GET', '/api/admin/admins');
     final raw = data['admins'];
