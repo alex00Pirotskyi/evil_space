@@ -1,3 +1,5 @@
+import 'dart:math' show Random;
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -240,6 +242,12 @@ class _AdminPortalState extends State<AdminPortal> {
       builder: (_) => _PresetAdminCreateDialog(
         title: t('НОВЫЙ АДМИНИСТРАТОР', 'CREATE PRESET ACCOUNT'),
         identifierLabel: t('EMAIL / ЛОГИН', 'EMAIL OR LOGIN'),
+        temporaryPasswordLabel: t('ВРЕМЕННЫЙ ПАРОЛЬ', 'TEMPORARY PASSWORD'),
+        generatePasswordLabel: t('СГЕНЕРИРОВАТЬ', 'GENERATE'),
+        automaticPasswordHint: t(
+          'Оставьте пустым для автоматической генерации',
+          'Leave blank to generate automatically',
+        ),
         superPasswordLabel: t('СУПЕРПАРОЛЬ', 'SUPER PASSWORD'),
         cancelLabel: t('ОТМЕНА', 'CANCEL'),
         createLabel: t('СОЗДАТЬ', 'CREATE'),
@@ -256,6 +264,7 @@ class _AdminPortalState extends State<AdminPortal> {
       final credentials = await _api.createPresetAdmin(
         identifier: request.identifier,
         superPassword: request.superPassword,
+        temporaryPassword: request.temporaryPassword,
       );
       final refreshed = await _api.admins();
       if (!mounted || !dialogContext.mounted) return;
@@ -1138,10 +1147,12 @@ class _TelegramAdminDialogState extends State<_TelegramAdminDialog> {
 class _PresetAdminCreateRequest {
   const _PresetAdminCreateRequest({
     required this.identifier,
+    this.temporaryPassword,
     required this.superPassword,
   });
 
   final String identifier;
+  final String? temporaryPassword;
   final String superPassword;
 }
 
@@ -1149,6 +1160,9 @@ class _PresetAdminCreateDialog extends StatefulWidget {
   const _PresetAdminCreateDialog({
     required this.title,
     required this.identifierLabel,
+    required this.temporaryPasswordLabel,
+    required this.generatePasswordLabel,
+    required this.automaticPasswordHint,
     required this.superPasswordLabel,
     required this.cancelLabel,
     required this.createLabel,
@@ -1157,6 +1171,9 @@ class _PresetAdminCreateDialog extends StatefulWidget {
 
   final String title;
   final String identifierLabel;
+  final String temporaryPasswordLabel;
+  final String generatePasswordLabel;
+  final String automaticPasswordHint;
   final String superPasswordLabel;
   final String cancelLabel;
   final String createLabel;
@@ -1168,22 +1185,39 @@ class _PresetAdminCreateDialog extends StatefulWidget {
 
 class _PresetAdminCreateDialogState extends State<_PresetAdminCreateDialog> {
   final _identifier = TextEditingController();
+  final _temporaryPassword = TextEditingController();
   final _superPassword = TextEditingController();
-  bool _visible = false;
+  bool _temporaryPasswordVisible = false;
+  bool _superPasswordVisible = false;
 
   @override
   void dispose() {
     _identifier.dispose();
+    _temporaryPassword.dispose();
     _superPassword.dispose();
     super.dispose();
   }
 
+  void _generateTemporaryPassword() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#%_-';
+    final random = Random.secure();
+    _temporaryPassword.text = List.generate(
+      20,
+      (_) => alphabet[random.nextInt(alphabet.length)],
+    ).join();
+  }
+
   void _submit() {
     final identifier = _identifier.text.trim();
+    final temporaryPassword = _temporaryPassword.text;
     final password = _superPassword.text;
     if (identifier.isEmpty || password.isEmpty) return;
     Navigator.of(context).pop(
-      _PresetAdminCreateRequest(identifier: identifier, superPassword: password),
+      _PresetAdminCreateRequest(
+        identifier: identifier,
+        temporaryPassword: temporaryPassword.isEmpty ? null : temporaryPassword,
+        superPassword: password,
+      ),
     );
   }
 
@@ -1211,13 +1245,50 @@ class _PresetAdminCreateDialogState extends State<_PresetAdminCreateDialog> {
             ),
             const SizedBox(height: 12),
             TextField(
+              controller: _temporaryPassword,
+              obscureText: !_temporaryPasswordVisible,
+              inputFormatters: [LengthLimitingTextInputFormatter(200)],
+              textInputAction: TextInputAction.next,
+              decoration: _input(widget.temporaryPasswordLabel).copyWith(
+                hintText: widget.automaticPasswordHint,
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: widget.generatePasswordLabel,
+                      onPressed: _generateTemporaryPassword,
+                      icon: const Icon(Icons.auto_awesome_outlined),
+                    ),
+                    IconButton(
+                      tooltip: _temporaryPasswordVisible ? 'HIDE' : 'SHOW',
+                      onPressed: () => setState(
+                        () => _temporaryPasswordVisible = !_temporaryPasswordVisible,
+                      ),
+                      icon: Icon(
+                        _temporaryPasswordVisible
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
               controller: _superPassword,
-              obscureText: !_visible,
+              obscureText: !_superPasswordVisible,
               onSubmitted: (_) => _submit(),
               decoration: _input(widget.superPasswordLabel).copyWith(
                 suffixIcon: IconButton(
-                  onPressed: () => setState(() => _visible = !_visible),
-                  icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                  onPressed: () => setState(
+                    () => _superPasswordVisible = !_superPasswordVisible,
+                  ),
+                  icon: Icon(
+                    _superPasswordVisible
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
                 ),
               ),
             ),

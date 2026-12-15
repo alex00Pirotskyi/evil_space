@@ -454,14 +454,23 @@ async function runFlow() {
   assert.equal((await response.json()).authenticated, false, 'password change revokes the temporary-password session');
 
   response = await jsonRequest('/api/admin/admins/preset', {
+    login: `bad-temp-${randomBytes(4).toString('hex')}`,
+    temporaryPassword: 'x'.repeat(201),
+    superPassword: testSuperPassword,
+  }, {Cookie: cookie});
+  assert.equal(response.status, 400, 'custom temporary passwords are limited to 200 characters');
+
+  const usernameTemporaryPassword = `Barista-${randomBytes(8).toString('hex')}!`;
+  response = await jsonRequest('/api/admin/admins/preset', {
     login: presetAdminLogin,
+    temporaryPassword: usernameTemporaryPassword,
     superPassword: testSuperPassword,
   }, {Cookie: cookie});
   assert.equal(response.status, 201, await response.clone().text());
   payload = await response.json();
   assert.equal(payload.login, presetAdminLogin);
   assert.equal(payload.email, presetAdminLogin);
-  const usernameTemporaryPassword = payload.temporaryPassword;
+  assert.equal(payload.temporaryPassword, usernameTemporaryPassword);
 
   response = await jsonRequest('/api/admin/login', {
     login: presetAdminLogin,

@@ -103,15 +103,16 @@ Passwords may be one or more characters (up to 200), with no complexity rules. V
 An already-approved admin can open **ADMINISTRATORS** in the admin dashboard and choose **CREATE PRESET ACCOUNT**.
 
 1. Enter either the employee's email address or a username. An email address is optional.
-2. Confirm the action with the Worker `SUPER_ADMIN_PASSWORD`.
-3. The Worker creates an approved account and generates a random temporary password.
-4. Copy the login (email or username) and temporary password from the one-time credentials dialog and send them to the employee.
-5. The employee signs in at `/admin` using that same email or username. The Worker blocks every dashboard API until the employee chooses and confirms a new password.
-6. The new password replaces the temporary password, the first-login flag is cleared, and all previous sessions for that account are revoked.
+2. Optionally enter your own temporary password, or press **GENERATE** for a random one. Leave it blank to let the Worker generate one automatically. A supplied temporary password may be any non-empty value up to 200 characters.
+3. Confirm the action with the Worker `SUPER_ADMIN_PASSWORD`.
+4. The Worker creates an approved account and stores only the temporary password's hash and salt.
+5. Copy the login (email or username) and temporary password from the one-time credentials dialog and send them to the employee.
+6. The employee signs in at `/admin` using that same email or username. The Worker blocks every dashboard API until the employee chooses and confirms a new password.
+7. The new password replaces the temporary password, the first-login flag is cleared, and all previous sessions for that account are revoked.
 
 Usernames are case-insensitive, 1–64 characters, and may contain letters, numbers, dots, underscores, and hyphens. Existing email-based admin accounts continue to work unchanged.
 
-Only the password hash and random salt are stored in D1. The temporary password is returned once to the creating admin and is not stored in plaintext. If it is lost before the employee signs in, delete the unused account and create a new preset account.
+Only the password hash and random salt are stored in D1. A custom or generated temporary password is returned once to the creating admin and is not stored in plaintext. If it is lost before the employee signs in, delete the unused account and create a new preset account.
 
 The first-login password may be any non-empty value up to 200 characters. There is no minimum complexity requirement, so a one-character password is accepted if chosen. This is intentionally permissive at the owner's request; very short passwords are much easier to guess. Login and password-change attempts remain rate limited.
 

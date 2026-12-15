@@ -54,11 +54,16 @@ class AdminApi {
   Future<CreatePresetAdminResult> createPresetAdmin({
     required String identifier,
     required String superPassword,
+    String? temporaryPassword,
   }) async {
     final data = await _request(
       'POST',
       '/api/admin/admins/preset',
-      body: {'login': identifier, 'superPassword': superPassword},
+      body: {
+        'login': identifier,
+        if (temporaryPassword != null) 'temporaryPassword': temporaryPassword,
+        'superPassword': superPassword,
+      },
     );
     return CreatePresetAdminResult.fromJson(data);
   }

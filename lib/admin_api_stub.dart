@@ -21,6 +21,7 @@ class AdminApi {
   Future<CreatePresetAdminResult> createPresetAdmin({
     required String identifier,
     required String superPassword,
+    String? temporaryPassword,
   }) async => _webOnly();
 
   Future<List<AdminAccount>> admins() async => _webOnly();

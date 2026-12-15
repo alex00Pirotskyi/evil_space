@@ -137,13 +137,19 @@ void main() {
 
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'barista01');
-    await tester.enterText(fields.at(1), 'super-secret');
+    await tester.tap(find.byTooltip('GENERATE'));
+    await tester.pump();
+    final generatedPassword = tester.widget<TextField>(fields.at(1)).controller!.text;
+    expect(generatedPassword.length, 20);
+    await tester.enterText(fields.at(1), 'MyTemp!2026');
+    await tester.enterText(fields.at(2), 'super-secret');
     await tester.tap(find.text('CREATE'));
     await tester.pumpAndSettle();
 
     expect(api.createdIdentifier, 'barista01');
+    expect(api.createdTemporaryPassword, 'MyTemp!2026');
     expect(api.createdSuperPassword, 'super-secret');
-    expect(find.text('temporary-123456'), findsOneWidget);
+    expect(find.text('MyTemp!2026'), findsOneWidget);
     expect(find.text('barista01'), findsWidgets);
     await tester.tap(find.text('DONE'));
     await tester.pumpAndSettle();
@@ -212,18 +218,21 @@ class AdminManagementApi extends AdminApi {
   String? deletedEmail;
   String? usedSuperPassword;
   String? createdIdentifier;
+  String? createdTemporaryPassword;
   String? createdSuperPassword;
 
   @override
   Future<CreatePresetAdminResult> createPresetAdmin({
     required String identifier,
     required String superPassword,
+    String? temporaryPassword,
   }) async {
     createdIdentifier = identifier;
+    createdTemporaryPassword = temporaryPassword;
     createdSuperPassword = superPassword;
     return CreatePresetAdminResult(
       email: identifier,
-      temporaryPassword: 'temporary-123456',
+      temporaryPassword: temporaryPassword ?? 'temporary-123456',
     );
   }
 

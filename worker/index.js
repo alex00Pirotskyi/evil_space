@@ -531,6 +531,22 @@ async function handleCreatePresetAdmin(request, env) {
     return jsonError('Wrong super password.', 403);
   }
 
+  if (
+    body.temporaryPassword !== undefined &&
+    body.temporaryPassword !== null &&
+    typeof body.temporaryPassword !== 'string'
+  ) {
+    return jsonError('Temporary password must be text.', 400);
+  }
+  if (typeof body.temporaryPassword === 'string' && body.temporaryPassword.length > 200) {
+    return jsonError('Temporary password is too long (maximum 200 characters).', 400);
+  }
+
+  const temporaryPassword =
+    typeof body.temporaryPassword === 'string' && body.temporaryPassword.length > 0
+      ? body.temporaryPassword
+      : randomToken(12);
+
   const existing = await env.evil_space
     .prepare('SELECT id, status FROM admins WHERE email = ?')
     .bind(identifier)
@@ -539,7 +555,6 @@ async function handleCreatePresetAdmin(request, env) {
     return jsonError('This admin is already active.', 409);
   }
 
-  const temporaryPassword = randomToken(12);
   const salt = randomBase64(16);
   const passwordHash = await hashPassword(temporaryPassword, salt);
   const now = nowSeconds();
