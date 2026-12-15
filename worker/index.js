@@ -498,7 +498,8 @@ async function handleAdmins(request, env) {
 
   const result = await env.evil_space
     .prepare(`
-      SELECT email, status, created_at, approved_at
+      SELECT email, status, created_at, approved_at,
+             must_change_password, created_by_email
       FROM admins
       ORDER BY
         CASE status WHEN 'approved' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
