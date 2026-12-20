@@ -20,6 +20,7 @@ import {
   serviceDateKey,
   serviceDayFromDateKey,
 } from './booking_rules.js';
+import { normalizeVietnamPhone } from './customer_account.js';
 import { resolvePricing } from './pricing.js';
 
 const MAX_NAME_LENGTH = 100;
@@ -239,16 +240,22 @@ async function handlePublicBooking(request, env, ctx) {
   const body = await readJson(request);
   if (!body) return jsonError('Invalid request.', 400);
 
-  const name = cleanText(body.name, MAX_NAME_LENGTH);
+  let name = cleanText(body.name, MAX_NAME_LENGTH);
   const contactType =
     body.contactType === 'phone' || body.contactType === 'telegram'
       ? body.contactType
       : '';
-  const contactValue = cleanText(body.contactValue, MAX_CONTACT_LENGTH);
+  let contactValue = cleanText(body.contactValue, MAX_CONTACT_LENGTH);
+  const phoneOnly = contactType === 'phone' && !name && !body.name;
+  if (phoneOnly) {
+    contactValue = contactValue.replace(/[\s().-]/g, '');
+    if (!/^\+?[0-9]{7,15}$/.test(contactValue)) return jsonError('Check your phone number.', 400);
+    contactValue = normalizeVietnamPhone(contactValue) || contactValue;
+  }
   const now = nowSeconds();
   const serviceDay = serviceDayFromDateKey(body.serviceDate);
 
-  if (!name) return jsonError('Name is required.', 400);
+  if (!name && !phoneOnly) return jsonError('Name is required.', 400);
   if (!contactType || contactValue.length < 3) {
     return jsonError('Phone or Telegram is required.', 400);
   }
@@ -282,6 +289,14 @@ async function handlePublicBooking(request, env, ctx) {
     .bind(serviceDay, contactType, contactValue)
     .first();
   if (duplicate) return jsonError('You already have an active booking for this day.', 409);
+
+  // Preserve an existing customer's name. Neither names nor phone numbers
+  // are returned by the public booking API.
+  if (phoneOnly) {
+    const customer = await env.evil_space.prepare('SELECT name FROM customers WHERE phone = ? LIMIT 1')
+      .bind(contactValue).first();
+    name = cleanText(customer?.name, MAX_NAME_LENGTH) || `Guest · ${contactValue.slice(-4)}`;
+  }
 
   // A desk hold is free. The customer chooses a pass at reception.
   const amountVnd = 0;

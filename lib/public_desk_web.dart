@@ -66,7 +66,7 @@ class PublicDeskApi {
           : <String, dynamic>{};
 
       if (response.status == 404 || response.status == 410) {
-        clearSavedBooking();
+        clearSavedBooking(booking.serviceDate);
         return null;
       }
       if (!response.ok) {

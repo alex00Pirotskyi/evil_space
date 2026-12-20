@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isBookableServiceDay, serviceDateKey, serviceDayForOffset } from './booking_rules.js';
 import { buildSeo } from '../tool/build_seo.mjs';
 import { landingPages, SEO_ORIGIN } from '../seo/pages.mjs';
 
@@ -893,6 +894,28 @@ async function runFlow() {
 
   } else {
     console.log('Integration: skipping two-day booking flow (weekend/Friday/after closing).');
+  }
+  // Exercise phone-only reservations even on Sundays, when only Monday is open.
+  const now = Math.floor(Date.now() / 1000);
+  const serviceDay = [0, 1].map(i => serviceDayForOffset(i, now))
+    .find(day => isBookableServiceDay(day, now));
+  if (serviceDay != null) {
+    const profile = {contactType: 'phone', contactValue: '090 123 4567', serviceDate: serviceDateKey(serviceDay)};
+    const beforeHold = await currentIncomeToday(cookie);
+    response = await jsonRequest('/api/public/book', {...profile, contactValue: '123'});
+    assert.equal(response.status, 400);
+    response = await jsonRequest('/api/public/book', profile);
+    assert.equal(response.status, 201);
+    const hold = await response.json();
+    assert.equal(hold.status, 'accepted');
+    assert.equal(hold.amountVnd, 0);
+    assert.equal(hold.serviceDate, profile.serviceDate);
+    assert.equal('name' in hold, false);
+    assert.equal(await currentIncomeToday(cookie), beforeHold);
+    response = await jsonRequest('/api/public/book', {...profile, contactValue: '+84901234567'});
+    assert.equal(response.status, 409);
+    response = await jsonRequest('/api/public/booking/delete', {token: hold.token});
+    assert.equal(response.status, 200);
   }
   const reviewToken = reviewApprovalToken;
   response = await http(

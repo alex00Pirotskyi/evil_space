@@ -62,7 +62,7 @@ void main() {
   final undo = find.byKey(const ValueKey('undo-free-cola:{}'));
   final save = find.byKey(const ValueKey('staff-confirm-free'));
   final cart = find.byKey(const ValueKey('menu-pay'));
-  final show = find.byKey(const ValueKey('staff-show-qr'));
+  final code = find.byType(QrImageView);
   final qr = find.byKey(const ValueKey('staff-confirm-qr'));
   final cash = find.byKey(const ValueKey('staff-confirm-cash'));
 
@@ -87,24 +87,30 @@ void main() {
       expect(free, findsNothing);
       expect(qr, findsNothing);
       expect(cash, findsNothing);
-      expect(show, findsNothing);
+      expect(code, findsNothing);
       await tapVisible(tester, cart);
-      expect(show, findsOneWidget);
+      expect(find.text('Show QR'), findsNothing);
+      expect(code, findsOneWidget);
       expect(qr, findsOneWidget);
       expect(cash, findsOneWidget);
-      expect(api.creates, isEmpty);
+      expect(api.creates, hasLength(1));
+      expect(api.confirmations, isEmpty);
       await tapVisible(tester, free);
       expect(save, findsOneWidget);
       expect(cash, findsNothing);
       expect(qr, findsNothing);
-      expect(show, findsNothing);
+      expect(code, findsNothing);
+      expect(api.cancellations, [api.creates.single]);
       await tapVisible(tester, undo);
+      expect(code, findsOneWidget);
+      expect(api.creates, hasLength(2));
+      expect(api.creates.last, isNot(api.creates.first));
       expect(qr, findsOneWidget);
       expect(cash, findsOneWidget);
       expect(save, findsNothing);
       await tapVisible(tester, free);
       await tapVisible(tester, save);
-      expect(api.creates, isEmpty);
+      expect(api.cancellations, api.creates);
       expect(api.recorded.single.single.freeQuantity, 1);
       expect(api.confirmations, isEmpty);
       expect(find.byType(QrImageView), findsNothing);
@@ -127,7 +133,8 @@ void main() {
         expect(qr, findsNothing);
         expect(cash, findsNothing);
         await tapVisible(tester, cart);
-        expect(api.creates, isEmpty);
+        expect(code, findsOneWidget);
+        expect(api.current!.amountVnd, 60000);
         expect(api.confirmations, isEmpty);
         await tapVisible(tester, free);
         expect(undo, findsOneWidget);
@@ -157,20 +164,23 @@ void main() {
     await tapVisible(tester, cart);
     expect(undo, findsOneWidget);
     expect(save, findsOneWidget);
-    expect(api.creates, isEmpty);
+    expect(api.cancellations, [api.creates.single]);
+    expect(code, findsNothing);
     expect(api.recorded, isEmpty);
     expect(api.confirmations, isEmpty);
   });
 
-  testWidgets('staff can display a mixed QR then confirm the exact amount', (
+  testWidgets('staff QR automatically updates to the exact balance', (
     tester,
   ) async {
     final api = _StaffApi();
     await openMenu(tester, api);
     await tapVisible(tester, find.byKey(const ValueKey('menu-item-coffee')));
     await tapVisible(tester, cart);
+    expect(code, findsOneWidget);
+    expect(api.current!.amountVnd, 75000);
     await tapVisible(tester, free);
-    await tapVisible(tester, show);
+    expect(api.updateTokens, [api.creates.single]);
     expect(find.byType(QrImageView), findsOneWidget);
     expect(api.current!.amountVnd, 45000);
     expect(api.confirmations, isEmpty);
@@ -190,9 +200,8 @@ void main() {
     expect(cash, findsNothing);
     expect(qr, findsNothing);
     await tapVisible(tester, cart);
-    expect(api.creates, isEmpty);
-    expect(find.byType(QrImageView), findsNothing);
-    await tapVisible(tester, show);
+    expect(api.creates, hasLength(1));
+    expect(find.text('Show QR'), findsNothing);
     expect(find.byType(QrImageView), findsOneWidget);
     expect(qr, findsOneWidget);
     expect(cash, findsOneWidget);

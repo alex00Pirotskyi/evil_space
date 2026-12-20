@@ -102,6 +102,18 @@ async function changed(locator,initial){
    await chair.evaluate(el=>el.focus());await chair.press('ArrowRight');
    await changed(chair,old);
    console.log('Reduced motion: explicit keyboard rotation works');
+   // Exercise the real homepage bridge without sending a reservation.
+   const homeUrl=page.url();
+   await frame.locator('#show-rates').click();
+   await frame.locator('.work-panel.is-booking:not(.is-morphing) .reserve').click();
+   const backdrop=page.locator('iframe[title="Evil Space coworking and café"][inert]');
+   await backdrop.waitFor({state:'visible',timeout:18000});
+   assert.equal(page.url(),homeUrl);
+   await page.keyboard.press('Escape');
+   await backdrop.waitFor({state:'detached',timeout:8000});
+   await frame.locator('.reserve').waitFor({state:'visible'});
+   assert.equal(page.url(),homeUrl);
+   console.log('Reserve opens and closes over the same rates without navigation');
    await page.close();
    const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'no-preference'});
    await mobile.goto(target,{waitUntil:'domcontentloaded'});
