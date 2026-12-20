@@ -104,6 +104,25 @@ class CustomerAccountSnapshot {
   final int registrationDiscountPercent;
   final CustomerAccountView? customer;
 
+  String? get reservationPhone =>
+      authenticated && customer?.hasProvider('phone') == true
+          ? customer?.phone
+          : null;
+
+  String? get reservationBot {
+    const staging = bool.fromEnvironment(
+      'EVIL_SPACE_STAGING',
+      defaultValue: true,
+    );
+    final bot = providers.telegramBotUsername;
+    if (!providers.telegram ||
+        !RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(bot) ||
+        (staging && bot == 'CoworkingEvilAdminBot')) {
+      return null;
+    }
+    return bot;
+  }
+
   factory CustomerAccountSnapshot.fromJson(Map<String, dynamic> json) {
     final customerJson = json['customer'];
     final providerJson = json['providers'];

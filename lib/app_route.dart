@@ -16,7 +16,7 @@ enum AppRoute {
     final path = uri.path.toLowerCase().replaceAll(RegExp(r'/+$'), '');
     final normalized = path.isEmpty ? '/' : path;
 
-    // Old booking links open the same reservation dialog as the homepage.
+    // Old booking links select the reservation form on the homepage.
     // Legacy builds keep their existing landing-page redirect.
     if (normalized == '/book' && evilFrameless) return AppRoute.book;
     if (normalized == '/menu') {

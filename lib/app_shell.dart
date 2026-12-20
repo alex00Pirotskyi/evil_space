@@ -76,6 +76,7 @@ class _DailyScreenState extends State<DailyScreen>
     _v7Haptic();
     setState(() {
       _reservationOpen = true;
+      _bookings = _deskApi.savedBookings();
       _selectedDate = null;
     });
     _updatePolling();
@@ -95,8 +96,6 @@ class _DailyScreenState extends State<DailyScreen>
     });
     if (widget.currentRoute == AppRoute.book) {
       widget.onNavigate(AppRoute.home);
-    } else {
-      notifyV7ModalClosed();
     }
     _updatePolling();
   }
@@ -116,7 +115,7 @@ class _DailyScreenState extends State<DailyScreen>
   bool _appActive = true;
   int _statusPollTick = 0;
   void Function()? _removeV12Intent;
-  bool get _needsPublicState => !evilFrameless || _showReservation || _bookings.isNotEmpty;
+  bool get _needsPublicState => !evilFrameless || _showReservation;
 
   @override
   void initState() {

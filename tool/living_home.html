@@ -46,6 +46,45 @@
 @media(max-width:345px){.work-panel.is-booking{min-height:625px}.rate .label{font-size:13px}.rate .detail{font-size:10px}.rate .value{font-size:21px}}
 @media(prefers-reduced-motion:reduce){.home-work,.book-view{transition:none}}
 
+/* Keep the larger step's footprint so the café, header and footer stay put. */
+.booking-pages{display:grid;grid-template-columns:minmax(0,1fr)}
+.booking-pages>section{grid-area:1/1;min-width:0;align-self:start;transition:opacity .21s ease .095s,transform .32s cubic-bezier(.22,.8,.22,1) .055s,visibility 0s linear .055s}
+.booking-pages>section[aria-hidden=true]{visibility:hidden;pointer-events:none;opacity:0;transform:translateY(12px);transition:opacity .135s ease,transform .19s ease,visibility 0s linear .19s}
+#rate-details[aria-hidden=true]{transform:translateY(-12px)}
+.booking-pages [hidden]{display:none!important}
+.booking-pages .book-title:focus{outline:0}
+#back-home,.reserve{scroll-margin-block:18px}
+#desk-form .book-desc{margin-bottom:30px}
+.desk-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:28px}
+.desk-day{position:relative;display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:90px;padding:14px 16px;border:1px solid #3d3d3d;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .18s,border-color .18s}
+.desk-day b{font-weight:500;font-size:17px;letter-spacing:-.025em}
+.desk-day small{font-size:13px;color:#aaa}
+.desk-day[aria-pressed=true]{background:#121212;border-color:var(--ink)}
+.desk-day[aria-pressed=true]::after{content:'';position:absolute;right:15px;top:17px;width:6px;height:10px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.desk-day:disabled{cursor:default;color:#858585}
+.desk-day:enabled:hover{border-color:#bbb}
+#desk-form :is(button,a):focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+#desk-telegram{width:100%;justify-content:flex-start;gap:12px}
+#desk-telegram .plane{fill:currentColor;stroke:none;width:20px;height:20px}
+#desk-telegram svg:last-child{margin-left:auto}
+#desk-telegram[aria-disabled=true]{cursor:wait;opacity:.65;transform:none}
+.desk-or{display:flex;align-items:center;gap:14px;color:#aaa;font-size:13px;margin:20px 0}
+.desk-or::before,.desk-or::after{content:'';height:1px;background:var(--rule);flex:1}
+.desk-phone{display:flex;gap:10px}
+.desk-phone input{width:0;flex:1;padding:0 16px;background:transparent;border:1px solid #585858;border-radius:0;font:inherit;font-size:16px;color:var(--ink);outline-offset:2px}
+.desk-phone input::placeholder{color:#acacac}
+.desk-phone input:focus{border-color:var(--ink);outline:1px solid var(--ink)}
+.desk-phone .cta{flex:0 0 58px;padding:0;justify-content:center}
+.desk-receipt{border-block:1px solid var(--rule);padding:24px 0}
+.desk-receipt p{font-size:20px;letter-spacing:-.03em;margin:0 0 12px}
+.desk-message{color:#bbb;line-height:1.5;font-size:14px;margin:14px 0 0}
+.desk-link{font:inherit;font-size:14px;cursor:pointer;color:#bbb;padding:10px 0;background:none;border:0;text-decoration:underline;text-underline-offset:4px}
+.desk-link:hover{color:var(--ink)}
+#desk-form[aria-busy=true] :is(button,input){cursor:wait;opacity:.65}
+@media(max-width:900px){.desk-day{padding-inline:12px}.desk-day b{font-size:15px}.desk-day[aria-pressed=true]::after{top:13px;right:11px}.desk-days{gap:9px}}
+@media(max-width:345px){.desk-day{padding-inline:10px}.desk-day[aria-pressed=true]::after{top:9px;right:9px;width:4px;height:8px}}
+@media(prefers-reduced-motion:reduce){.booking-pages>section,.booking-pages>section[aria-hidden=true],.desk-day{transition:none;transform:none!important}}
+
 /* Idle motion is composited: the existing canvas bitmap moves as one layer.
    No continuous particle projection, depth calculations, or canvas redraws. */
 @keyframes sculpture-drift {
@@ -130,20 +169,52 @@
     <div class="book-view" id="book-view" aria-hidden="true" inert>
       <div class="book-inner">
         <div class="book-top"><button type="button" class="back" id="back-home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg> Back</button><span class="currency">VND / RATES</span></div>
-        <h2 class="book-title" data-morph tabindex="-1" id="rates-title">Make time for work.</h2>
-        <p class="book-desc">Choose your pass when you arrive.</p>
-        <ul class="rates" aria-label="Workspace reference rates">
-          <li class="rate"><div><span class="label" data-morph>4 hours</span><span class="detail">Workspace access</span></div><div class="price"><span class="value" data-morph>100k</span></div></li>
-          <li class="rate"><div><span class="label" data-morph>Day pass</span><span class="detail">Drink included</span></div><div class="price"><span class="value" data-morph>150k</span></div></li>
-          <li class="rate"><div><span class="label" data-morph>Monthly membership</span><span class="detail">2,500,000 VND / month</span></div><div class="price"><span class="value" data-morph>114k</span><span class="unit">/ workday</span></div></li>
-          <li class="rate"><div><span class="label" data-morph>Monthly + coffee</span><span class="detail">3,000,000 VND / month</span></div><div class="price"><span class="value" data-morph>136k</span><span class="unit">/ workday</span></div></li>
-          <li class="rate"><div><span class="label" data-morph>Monitor rental</span></div><div class="price"><span class="value" data-morph>50k</span><span class="unit">/ day</span></div></li>
-          <li class="rate" data-private-room><div><a class="label" data-morph href="https://t.me/your_evil_space" target="_blank" rel="noopener">Private room</a></div><div class="price"><span class="value" data-morph>100k</span><span class="unit">/ hour</span></div></li>
-          <li class="rate" data-private-office><div><span class="label" data-morph>Private office</span></div><div class="price"><a class="value private-inquiry" data-morph href="https://t.me/your_evil_space" target="_blank" rel="noopener">Inquire ↗</a></div></li>
-        </ul>
-        <p class="private-note">Private spaces: contact our team to arrange a booking.</p>
-        <button class="cta reserve" type="button" aria-haspopup="dialog" data-action="book">Reserve for free <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-        <p class="book-note">No deposit. Pay on arrival. Reference rates; monthly estimates use 22 workdays.</p>
+        <div class="booking-pages">
+          <section id="rate-details" aria-labelledby="rates-title" aria-hidden="false">
+            <h2 class="book-title" data-morph tabindex="-1" id="rates-title">Make time for work.</h2>
+            <p class="book-desc">Choose your pass when you arrive.</p>
+            <ul class="rates" aria-label="Workspace reference rates">
+              <li class="rate"><div><span class="label" data-morph>4 hours</span><span class="detail">Workspace access</span></div><div class="price"><span class="value" data-morph>100k</span></div></li>
+              <li class="rate"><div><span class="label" data-morph>Day pass</span><span class="detail">Drink included</span></div><div class="price"><span class="value" data-morph>150k</span></div></li>
+              <li class="rate"><div><span class="label" data-morph>Monthly membership</span><span class="detail">2,500,000 VND / month</span></div><div class="price"><span class="value" data-morph>114k</span><span class="unit">/ workday</span></div></li>
+              <li class="rate"><div><span class="label" data-morph>Monthly + coffee</span><span class="detail">3,000,000 VND / month</span></div><div class="price"><span class="value" data-morph>136k</span><span class="unit">/ workday</span></div></li>
+              <li class="rate"><div><span class="label" data-morph>Monitor rental</span></div><div class="price"><span class="value" data-morph>50k</span><span class="unit">/ day</span></div></li>
+              <li class="rate" data-private-room><div><a class="label" data-morph href="https://t.me/your_evil_space" target="_blank" rel="noopener">Private room</a></div><div class="price"><span class="value" data-morph>100k</span><span class="unit">/ hour</span></div></li>
+              <li class="rate" data-private-office><div><span class="label" data-morph>Private office</span></div><div class="price"><a class="value private-inquiry" data-morph href="https://t.me/your_evil_space" target="_blank" rel="noopener">Inquire ↗</a></div></li>
+            </ul>
+            <p class="private-note">Private spaces: contact our team to arrange a booking.</p>
+            <button class="cta reserve" type="button" aria-controls="desk-form" aria-expanded="false">Reserve for free <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <p class="book-note">No deposit. Pay on arrival. Reference rates; monthly estimates use 22 workdays.</p>
+          </section>
+          <section id="desk-form" aria-labelledby="desk-title" aria-hidden="true" inert>
+            <h2 class="book-title" id="desk-title" tabindex="-1">Book a desk</h2>
+            <p class="book-desc" id="desk-note">Pay for your pass when you arrive.</p>
+            <div class="desk-days" role="group" aria-labelledby="desk-title">
+              <button type="button" class="desk-day" aria-pressed="false"><b>Today</b><small></small></button>
+              <button type="button" class="desk-day" aria-pressed="false"><b>Tomorrow</b><small></small></button>
+            </div>
+            <div id="desk-contact">
+              <div id="desk-social">
+                <a class="cta" id="desk-telegram" target="_blank" rel="noopener noreferrer" aria-disabled="true">
+                  <svg class="plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.7 3.2 2.1 10.8c-1.1.4-1.1 1.1-.2 1.4l5 1.6 11.7-7.3c.5-.3.8 0 .4.3l-9.5 8.6-.4 5.1c.5 0 .8-.2 1.1-.5l2.5-2.4 5.2 3.8c1 .6 1.7.3 2-.9l3.1-16c.2-1.2-.4-1.7-1.3-1.3Z"/></svg>
+                  <span>Book with Telegram</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+                </a>
+                <div class="desk-or">or</div>
+              </div>
+              <form class="desk-phone" novalidate>
+                <input id="desk-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Phone number" aria-label="Phone number" maxlength="32" aria-describedby="desk-message">
+                <button class="cta" type="submit" aria-label="Book by phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+              </form>
+            </div>
+            <div class="desk-receipt" hidden>
+              <p role="status"></p>
+              <button type="button" class="desk-link" id="desk-cancel"></button>
+            </div>
+            <p role="status" class="desk-message" id="desk-message"></p>
+            <button type="button" class="desk-link" id="desk-retry" hidden></button>
+          </section>
+        </div>
       </div>
     </div>
     <canvas id="morph-canvas" class="morph" aria-hidden="true"></canvas>
@@ -540,7 +611,11 @@ mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.3
  function setState(open){isOpen=open;panel.classList.toggle('is-booking',open);button.setAttribute('aria-expanded',String(open));home.inert=open;view.inert=!open;view.setAttribute('aria-hidden',String(!open));}
  function complete(open){panel.classList.remove('is-morphing');for(const layer of [view,home]){layer.style.removeProperty("opacity");layer.style.removeProperty("visibility");layer.style.removeProperty("transition");}busy=false;setState(open);if(open)document.getElementById('rates-title').focus({preventScroll:true});else button.focus({preventScroll:true});}
  function change(open){if(busy||open===isOpen)return;busy=true;let from,to;if(open){savedChair=chairSnapshot();from=savedChair.points;}else from=textPoints();if(reduced){complete(open);return;}panel.classList.add('is-morphing');setState(open);if(open)to=textPoints();else to=targetChair();animate(from,to,()=>complete(open));}
- button.addEventListener('click',()=>change(true));back.addEventListener('click',()=>change(false));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen)change(false);});
+ function backFromRates(){if(!panel.classList.contains('is-reserving'))change(false);}
+ button.addEventListener('click',()=>change(true));
+ back.addEventListener('click',backFromRates);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isOpen)backFromRates();});
+ panel.addEventListener('open-reservation',()=>{if(!isOpen)complete(true);});
  window.addEventListener('resize',()=>{if(!busy)return;cancelAnimationFrame(raf);ctx.clearRect(0,0,overlay.width,overlay.height);complete(isOpen);});
 })();
 </script>
@@ -559,6 +634,178 @@ mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.3
   let lang='en', live=false, rateValues=[100000,150000,2500000,3000000,50000,100000], inFlight=false, pendingTimer=0;
   try{lang=localStorage.getItem('evil_space_language_v1')||'en'}catch(_){}
   if(!Object.hasOwn(copy,lang))lang='en';
+  const deskText={
+    en:{rates:'RATES',free:'FREE RESERVATION',note:'Pay for your pass when you arrive.',days:['Today','Tomorrow'],closed:'Closed',hours:'Open Monday to Friday, 10:00–23:00.',telegram:'Book with Telegram',or:'or',phone:'Phone number',submit:'Book by phone',invalid:'Check your phone number.',booked:'Booked',accepted:'Your desk is reserved.',pending:'Reservation pending',cancelled:'Reservation cancelled',declined:'Reservation declined',cancel:'Cancel reservation',again:'Book again',saving:'Reserving your desk…',removing:'Cancelling…',removed:'Reservation cancelled.',retry:'Try again',unavailable:'Could not update your reservation.',full:'No desks are left for this day.',duplicate:'You already have a reservation for this day.'},
+    ru:{rates:'ТАРИФЫ',free:'БЕСПЛАТНАЯ БРОНЬ',note:'Оплатите тариф на месте.',days:['Сегодня','Завтра'],closed:'Закрыто',hours:'Открыто с понедельника по пятницу, 10:00–23:00.',telegram:'Через Telegram',or:'или',phone:'Телефон',submit:'Забронировать по телефону',invalid:'Проверьте номер телефона.',booked:'Бронь',accepted:'Место забронировано.',pending:'Ожидаем подтверждения',cancelled:'Бронь отменена',declined:'Бронь отклонена',cancel:'Отменить бронь',again:'Забронировать снова',saving:'Бронируем место…',removing:'Отменяем бронь…',removed:'Бронь отменена.',retry:'Повторить',unavailable:'Не удалось обновить бронь.',full:'На этот день свободных мест нет.',duplicate:'На этот день у вас уже есть бронь.'},
+    vi:{rates:'BẢNG GIÁ',free:'ĐẶT CHỖ MIỄN PHÍ',note:'Thanh toán gói làm việc khi đến.',days:['Hôm nay','Ngày mai'],closed:'Đóng cửa',hours:'Mở cửa từ thứ Hai đến thứ Sáu, 10:00–23:00.',telegram:'Đặt qua Telegram',or:'hoặc',phone:'Số điện thoại',submit:'Đặt bằng số điện thoại',invalid:'Vui lòng kiểm tra số điện thoại.',booked:'Đã đặt',accepted:'Đã đặt chỗ thành công.',pending:'Đang chờ xác nhận',cancelled:'Đã hủy đặt chỗ',declined:'Yêu cầu bị từ chối',cancel:'Hủy đặt chỗ',again:'Đặt lại',saving:'Đang đặt chỗ…',removing:'Đang hủy…',removed:'Đã hủy đặt chỗ.',retry:'Thử lại',unavailable:'Không thể cập nhật đặt chỗ.',full:'Ngày này đã hết chỗ.',duplicate:'Bạn đã đặt chỗ cho ngày này.'},
+  };
+  const panel=q('#work-panel'), rates=q('#rate-details'), form=q('#desk-form'), reserve=q('.reserve');
+  const phone=q('#desk-phone'), telegram=q('#desk-telegram'), dayButtons=[...form.querySelectorAll('.desk-day')];
+  const back=q('#back-home'), retry=q('#desk-retry');
+  let days=[], selected='', bookings={}, notice='', operation='', bot='', contactLoaded=false, edited=false;
+  let session=0, poll=0, checking=false, readyToBook=false, picked=false;
+  const active=()=>!form.inert;
+  const selectable=day=>day.open||Boolean(bookings[day.date]);
+
+  function setDays(status={}){
+    const now=new Date(Date.now()+7*3600000);
+    days=['today','tomorrow'].map((key,i)=>{
+      const date=status[key+'Date']||new Date(now.getTime()+i*86400000).toISOString().slice(0,10);
+      const weekday=new Date(date+'T00:00Z').getUTCDay();
+      return {date,open:status[key+'Bookable']??(weekday>0&&weekday<6&&(i===1||now.getUTCHours()<23))};
+    });
+    if(active())renderDesk();
+  }
+  function renderDesk(){
+    const t=deskText[lang];
+    q('.currency').textContent=active()?t.free:'VND / '+t.rates;
+    if(!active())return;
+    if(!picked||!days.some(d=>d.date===selected&&selectable(d))){
+      const savedDay=days.find(d=>['accepted','pending'].includes(bookings[d.date]));
+      selected=(savedDay||days.find(selectable))?.date||'';
+    }
+    const saved=bookings[selected],locked=Boolean(operation);
+    const contact=Boolean(selected&&!saved);
+    q('#desk-title').textContent=copy[lang].book;
+    q('#desk-note').textContent=t.note;
+    form.setAttribute('aria-busy',String(locked));
+    back.disabled=locked;
+    dayButtons.forEach((button,i)=>{
+      const day=days[i],when=new Date(day.date+'T00:00Z');
+      const date=when.toLocaleDateString(lang==='en'?'en-GB':lang,{day:'numeric',month:'short',timeZone:'UTC'});
+      button.disabled=locked||!selectable(day);
+      button.setAttribute('aria-pressed',String(selected===day.date));
+      button.querySelector('b').textContent=t.days[i];
+      button.querySelector('small').textContent=bookings[day.date]==='accepted'?t.booked:!selectable(day)?t.closed:date;
+    });
+    q('#desk-contact').hidden=!contact;
+    q('#desk-social').hidden=contactLoaded&&!bot;
+    q('#desk-telegram span').textContent=t.telegram;
+    const canOpen=contact&&bot&&!locked&&readyToBook;
+    telegram.setAttribute('aria-disabled',String(!canOpen));
+    if(canOpen)telegram.href='https://t.me/'+bot+'?start=book_'+selected.replaceAll('-','')+'_'+lang;
+    else telegram.removeAttribute('href');
+    q('.desk-or').textContent=t.or;
+    phone.placeholder=t.phone;
+    phone.setAttribute('aria-label',t.phone);
+    phone.setAttribute('aria-invalid',String(notice==='invalid'));
+    phone.disabled=locked;
+    q('.desk-phone button').setAttribute('aria-label',t.submit);
+    q('.desk-phone button').disabled=locked||!readyToBook;
+    q('.desk-receipt').hidden=!saved;
+    q('.desk-receipt p').textContent=t[saved]||'';
+    q('#desk-cancel').textContent=saved==='cancelled'||saved==='declined'?t.again:t.cancel;
+    q('#desk-cancel').disabled=locked||!readyToBook||checking;
+    q('#desk-message').textContent=t[operation||notice]||(!selected?t.hours:'');
+    retry.hidden=notice!=='unavailable'||locked;
+    retry.textContent=t.retry;
+  }
+
+  async function loadContact(id){
+    try{
+      const result=await parent.evilDeskRequest('contact');
+      if(id!==session)return;
+      if(!edited)phone.value=result.phone||'';
+      bot=result.bot||'';
+    }catch(_){/* Phone reservations can still be made. */}
+    if(id===session){contactLoaded=true;renderDesk();}
+  }
+  async function loadBookings(id){
+    if(checking||operation||!active())return;
+    checking=true;
+    try{
+      const data=await parent.evilDeskRequest('list');
+      if(id!==session||operation)return;
+      if(!data.bookings)throw Error();
+      bookings=data.bookings;
+      if(Object.keys(bookings).length){
+        renderDesk();
+        const next=await parent.evilDeskRequest('refresh');
+        if(id!==session||operation)return;
+        if(next.bookings)bookings=next.bookings;
+      }
+      readyToBook=true;
+    }catch(_){
+      if(id===session)notice='unavailable';
+    }finally{
+      if(id===session){checking=false;renderDesk();}
+    }
+  }
+  function showForm(show){
+    if(operation||show===active())return;
+    session++;
+    clearInterval(poll);
+    panel.classList.toggle('is-reserving',show);
+    for(const [element,hide] of [[rates,show],[form,!show]]){
+      element.inert=hide;
+      element.setAttribute('aria-hidden',String(hide));
+    }
+    reserve.setAttribute('aria-expanded',String(show));
+    phone.value='';edited=false;bot='';contactLoaded=false;readyToBook=false;checking=false;notice='';
+    selected='';picked=false;
+    if(show){
+      if(!days.length)setDays();
+      if(Date.now()-lastDaysUpdate>15000)refreshDays();
+      loadContact(session);loadBookings(session);
+      poll=setInterval(()=>{
+        if(document.hidden||operation)return;
+        refreshDays();
+        if(Object.keys(bookings).length)loadBookings(session);
+      },30000);
+    }
+    renderDesk();
+    const target=show?q('#desk-title'):reserve;
+    // Focus only after the incoming step becomes visible. Preserve scroll
+    // unless the control would be outside a short phone's viewport.
+    const focus=()=>{
+      if(show!==active())return;
+      target.focus({preventScroll:true});
+      const control=show?back:reserve;
+      const rect=control.getBoundingClientRect();
+      if(rect.top<0||rect.bottom>innerHeight){
+        control.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      }
+    };
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)focus();
+    else setTimeout(focus,75);
+  }
+
+  async function saveDesk(action){
+    if(!selected||!readyToBook||operation||(action==='cancel'&&checking))return;
+    picked=true;
+    const value=phone.value.replace(/[\s().-]/g,'');
+    if(action==='book'&&!/^\+?[0-9]{7,15}$/.test(value)){
+      notice='invalid';renderDesk();phone.focus();return;
+    }
+    operation=action==='book'?'saving':'removing';notice='';renderDesk();
+    try{
+      const data=await parent.evilDeskRequest(action,selected,action==='book'?value:'');
+      if(data.bookings){
+        bookings=data.bookings;
+        if(action==='cancel')notice='removed';
+      }else if(data.error?.startsWith('No desks'))notice='full';
+      else if(data.error?.startsWith('You already'))notice='duplicate';
+      else notice='unavailable';
+    }catch(_){notice='unavailable';}
+    finally{operation='';renderDesk();}
+  }
+  reserve.addEventListener('click',()=>{
+    if(!embedded){location.replace('/book');return;}
+    showForm(true);
+  });
+  back.addEventListener('click',()=>{if(active())showForm(false);});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&active())showForm(false);});
+  dayButtons.forEach((button,i)=>button.addEventListener('click',()=>{
+    picked=true;selected=days[i].date;notice='';renderDesk();
+  }));
+  phone.addEventListener('input',()=>{edited=true;if(notice){notice='';renderDesk();}});
+  q('.desk-phone').addEventListener('submit',event=>{event.preventDefault();saveDesk('book');});
+  q('#desk-cancel').addEventListener('click',()=>saveDesk('cancel'));
+  retry.addEventListener('click',()=>{notice='';renderDesk();loadContact(session);loadBookings(session);refreshDays();});
+  document.addEventListener('visibilitychange',()=>{
+    if(active()&&!document.hidden&&!operation){refreshDays();loadBookings(session);}
+  });
+
   const amount=n=>new Intl.NumberFormat('en-US').format(n);
   const short=n=>n%1000===0?n/1000+'k':(n/1000).toFixed(1)+'k';
   function label(el,s){
@@ -601,7 +848,7 @@ mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.3
     q('#amenities-title').textContent=t.amenities;
     document.querySelectorAll('.amenity').forEach((el,i)=>{el.querySelector('b').textContent=t.facilities[i][0];el.querySelector('small').textContent=t.facilities[i][1];});
     q('#chair').setAttribute('aria-label',t.artLabels[0]);q('#cup').setAttribute('aria-label',t.artLabels[1]);
-    updateRates();
+    updateRates();renderDesk();
   }
   function send(action){if(embedded)parent.postMessage({type:'evil-living-action',action,lang},location.origin);}
   function busy(on,failed=false){
@@ -615,7 +862,7 @@ mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.3
   document.addEventListener('click',e=>{
     const language=e.target.closest('[data-lang]');if(language){apply(language.dataset.lang);send('language');return;}
     const el=e.target.closest('[data-action]');if(!el)return;
-    if(!embedded){if(el.dataset.action==='book')location.assign('/book');return;}
+    if(!embedded)return;
     if(el.tagName==='A'&&(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey))return;
     e.preventDefault();if(el.getAttribute('aria-busy')==='true')return;
     busy(true);send(el.dataset.action);
@@ -623,18 +870,37 @@ mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.3
   window.addEventListener('message',e=>{
     if(e.origin!==location.origin||e.source!==parent||!e.data||e.data.type!=='evil-living-state')return;
     if(e.data.lang)apply(e.data.lang);
+    if(e.data.openForm){
+      panel.dispatchEvent(new Event('open-reservation'));
+      refresh();showForm(true);
+    }else if(active()&&e.data.visible&&q('#account').getAttribute('aria-busy')==='true'){
+      loadContact(session);loadBookings(session);
+    }
     if(e.data.visible||e.data.failed)busy(false,Boolean(e.data.failed));
   });
+  async function getPublic(path){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    try{
+      const response=await fetch(path,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+      if(!response.ok)throw Error('Unavailable');
+      return await response.json();
+    }finally{clearTimeout(timer);}
+  }
+  let loadingDays,lastDaysUpdate=0;
+  function refreshDays(){
+    if(!loadingDays)loadingDays=getPublic('/api/public/status').then(data=>{
+      if(!data.ok||!data.status)throw Error();
+      lastDaysUpdate=Date.now();
+      setDays(data.status);
+      return data;
+    }).catch(()=>{setDays();return null;}).finally(()=>{loadingDays=null;});
+    return loadingDays;
+  }
   async function refresh(){
     if(inFlight)return;inFlight=true;
     try{
-      const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),8000);
-      let s,m;
-      try{[s,m]=await Promise.all(['/api/public/status','/api/public/menu'].map(async url=>{
-        const response=await fetch(url,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
-        if(!response.ok)throw Error('Unavailable');return response.json();
-      }));}finally{clearTimeout(timeout);}
-      if(!s.ok||!m.ok)throw Error('Unavailable');
+      const [s,m]=await Promise.all([refreshDays(),getPublic('/api/public/menu')]);
+      if(!s?.ok||!m.ok)throw Error('Unavailable');
       const items=m.menu.groups.flatMap(g=>g.items).filter(i=>i.enabled!==false);
       const price=id=>items.find(i=>i.id===id)?.priceVnd;
       // A catalog price, if configured later, overrides the supplied display rate.

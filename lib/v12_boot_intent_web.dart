@@ -1,5 +1,6 @@
 import 'dart:js_interop';
 import 'package:web/web.dart' as web;
+import 'reservation_bridge_web.dart';
 
 @JS('evilV12TakeIntent')
 external JSString _takeIntent();
@@ -16,6 +17,7 @@ void Function() listenV12BootIntent(void Function(String) onIntent) {
 }
 
 void notifyV12FirstFrame() {
+  installReservationApi();
   web.window.dispatchEvent(web.Event('evil-v12-first-frame'));
 }
 
