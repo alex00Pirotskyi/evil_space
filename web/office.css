@@ -866,367 +866,405 @@ textarea {
   }
 }
 
-/* Inventory. Leave the catalogue in place while the staff member taps items. */
+/* Inventory */
+body:has(.inv) #notice {
+  top: max(10px, env(safe-area-inset-top));
+  bottom: auto;
+  width: max-content;
+  padding: 10px 16px;
+}
+.inv-card,
+.inv-price-row,
+.inv-done {
+  overflow-wrap: anywhere;
+}
+.inv dialog {
+  scroll-padding-bottom: 92px;
+}
+
 .inv {
-  --tile: clamp(106px, 9vw, 134px);
-  max-width: 1140px;
-}
-.inv .head {
-  margin-bottom: 22px;
-}
-.inv-switch {
-  display: flex;
-  min-width: 0;
-  border: 1px solid #454545;
-  padding: 3px;
-}
-.inv-switch button {
-  flex: 1 0 auto;
-  min-height: 41px;
-  padding: 9px 19px;
-  color: #bdbdbd;
-  border: 0;
-}
-.inv-switch .on {
-  color: #000;
-  background: var(--ink);
-  font-weight: 600;
-}
-.inv-guide {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.inv-guide .hint {
-  margin: 0;
-  color: #ccc;
-  font-size: 15px;
-}
-#inv-search {
-  width: min(240px, 45%);
-  min-height: 42px;
-  height: 42px;
-  background: transparent;
-  padding: 6px 10px;
-  font-size: 16px;
-}
-.inv-grid {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(min(145px, 100%), 1fr));
+  max-width: 1160px;
 }
 .inv [hidden] {
   display: none !important;
 }
-.inv-card {
-  display: grid;
-  position: relative;
-  min-width: 0;
-  isolation: isolate;
-  background: #0c0c0c;
+.inv .head {
+  margin-bottom: 25px;
 }
-.inv-tile,
-.inv-card.listed {
+.inv-switch,
+.inv-bar,
+.inv-dock,
+.inv-done {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.inv-bar,
+.inv-done {
+  justify-content: space-between;
+}
+.inv-switch {
+  border: 1px solid #404040;
+  min-width: 0;
+  padding: 3px;
+  gap: 3px;
+}
+.inv-switch button {
+  border: 0;
+  font-size: 15px;
+  padding: 9px 22px;
+  min-height: 40px;
+  color: #c4c4c4;
+  flex: 1 0 auto;
+}
+.inv-switch .on {
+  background: var(--ink);
+  color: black;
+  font-weight: 600;
+}
+#inv-search {
+  height: 48px;
+  width: min(240px, 35%);
+  font-size: 16px;
+}
+.inv > .hint {
+  margin: 17px 0 13px;
+  font-size: 15px;
+}
+.inv-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(172px, 100%), 1fr));
+}
+.inv-card {
+  background: #0b0b0b;
+  min-width: 0;
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  border: 1px solid #323232;
+  padding: 13px 9px 8px;
+  gap: 7px;
+  text-align: center;
+  scroll-margin-block: 105px;
+}
+.inv-product {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 1px solid #303030;
-  min-height: var(--tile);
-  color: #eee;
-  gap: 10px;
-  padding: 12px 8px;
-  text-align: center;
-  line-height: 1.24;
-  font-size: 15px;
-  font-weight: 500;
-  width: 100%;
+  gap: 7px;
+  min-height: 81px;
 }
 .inv-icon {
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   flex: none;
 }
-.inv-tile span {
+.inv-product strong {
   display: grid;
   align-items: center;
-  min-height: 2.48em;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.2px;
+  line-height: 1.23;
+  min-height: 2.46em;
   max-width: 100%;
+  text-wrap: balance;
 }
-.inv-tile:hover {
-  border-color: #888;
+.inv-product strong:only-child {
+  font-size: 18px;
+  letter-spacing: -0.55px;
+  padding: 0 5px;
 }
-.inv-tile[aria-pressed='true'] {
-  background: var(--ink);
-  color: #080808;
-  border-color: var(--ink);
-  font-weight: 600;
-}
-.inv-tile[aria-pressed='true'] .inv-icon {
-  visibility: hidden;
-}
-.inv-tile[aria-pressed='true']:focus-visible {
-  outline-offset: 1px;
+.inv-delta {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 13px;
+  font-weight: bold;
 }
 .inv-step {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  top: calc(50% - 47px);
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(40px, 1fr) minmax(2ch, auto) minmax(40px, 1fr);
+  gap: 4px;
   align-items: center;
-  justify-content: center;
-  width: min(100%, 139px);
-  font-size: 17px;
-  font-weight: 600;
-  color: #090909;
-}
-.inv-step button {
-  font-size: 24px;
-  min-width: 0;
-  flex: 1;
-  padding: 0 3px;
-  color: black;
-  border: 0;
-}
-.inv-step button:hover,
-.inv-step button:focus-visible {
-  background: #d0d0d0;
 }
 .inv-step output {
-  padding: 0 2px;
-  min-width: 24px;
-  text-align: center;
+  font-size: 24px;
+  min-width: 36px;
+  letter-spacing: -1px;
+  line-height: 1.1;
+  font-weight: 600;
 }
-.inv-card.listed {
-  color: #aaa;
-  background: #050505;
-  border-style: dashed;
-  gap: 3px;
+.inv-step button {
+  padding: 0;
+  min-height: 46px;
+  border-color: #333;
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 400;
 }
-.inv-card.listed small {
-  font-size: 12px;
-  color: #999;
+.inv-step button:disabled {
+  cursor: default;
+  opacity: 0.34;
+  background: none;
+}
+.inv-step button[data-step='1'] {
+  background: #222;
+  border-color: #444;
+}
+.inv-step button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.inv-card.selected {
+  color: black;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.inv-card.selected .inv-step button {
+  border-color: #c1c1c1;
+  background: #e5e5e5;
+  color: #050505;
+}
+.inv-card.selected button:focus-visible {
+  outline-color: #111;
+}
+.inv-card.fresh {
+  border-color: #fff;
 }
 .inv-dock {
-  z-index: 1;
   position: sticky;
   bottom: 0;
-  padding: 22px 0 max(15px, env(safe-area-inset-bottom));
-  display: flex;
+  z-index: 1;
   justify-content: center;
+  padding: 26px 0 max(14px, env(safe-area-inset-bottom));
   background: linear-gradient(transparent, #000 30%);
 }
-.inv-publish {
-  font-size: 16px;
-  width: min(100%, 460px);
-  min-height: 56px;
-}
-.inv-publish:disabled {
-  cursor: default;
-  opacity: 1;
-  background: #1b1b1b;
-  border-color: #303030;
-  color: #999;
-}
-.inv-list {
-  max-width: 760px;
-  margin: 38px auto 0;
-}
-.inv-list .inv-guide {
-  margin-bottom: 4px;
-  flex-wrap: nowrap;
-}
-.inv-list .inv-guide .plain {
-  flex: none;
-}
-.inv-line,
-.inv-row.done {
-  border-top: 1px solid var(--border);
-  scroll-margin-block: 14px;
-}
-.inv-row {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 16px 0;
-}
-.inv-name {
-  display: flex;
-  align-items: baseline;
+.inv-dock .inv-apply {
   flex: 1;
-  gap: 12px;
-  flex-wrap: wrap;
-  min-width: 0;
-  font-size: 20px;
-  letter-spacing: -0.55px;
-}
-.inv-name small {
+  max-width: 470px;
   font-size: 16px;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-.inv-plus {
-  font: 300 30px/1 var(--font);
-  min-width: 50px;
-  min-height: 50px;
-  padding: 0;
-}
-.inv-plus[aria-expanded='true'] {
-  background: transparent;
-  color: #eee;
-  border-color: #383838;
-}
-.inv-list h3 {
-  margin: 38px 0 15px;
-}
-.inv-row.done {
-  color: #bbb;
-}
-.inv-row.done small {
-  text-align: right;
-}
-.inv-row.done .inv-name {
-  font-size: 17px;
-}
-.inv-row.done .inv-icon {
-  width: 34px;
-  height: 34px;
-}
-.inv-check {
-  color: #fff;
-  width: 24px;
-  text-align: center;
-  font-size: 20px;
-}
-.inv-empty {
-  padding: 36px 0;
-  text-align: center;
-  border: 1px solid var(--border);
-}
-.inv-empty .hint {
-  font-size: 24px;
-  letter-spacing: -0.65px;
-  margin: 0 0 22px;
-  color: var(--ink);
-}
-.inv-input form {
-  padding: 0 0 22px 62px;
-  gap: 16px;
-}
-.inv-input .primary {
-  min-height: 48px;
-  font-size: 16px;
-  flex: 1;
-}
-.inv-input .plain {
-  padding-inline: 14px;
-}
-.inv-warning:empty {
-  display: none;
-}
-.inv-cost {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: 1fr 92px;
-}
-.inv-cost input {
-  font-size: 23px;
   min-height: 54px;
 }
-@media (max-width: 860px) {
-  .inv .head {
-    display: grid;
-    gap: 18px;
-    grid-template-columns: minmax(0, 1fr);
+.inv-dock .inv-reset {
+  padding: 10px 15px;
+}
+.inv-empty {
+  text-align: center;
+  padding: 38px 0;
+}
+.inv-empty .hint {
+  font-size: 22px;
+  max-width: none;
+  letter-spacing: -0.5px;
+}
+.inv-done {
+  border-top: 1px solid var(--border);
+  padding: 15px 2px;
+  color: #ccc;
+}
+.inv-done small {
+  text-align: right;
+}
+.inv dialog {
+  width: min(490px, calc(100% - 28px));
+  max-height: 90dvh;
+  overflow: auto;
+  border: 1px solid #555;
+  background: #101010;
+  color: var(--ink);
+  padding: 25px;
+  margin: auto;
+}
+.inv dialog::backdrop {
+  background: rgba(0, 0, 0, 0.79);
+  backdrop-filter: blur(3px);
+}
+body:has(.inv dialog[open]) {
+  overflow: hidden;
+}
+.inv dialog h2 {
+  font-size: 29px;
+  letter-spacing: -1px;
+  margin-bottom: 18px;
+}
+.inv dialog .hint {
+  margin: 0;
+  font-size: 14px;
+}
+.inv dialog input {
+  min-height: 50px;
+  font-size: 18px;
+}
+.inv dialog .stack {
+  gap: 18px;
+}
+.inv dialog .actions {
+  position: sticky;
+  bottom: -25px;
+  background: #101010;
+  padding: 14px 0 25px;
+  margin: 0 0 -25px;
+}
+.inv dialog .primary {
+  min-height: 51px;
+  flex: 1;
+  font-size: 16px;
+}
+.inv dialog .plain {
+  padding-inline: 9px;
+}
+.inv-prices {
+  display: grid;
+  gap: 0;
+}
+.inv-price-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(108px, 42%);
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink);
+  font-size: 16px;
+  gap: 14px;
+}
+.inv-price-row b {
+  white-space: nowrap;
+  font-weight: 500;
+  color: #bbb;
+}
+.inv-price-row input {
+  text-align: right;
+}
+.inv-error {
+  white-space: pre-line;
+  line-height: 1.4;
+}
+.inv-error:empty {
+  display: none;
+}
+@media (hover: hover) {
+  .inv-step button:not(:disabled):hover {
+    border-color: #aaa;
+    background: #343434;
   }
-  .inv-switch {
-    width: 100%;
+  .inv-card.selected .inv-step button:hover {
+    background: #ccc;
+    border-color: #aaa;
+  }
+}
+@media (max-width: 700px) {
+  .inv .head {
+    margin-bottom: 14px;
+  }
+  .inv-switch button {
+    font-size: 14px;
+    padding: 6px 10px;
+  }
+  .inv-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .inv-card {
+    padding: 10px 6px 6px;
+    gap: 4px;
+  }
+  .inv-product strong {
+    font-size: 14px;
+  }
+  .inv-product {
+    min-height: 75px;
+    gap: 6px;
+  }
+  .inv-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .inv-step output {
+    font-size: 21px;
+    min-width: 29px;
+  }
+  .inv-step button {
+    min-height: 44px;
+  }
+  .inv-dock {
+    padding-top: 18px;
+  }
+  .inv-dock .inv-reset {
+    padding-inline: 6px;
+  }
+  .inv dialog {
+    padding: 18px;
+  }
+  .inv dialog .actions {
+    bottom: -18px;
+    padding: 8px 0 18px;
+    margin-bottom: -18px;
+  }
+  .inv dialog .primary {
+    font-size: 14px;
+    padding-inline: 8px;
+  }
+  .inv dialog h2 {
+    font-size: 25px;
+  }
+  .inv dialog .stack {
+    gap: 13px;
+  }
+}
+@media (max-width: 535px) {
+  .inv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inv-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
   .inv-switch button {
     flex: 1 1 50%;
-    padding-inline: 6px;
-  }
-  .inv-grid {
-    gap: 8px;
-    grid-template-columns: repeat(auto-fill, minmax(min(118px, 100%), 1fr));
-  }
-  .inv-list {
-    margin-top: 8px;
-  }
-}
-@media (max-width: 520px) {
-  .inv .head {
-    margin-bottom: 15px;
-  }
-  .inv-grid {
-    gap: 7px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .inv-card {
-    --tile: 110px;
-  }
-  .inv-tile,
-  .inv-card.listed {
-    font-size: 13px;
-    padding: 9px 5px;
-    gap: 6px;
-  }
-  .inv-guide {
-    gap: 7px;
-  }
-  .inv-guide .hint {
-    font-size: 14px;
-    line-height: 1.25;
+    min-width: 0;
+    padding-inline: 4px;
   }
   #inv-search {
-    width: 39%;
-    flex: none;
+    width: 100%;
+    height: 43px;
+    min-height: 43px;
   }
-  .inv-tile .inv-icon {
-    width: 39px;
-    height: 39px;
+  .inv > .hint {
+    font-size: 13px;
+    margin: 9px 0 12px;
   }
   .inv-step {
-    top: 9px;
+    grid-template-columns: minmax(38px, 1fr) minmax(0, auto) minmax(38px, 1fr);
   }
   .inv-step output {
-    min-width: 19px;
-    font-size: 16px;
+    min-width: 26px;
   }
-  .inv-row {
-    gap: 12px;
+  .inv-card {
+    gap: 6px;
   }
-  .inv-name {
-    font-size: 18px;
-    gap: 2px 8px;
-  }
-  .inv-input form {
-    padding-left: 0;
-  }
-  .inv-cost {
-    grid-template-columns: minmax(0, 1fr) 72px;
-  }
-  .inv-plus {
-    min-width: 46px;
-    min-height: 46px;
-  }
-  .inv-row .inv-icon {
-    width: 38px;
-    height: 38px;
-  }
-  .inv-dock {
-    padding-top: 14px;
+  .inv dialog .actions {
+    gap: 6px;
   }
 }
 @media (max-width: 359px) {
   .inv-switch button {
-    font-size: 12px;
+    font-size: 13px;
   }
-  .inv-tile,
-  .inv-card.listed {
-    font-size: 12px;
+  .inv-product strong {
+    font-size: 13px;
+  }
+  .inv-price-row {
+    font-size: 14px;
+  }
+  .inv-price-row input {
+    padding: 8px;
+    font-size: 16px;
+  }
+  .inv-dock .inv-apply {
+    font-size: 14px;
   }
 }

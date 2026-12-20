@@ -15,6 +15,7 @@ import {
   safeParseKey,
 } from './office_common.js';
 
+import { onHand } from './office_on_hand.js';
 import { shopping } from './office_shopping.js';
 import { isDrinkGroup, canonicalMenuGroupForItem } from './menu_catalog_policy.js';
 const categories = [
@@ -140,6 +141,10 @@ export async function stock(d, when = d.today, page = 0) {
       consumption.set(p.item, a);
     }
   }
+  const physical =
+    when >= d.today
+      ? new Map((await d.rows('SELECT * FROM stock_on_hand')).map((r) => [r.item, r.on_hand]))
+      : null;
   const items = data.items.map((item) => {
     const { id: i, pack, minimum, target, schedule } = item;
     const [last, prior] = counts.filter((c) => c.item === i);
@@ -169,8 +174,9 @@ export async function stock(d, when = d.today, page = 0) {
         waste.filter((r) => r.item === i && r.day > snapshot.day),
         (r) => r.qty * r.pack,
       );
-    const remaining =
-      last && when - last.day <= 30 * DAY
+    const remaining = physical
+      ? physical.get(i)
+      : last && when - last.day <= 30 * DAY
         ? (last.qty * last.pack + diff(last) - used(last.day)) / pack
         : null;
     let variance = null;
@@ -231,16 +237,7 @@ function entryDate(d, b) {
   check(t <= d.today && (d.owner || t >= d.today - DAY), 'Only today or yesterday');
   return t;
 }
-export async function receive(d, b, shoppingRow = null) {
-  const t = entryDate(d, b),
-    ref = str(b.nonce, 100, true),
-    title = str(b.supplier, 120, !shoppingRow);
-  const imported = b.origin === 'import';
-  if (imported) d.need('owner');
-  const photo = str(b.image, 460000),
-    note = str(b.note, 500, !photo && !imported && !shoppingRow);
-  check(!photo || /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(photo), 'Use a JPEG receipt');
-  check(Array.isArray(b.lines) && b.lines.length > 0 && b.lines.length <= 30, 'Choose 1–30 items');
+async function reviewPurchase(d, input, t, ref, quick, note = '') {
   const [catalog, settings, plan, prior] = await Promise.all([
     d.rows('SELECT * FROM stock_items WHERE active=1'),
     config(d),
@@ -252,13 +249,13 @@ export async function receive(d, b, shoppingRow = null) {
   let urgent = false,
     unplanned = 0;
   const warnings = [];
-  const lines = b.lines.map((line) => {
+  const lines = input.map((line) => {
     const item = catalog.find((i) => i.id === id(line.item));
     check(item, 'Unknown stock item');
     const n = qty(line.qty),
       amount = id(line.amount);
     if (item.category === 'equipment') urgent = true;
-    if (!shoppingRow && (item.category === 'other' || item.category === 'lunch'))
+    if (!quick && (item.category === 'other' || item.category === 'lunch'))
       check(note, 'Enter purpose or lunch destination');
     if (item.schedule !== 'daily' && !list.some((r) => r.item === item.id)) unplanned += amount;
     const old = prior.find((l) => l.item === item.id);
@@ -273,8 +270,21 @@ export async function receive(d, b, shoppingRow = null) {
       warnings.push('Повтор · ' + item.name);
     return { item: item.id, qty: n, amount, pack: item.pack, category: item.category };
   });
-  if (b.preview || (!imported && warnings.length && !b.confirm)) return { warnings };
   const state = !d.owner && (urgent || unplanned > (settings.threshold ?? 200000)) ? 'pending' : 'approved';
+  return { state, warnings, lines };
+}
+export async function receive(d, b, shoppingRow = null) {
+  const t = entryDate(d, b),
+    ref = str(b.nonce, 100, true),
+    title = str(b.supplier, 120, !shoppingRow);
+  const imported = b.origin === 'import';
+  if (imported) d.need('owner');
+  const photo = str(b.image, 460000),
+    note = str(b.note, 500, !photo && !imported && !shoppingRow);
+  check(!photo || /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(photo), 'Use a JPEG receipt');
+  check(Array.isArray(b.lines) && b.lines.length > 0 && b.lines.length <= 30, 'Choose 1–30 items');
+  const { state, warnings, lines } = await reviewPurchase(d, b.lines, t, ref, !!shoppingRow, note);
+  if (b.preview || (!imported && warnings.length && !b.confirm)) return { warnings };
   const delivery = number(b.delivery || 0);
   const campaign = b.campaign ? id(b.campaign) : null;
   const ops = [
@@ -358,6 +368,10 @@ export async function inventory(d, action, b) {
   )
     d.need('stock');
   switch (action) {
+    case 'inventory-new':
+    case 'inventory-list':
+    case 'inventory-save':
+      return onHand(d, action, b, reviewPurchase);
     case 'shopping':
     case 'shopping-add':
     case 'shopping-remove':

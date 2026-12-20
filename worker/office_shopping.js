@@ -11,14 +11,16 @@ export async function shopping(d, action, b, receive) {
   d.need('stock');
   if (action === 'shopping') {
     const [items, open, bought] = await Promise.all([
-      d.rows('SELECT id,name FROM stock_items WHERE active=1 ORDER BY nightly DESC,id'),
+      d.rows(`SELECT i.id,i.name,b.on_hand AS onHand FROM stock_items i JOIN stock_on_hand b ON b.item=i.id
+        WHERE i.active=1 ORDER BY i.nightly DESC,i.id`),
       openShopping(d),
       d.rows(
-        `SELECT s.id,s.item,i.name,l.qty,r.state,
+        `SELECT l.id,l.item,i.name,l.qty,r.state,
         CASE WHEN r.actor=? OR ? THEN l.amount END amount
-        FROM stock_receipts r JOIN stock_shopping s ON r.id=s.receipt
-        JOIN stock_items i ON i.id=s.item JOIN stock_lines l ON l.receipt=r.id AND l.item=s.item
-        WHERE r.day=? AND r.void_at IS NULL AND r.state!='rejected' ORDER BY r.at DESC,s.id DESC`,
+        FROM stock_receipts r JOIN stock_lines l ON l.receipt=r.id
+        JOIN stock_items i ON i.id=l.item
+        WHERE r.origin IN ('shopping','inventory') AND r.day=? AND r.void_at IS NULL AND r.state!='rejected'
+        ORDER BY r.at DESC,l.id DESC`,
         d.actor,
         +d.owner,
         d.today,

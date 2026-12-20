@@ -445,6 +445,28 @@ async function runFlow() {
   assert.equal((await officePost('shopping')).open.length, 2);
   console.log('Integration: shopping list handoff, purchase replay and correction passed');
 
+  await officePost('inventory-new', {name: 'Matcha', nonce: 'new-matcha'});
+  await officePost('inventory-list', {nonce: 'list-zero'});
+  const shoppingList = await officePost('shopping');
+  assert.ok(shoppingList.items.some(i => i.name === 'Matcha' && i.onHand === 0));
+  assert.equal(shoppingList.open.length, shoppingList.items.length);
+  const purchase = {
+    nonce: 'restock',
+    lines: [
+      {item: 1, before: 0, change: 3, amount: 135000, request: shoppingList.open.find(r => r.item === 1).id},
+      {item: 5, before: 0, change: 2, amount: 60000, request: shoppingList.open.find(r => r.item === 5).id},
+    ],
+  };
+  await officePost('inventory-save', purchase);
+  assert.equal((await officePost('inventory-save', purchase)).replayed, true);
+  await officePost('inventory-save', {nonce: 'used-one', lines: [{item: 1, before: 3, change: -1}]});
+  const onHand = await officePost('shopping');
+  assert.equal(onHand.items.find(i => i.id === 1).onHand, 2);
+  assert.equal(onHand.items.find(i => i.id === 5).onHand, 2);
+  assert.equal(onHand.bought.reduce((sum, r) => sum + r.amount, 0), 195000);
+  assert.equal(onHand.open.length, shoppingList.open.length - 2);
+  console.log('Integration: zero-stock list, batch purchase, price totals and usage passed');
+
   response = await jsonRequest('/api/admin/admins/preset', {
     email: presetAdminEmail,
     superPassword: testSuperPassword,
