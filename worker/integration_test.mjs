@@ -16,6 +16,7 @@ const wranglerVersion = readFileSync(
 const npxInvocation = resolveNpxInvocation();
 const persistDir = path.join(repoRoot, '.wrangler', 'integration-test');
 const testAssetsDir = path.join(persistDir, 'assets');
+const officeScripts = ['office.js', 'office_inventory.js', 'office_products.js'];
 const port = 8794;
 const baseUrl = `http://127.0.0.1:${port}`;
 const adminEmail = `ci-${randomBytes(6).toString('hex')}@example.invalid`;
@@ -39,7 +40,7 @@ try {
     path.join(testAssetsDir, 'index.html'),
     readFileSync(path.join(repoRoot, 'web', 'index.html'), 'utf8'),
   );
-  for (const asset of ['office.html', 'office.js', 'office_inventory.js', 'office.css', 'office-logo.svg', 'client_device.js']) {
+  for (const asset of ['office.html', ...officeScripts, 'office.css', 'office-logo.svg', 'client_device.js']) {
     writeFileSync(path.join(testAssetsDir, asset), readFileSync(path.join(repoRoot, 'web', asset)));
   }
   await buildSeo(testAssetsDir);
@@ -67,6 +68,12 @@ try {
   assert.equal(office.status, 200);
   assert.match(office.headers.get('cache-control') || '', /no-store/);
   assert.match(await office.text(), /office\.js/);
+  for (const script of officeScripts) {
+    const response = await fetch(baseUrl + '/' + script);
+    assert.equal(response.status, 200, script);
+    assert.match(response.headers.get('content-type') || '', /javascript/, script);
+    assert.equal(await response.text(), readFileSync(path.join(repoRoot, 'web', script), 'utf8'), script);
+  }
   assert.match(await (await fetch(baseUrl + '/admin?classic=1')).text(), /flutter_bootstrap/);
   await runFlow();
   console.log('Integration: checking root-only search routes');

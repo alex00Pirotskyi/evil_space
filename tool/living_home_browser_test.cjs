@@ -49,6 +49,12 @@ async function changed(locator,initial){
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
  try{
+   const admin=await browser.newPage({viewport:{width:390,height:844}});
+   await admin.goto(new URL('/admin#inventory',target).href,{waitUntil:'domcontentloaded'});
+   await admin.locator('#app input[autocomplete="username"]').waitFor({state:'visible'});
+   assert.ok(await admin.locator('#app input[autocomplete="current-password"]').isVisible());
+   await admin.close();
+   console.log('Admin sign-in renders with the inventory and product modules loaded');
    const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US',reducedMotion:'no-preference'});
    await page.goto(target,{waitUntil:'domcontentloaded'});
    const iframe=page.locator('iframe[title="Evil Space coworking and café"]');

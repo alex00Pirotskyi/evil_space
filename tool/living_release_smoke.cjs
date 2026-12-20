@@ -11,6 +11,12 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Cross-Origin-Opener-Policy','same-origin');
   res.setHeader('Cross-Origin-Embedder-Policy','credentialless');
   res.setHeader('Cache-Control','no-store');
+  if(u.pathname==='/admin')u.pathname='/office.html';
+  if(u.pathname==='/api/admin/session'&&req.method==='GET'){
+    res.writeHead(200,{'Content-Type':'application/json'});
+    res.end('{"ok":true,"authenticated":false}');
+    return;
+  }
   if(u.pathname.startsWith('/api/')){res.writeHead(503,{'Content-Type':'application/json'});res.end('{"ok":false}');return;}
   let rel=u.pathname==='/'||/^\/(?:book|menu|qr)\/?$/.test(u.pathname)?'index.html':u.pathname==='/living-home'?'living-home.html':u.pathname.slice(1);
   const file=path.resolve(root,rel);
