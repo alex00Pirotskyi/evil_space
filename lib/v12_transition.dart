@@ -68,15 +68,15 @@ class _V12Hidden extends InheritedWidget {
 
 class V12Stage extends StatefulWidget {
   const V12Stage({super.key, required this.route, required this.header, required this.homeMaxWidth,
-    required this.home, required this.booking, required this.menu, required this.bookOrigin,
-    required this.coffeeOrigin, required this.bookTarget, required this.coffeeTarget,
-    required this.bookLabel, required this.coffeeLabel,
-    required this.reserveLabel, required this.payLabel});
+    required this.home, required this.menu,
+    required this.coffeeOrigin, required this.coffeeTarget,
+    required this.coffeeLabel,
+    required this.payLabel});
   final AppRoute route;
-  final Widget header, home, booking, menu;
+  final Widget header, home, menu;
   final double homeMaxWidth;
-  final GlobalKey bookOrigin, coffeeOrigin, bookTarget, coffeeTarget;
-  final String bookLabel, coffeeLabel, reserveLabel, payLabel;
+  final GlobalKey coffeeOrigin, coffeeTarget;
+  final String coffeeLabel, payLabel;
   @override
   State<V12Stage> createState() => _V12StageState();
 }
@@ -87,11 +87,11 @@ class _V12StageState extends State<V12Stage> with SingleTickerProviderStateMixin
   AppRoute? _from;
   Rect? _start, _end;
   GlobalKey? _source, _target;
-  bool _coffee = false, _returning = false;
+  bool _returning = false;
   bool _menuVisited = false;
   int _generation = 0;
 
-  AppRoute _page(AppRoute route) => route == AppRoute.book || route == AppRoute.menu
+  AppRoute _page(AppRoute route) => route == AppRoute.menu
       ? route : AppRoute.home;
 
   @override
@@ -128,9 +128,8 @@ class _V12StageState extends State<V12Stage> with SingleTickerProviderStateMixin
     if (MediaQuery.disableAnimationsOf(context) ||
         (oldPage != AppRoute.home && newPage != AppRoute.home)) return;
     _returning = newPage == AppRoute.home;
-    _coffee = oldPage == AppRoute.menu || newPage == AppRoute.menu;
-    final origin = _coffee ? widget.coffeeOrigin : widget.bookOrigin;
-    final destination = _coffee ? widget.coffeeTarget : widget.bookTarget;
+    final origin = widget.coffeeOrigin;
+    final destination = widget.coffeeTarget;
     _source = _returning ? destination : origin;
     _target = _returning ? origin : destination;
     _start = _rect(_source!);
@@ -183,17 +182,15 @@ class _V12StageState extends State<V12Stage> with SingleTickerProviderStateMixin
     final squeeze = t < .13 ? 1-.015*_interval(t,0,.13)
       : 1-.015*(1-_interval(t,.13,.26));
     final rect = Rect.lerp(a,b,progress)!;
-    final outgoing = _returning ? (_coffee ? widget.payLabel : widget.reserveLabel)
-        : (_coffee ? widget.coffeeLabel : widget.bookLabel);
-    final incoming = _returning ? (_coffee ? widget.coffeeLabel : widget.bookLabel)
-        : (_coffee ? widget.payLabel : widget.reserveLabel);
-    final background = _coffee ? PublicPalette.paper : PublicPalette.ink;
-    final foreground = _coffee ? PublicPalette.ink : PublicPalette.paper;
+    final outgoing = _returning ? widget.payLabel : widget.coffeeLabel;
+    final incoming = _returning ? widget.coffeeLabel : widget.payLabel;
+    const background = PublicPalette.paper;
+    const foreground = PublicPalette.ink;
     return Positioned.fromRect(rect: rect, child: IgnorePointer(child: ExcludeSemantics(
       child: Transform.scale(scale: squeeze, child: DecoratedBox(
         key: const ValueKey('v12-shared-flight'),
         decoration: BoxDecoration(color: background,
-          border: _coffee ? Border.all(color: PublicPalette.ink) : null),
+          border: Border.all(color: PublicPalette.ink)),
         child: ClipRect(child: LayoutBuilder(builder: (context, limits) {
           Widget label(String value, double opacity) => Opacity(opacity: opacity,
             child: Padding(padding: EdgeInsets.symmetric(horizontal: limits.maxWidth < 230 ? 12 : 18),
@@ -225,12 +222,11 @@ class _V12StageState extends State<V12Stage> with SingleTickerProviderStateMixin
                 crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   IgnorePointer(ignoring: _from!=null || _page(widget.route)==AppRoute.menu,
                     child: ExcludeSemantics(excluding: _page(widget.route)==AppRoute.menu,
-                      child: Opacity(opacity: _coffee && _from!=null
+                      child: Opacity(opacity: _from!=null
                         ? (_returning ? _interval(t,.21,1) : 1-_interval(t,.07,.34)) : 1,
                         child: widget.header))),
                   Expanded(child: Stack(fit: StackFit.expand, children: [
                     _layer(AppRoute.home,widget.home,t),
-                    _layer(AppRoute.book,widget.booking,t),
                   ])),
                 ])))))),
           _layer(AppRoute.menu,widget.menu,t),

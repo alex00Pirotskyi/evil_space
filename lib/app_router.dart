@@ -331,7 +331,6 @@ class _PublicViewsState extends State<_PublicViews>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (!evilFrameless || widget.route == AppRoute.menu) unawaited(_prepare());
-      else if (widget.route == AppRoute.book) unawaited(_refreshV7Menu());
     });
   }
 
@@ -380,7 +379,6 @@ class _PublicViewsState extends State<_PublicViews>
     if (oldWidget.route != widget.route) {
       if (evilFrameless) {
         if (widget.route == AppRoute.menu && !_ready) unawaited(_prepare());
-        else if (widget.route == AppRoute.book) unawaited(_refreshV7Menu());
       } else {
         _navigateView();
       }
@@ -410,7 +408,6 @@ class _PublicViewsState extends State<_PublicViews>
         child: DailyScreen(currentRoute: widget.route,
           localization: widget.localization,
           isActive: widget.route != AppRoute.menu,
-          v7Catalog: _homeCatalog ?? _catalog,
           onMenuItem: _selectMenuItem,
           onRefreshMenu: () => unawaited(_refreshV7Menu()),
           v12CoffeeTarget: _v12MenuAction,
@@ -440,7 +437,7 @@ class _PublicViewsState extends State<_PublicViews>
             child: DailyScreen(currentRoute: _homeRoute,
               isActive: widget.route != AppRoute.menu || !_ready,
               localization: widget.localization,
-              v7Catalog: _homeCatalog ?? _catalog, onMenuItem: _selectMenuItem,
+              onMenuItem: _selectMenuItem,
               onRefreshMenu: () => unawaited(_refreshV7Menu()),
               onNavigate: (route) { if (evilFrameless && route == AppRoute.menu) { _menuAction(); } else { widget.onNavigate(route); } }))),
         second: _catalog == null ? null : menu_screen.MenuScreen(

@@ -12,7 +12,7 @@ class DeskBookingProfile {
   final String serviceDate;
 
   Map<String, dynamic> toJson() => {
-    'name': name,
+    if (name.trim().isNotEmpty) 'name': name,
     'contactType': contactType,
     'contactValue': contactValue,
     'serviceDate': serviceDate,
@@ -28,7 +28,8 @@ class DeskBookingProfile {
   }
 
   bool get valid =>
-      name.trim().isNotEmpty &&
+      (name.trim().isNotEmpty ||
+          (contactType == 'phone' && RegExp(r'^\+?[0-9]{7,15}$').hasMatch(contactValue))) &&
       (contactType == 'phone' || contactType == 'telegram') &&
       contactValue.trim().isNotEmpty &&
       RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(serviceDate);
@@ -64,7 +65,7 @@ class DeskBookingState {
       token.length >= 32 &&
       (pending || accepted || declined || cancelled) &&
       RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(serviceDate) &&
-      amountVnd > 0;
+      amountVnd >= 0;
 
   Map<String, dynamic> toJson() => {
     'token': token,
@@ -82,7 +83,7 @@ class DeskBookingState {
       telegramLinkUrl: json['telegramLinkUrl']?.toString(),
       telegramLinked: json['telegramLinked'] == true,
       serviceDate: json['serviceDate']?.toString() ?? '',
-      amountVnd: (json['amountVnd'] as num?)?.toInt() ?? 0,
+      amountVnd: (json['amountVnd'] as num?)?.toInt() ?? -1,
     );
   }
 

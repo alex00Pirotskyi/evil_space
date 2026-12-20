@@ -142,7 +142,7 @@
           <li class="rate" data-private-office><div><span class="label" data-morph>Private office</span></div><div class="price"><a class="value private-inquiry" data-morph href="https://t.me/your_evil_space" target="_blank" rel="noopener">Inquire ↗</a></div></li>
         </ul>
         <p class="private-note">Private spaces: contact our team to arrange a booking.</p>
-        <a class="cta reserve" href="/book" target="_top" data-action="book">Reserve for free <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <button class="cta reserve" type="button" aria-haspopup="dialog" data-action="book">Reserve for free <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
         <p class="book-note">No deposit. Pay on arrival. Reference rates; monthly estimates use 22 workdays.</p>
       </div>
     </div>
@@ -614,7 +614,9 @@ mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.3
   }
   document.addEventListener('click',e=>{
     const language=e.target.closest('[data-lang]');if(language){apply(language.dataset.lang);send('language');return;}
-    const el=e.target.closest('[data-action]');if(!el||!embedded||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+    const el=e.target.closest('[data-action]');if(!el)return;
+    if(!embedded){if(el.dataset.action==='book')location.assign('/book');return;}
+    if(el.tagName==='A'&&(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey))return;
     e.preventDefault();if(el.getAttribute('aria-busy')==='true')return;
     busy(true);send(el.dataset.action);
   });

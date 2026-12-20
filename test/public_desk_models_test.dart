@@ -27,6 +27,16 @@ void main() {
       );
     });
 
+    test('phone-only bookings send a date and contact without a name', () {
+      const profile = DeskBookingProfile(
+        name: '', contactType: 'phone', contactValue: '+84912345678', serviceDate: date,
+      );
+      expect(profile.valid, isTrue);
+      expect(profile.toJson().containsKey('name'), isFalse);
+      expect(DeskBookingProfile.fromJson(profile.toJson()).valid, isTrue);
+      expect(DeskBookingProfile.fromJson({...profile.toJson(), 'contactValue': '123'}).valid, isFalse);
+    });
+
     test('rejects missing identity, bad contact type, or bad date', () {
       expect(
         const DeskBookingProfile(
@@ -123,7 +133,18 @@ void main() {
       expect(cancelled.finished, isTrue);
     });
 
-    test('rejects short tokens, unknown statuses, bad dates and zero prices', () {
+    test('free confirmations survive storage, missing amounts are invalid', () {
+      const data = {'token': token, 'status': 'accepted', 'serviceDate': date};
+      expect(DeskBookingState.fromJson(data).valid, isFalse);
+      final free = DeskBookingState.fromJson({...data, 'amountVnd': 0});
+      expect(free.valid, isTrue);
+      final restored = DeskBookingState.fromJson(free.toJson());
+      expect(restored.valid, isTrue);
+      expect(restored.accepted, isTrue);
+      expect(restored.amountVnd, 0);
+    });
+
+    test('rejects short tokens, unknown statuses, bad dates and negative prices', () {
       expect(
         const DeskBookingState(
           token: 'short',
@@ -156,7 +177,7 @@ void main() {
           token: token,
           status: 'pending',
           serviceDate: date,
-          amountVnd: 0,
+          amountVnd: -1,
         ).valid,
         isFalse,
       );

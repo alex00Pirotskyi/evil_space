@@ -14,6 +14,21 @@ void main() {
     expect(AppRoute.book.path, '/book');
   });
   if (!evilFrameless) return;
+  testWidgets('old book link opens only the quick reservation', (tester) async {
+    final localization = LocalizationController();
+    addTearDown(localization.dispose);
+    AppRoute route = AppRoute.book;
+    await tester.pumpWidget(MaterialApp(home: StatefulBuilder(builder: (context, setState) =>
+      DailyScreen(currentRoute: route, localization: localization, isActive: false,
+        onNavigate: (next) => setState(() => route = next)))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('quick-reservation')), findsOneWidget);
+    expect(find.text('Workspace rates'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('reservation-close')));
+    await tester.pumpAndSettle();
+    expect(route, AppRoute.home);
+    expect(find.byKey(const ValueKey('quick-reservation')), findsNothing);
+  });
   for (final width in [320.0,390.0,768.0,1024.0,1440.0]) {
     testWidgets('V12 responsive navigation at $width', (tester) async {
       tester.view.devicePixelRatio=1;
@@ -40,26 +55,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 230));
       expect(tester.getRect(header),original);
-      expect(find.byKey(const ValueKey('v12-shared-flight')),findsOneWidget);
       await tester.pumpAndSettle();
-      expect(route,AppRoute.book);
-      expect(find.text('Free reservation'),findsOneWidget);
-      expect(find.text('0 VND'),findsOneWidget);
-      expect(find.text('Workspace rates'),findsOneWidget);
-      expect(find.text('114k'),findsOneWidget);
-      expect(find.text('136k'),findsOneWidget);
-      expect(find.text('Private room'),findsOneWidget);
-      expect(find.text('/ hour'),findsOneWidget);
-      expect(find.text('Private office'),findsOneWidget);
-      expect(find.text('Inquire'),findsOneWidget);
-      expect(find.textContaining('2,500,000 VND'),findsOneWidget);
-      expect(find.textContaining('3,000,000 VND'),findsOneWidget);
-      expect(find.textContaining('Approx.'),findsNothing);
-      expect(find.text('Your best work.'),findsNothing);
-      expect(tester.takeException(),isNull);
-      await tester.tap(find.text('Home'));
+      expect(route, AppRoute.home);
+      expect(find.byKey(const ValueKey('quick-reservation')), findsOneWidget);
+      expect(find.byKey(const ValueKey('v12-date-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('v12-date-1')), findsOneWidget);
+      expect(find.text('Workspace rates'), findsNothing);
+      expect(find.byKey(const ValueKey('v12-reserve')), findsNothing);
+      expect(find.text('Your best work.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const ValueKey('reservation-close')));
       await tester.pumpAndSettle();
-      expect(route,AppRoute.home);
+      expect(route, AppRoute.home);
+      expect(find.byKey(const ValueKey('quick-reservation')), findsNothing);
       await tester.tap(homeCoffee);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
@@ -80,9 +88,10 @@ void main() {
         expect(tester.takeException(),isNull);
         await tester.ensureVisible(homeBook);await tester.tap(homeBook);
         await tester.pumpAndSettle();
-        expect(route,AppRoute.book);
+        expect(route,AppRoute.home);
+        expect(find.byKey(const ValueKey('quick-reservation')), findsOneWidget);
         expect(tester.takeException(),isNull);
-        final back=find.byIcon(Icons.arrow_back);
+        final back=find.byKey(const ValueKey('reservation-close'));
         await tester.ensureVisible(back);await tester.tap(back);
         await tester.pumpAndSettle();
       }

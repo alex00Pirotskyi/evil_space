@@ -16,11 +16,11 @@ import 'package:evil_space/localization.dart';
 import 'package:evil_space/public_account_bar.dart';
 import 'package:evil_space/public_desk.dart';
 import 'package:evil_space/customer_account.dart';
-import 'package:evil_space/menu_api.dart';
 import 'package:evil_space/v7_haptic.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 part 'frameless_home.dart';
+part 'quick_reservation.dart';
 part 'editorial_components.dart';
 
 typedef AppRouteCallback = void Function(AppRoute route);
@@ -32,7 +32,6 @@ class DailyScreen extends StatefulWidget {
     required this.localization,
     required this.onNavigate,
     this.isActive = true,
-    this.v7Catalog,
     this.onMenuItem,
     this.onRefreshMenu,
     this.v12Menu,
@@ -43,7 +42,6 @@ class DailyScreen extends StatefulWidget {
   final LocalizationController localization;
   final AppRouteCallback onNavigate;
   final bool isActive;
-  final MenuCatalog? v7Catalog;
   final void Function(String, String?)? onMenuItem;
   final VoidCallback? onRefreshMenu;
   final Widget? v12Menu;
@@ -66,42 +64,41 @@ class _DailyScreenState extends State<DailyScreen>
       'https://t.me/CoworkingEvilAdminBot?start=book_';
 
   final ScrollController _scrollController = ScrollController();
-  final _v12BookingScroll = ScrollController();
-  final _v12BookOrigin = GlobalKey();
   final _v12CoffeeOrigin = GlobalKey();
-  final _v12BookTarget = GlobalKey();
   final _v12FallbackCoffeeTarget = GlobalKey();
   GlobalKey get _v12CoffeeTarget => widget.v12CoffeeTarget ?? _v12FallbackCoffeeTarget;
-  int _v12SelectedDay = 0;
-  bool _v12OpeningReservation = false;
+  bool _reservationOpen = false;
+  String? _selectedDate;
+  bool get _showReservation => _reservationOpen || widget.currentRoute == AppRoute.book;
 
-  void _v12SelectDay(int day) {
+  void _openReservation() {
+    if (_showReservation) return;
     _v7Haptic();
-    setState(() => _v12SelectedDay = day);
+    setState(() {
+      _reservationOpen = true;
+      _selectedDate = null;
+    });
+    _updatePolling();
+    unawaited(_loadPublicState());
   }
 
-  Future<void> _v12Reserve(String date) async {
-    if (_bookingBusy || _v12OpeningReservation || !_isWeekdayDate(date) ||
-        _bookingFor(date) != null || _liveStatus == null) return;
-    _v7Haptic();
-    setState(() => _v12OpeningReservation = true);
-    try {
-      try {
-        final account = await CustomerAccountApi().snapshot().timeout(const Duration(seconds: 5));
-        if (!mounted) return;
-        final customer = account.customer;
-        final phone = customer?.phone;
-        if (account.authenticated && customer != null && customer.name.trim().isNotEmpty &&
-            customer.hasProvider('phone') && phone != null && phone.trim().isNotEmpty) {
-          await _sendDeskRequest(DeskBookingProfile(name:customer.name,contactType:'phone',
-            contactValue:phone,serviceDate:date));
-          return;
-        }
-      } catch (_) { /* Continue with the existing verified guest contact flow. */ }
-      if (mounted) await _requestDesk(date);
-    } finally {
-      if (mounted) setState(() => _v12OpeningReservation = false);
+  void _selectReservationDate(String date) {
+    setState(() => _selectedDate = date);
+  }
+
+  void _closeReservation() {
+    if (_bookingBusy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _reservationOpen = false;
+      _selectedDate = null;
+    });
+    if (widget.currentRoute == AppRoute.book) {
+      widget.onNavigate(AppRoute.home);
+    } else {
+      notifyV7ModalClosed();
     }
+    _updatePolling();
   }
 
   final GlobalKey _visitKey = GlobalKey();
@@ -119,7 +116,7 @@ class _DailyScreenState extends State<DailyScreen>
   bool _appActive = true;
   int _statusPollTick = 0;
   void Function()? _removeV12Intent;
-  bool get _needsPublicState => !evilFrameless || widget.currentRoute == AppRoute.book || _bookings.isNotEmpty;
+  bool get _needsPublicState => !evilFrameless || _showReservation || _bookings.isNotEmpty;
 
   @override
   void initState() {
@@ -142,7 +139,7 @@ class _DailyScreenState extends State<DailyScreen>
       if (language.code == parts.first) widget.localization.setLanguage(language);
     }
     switch (parts.last) {
-      case 'book': widget.onNavigate(AppRoute.book); break;
+      case 'book': _openReservation(); break;
       case 'menu': widget.onNavigate(AppRoute.menu); break;
       case 'account': unawaited(_v7Account().whenComplete(notifyV7ModalClosed)); break;
       case 'wifi': unawaited((_v7WifiKey.currentState?._open() ?? Future<void>.value()).whenComplete(notifyV7ModalClosed)); break;
@@ -159,10 +156,11 @@ class _DailyScreenState extends State<DailyScreen>
     if (oldWidget.currentRoute != widget.currentRoute) {
       _qrScrollScheduled = false;
       if (evilFrameless) {
+        _reservationOpen = false;
+        _selectedDate = null;
         _updatePolling();
         if (widget.currentRoute == AppRoute.book) unawaited(_loadPublicState());
       }
-      if (widget.currentRoute == AppRoute.book && _v12BookingScroll.hasClients) _v12BookingScroll.jumpTo(0);
       _scheduleQrScrollIfNeeded();
     }
     if (oldWidget.isActive != widget.isActive) {
@@ -178,7 +176,6 @@ class _DailyScreenState extends State<DailyScreen>
     _statusTimer?.cancel();
     _removeV12Intent?.call();
     _scrollController.dispose();
-    _v12BookingScroll.dispose();
     super.dispose();
   }
 
@@ -337,21 +334,8 @@ class _DailyScreenState extends State<DailyScreen>
   String _compactServiceDate(String serviceDate) =>
       serviceDate.replaceAll('-', '');
 
-  Future<void> _launchTelegramBooking(String serviceDate) async {
-    var botBase = _bookingBotBaseUrl;
-    if (evilFrameless) {
-      try {
-        final account = await CustomerAccountApi().snapshot();
-        if (!mounted) return;
-        if (!account.providers.telegram ||
-            (const bool.fromEnvironment('EVIL_SPACE_STAGING', defaultValue: true) &&
-              account.providers.telegramBotUsername == 'CoworkingEvilAdminBot')) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Telegram is not configured. Use phone booking.')));
-          return;
-        }
-        botBase = 'https://t.me/${account.providers.telegramBotUsername}?start=book_';
-      } catch (_) { return; }
-    }
+  Future<void> _launchTelegramBooking(String serviceDate, {String? bot}) async {
+    final botBase = bot == null ? _bookingBotBaseUrl : 'https://t.me/$bot?start=book_';
     final url = '$botBase${_compactServiceDate(serviceDate)}_${widget.localization.language.code}';
     try {
       final opened = await launchUrl(
@@ -797,7 +781,8 @@ class _DailyScreenState extends State<DailyScreen>
                   style: _mono(11.5, spacing: 0.55),
                 ),
               ),
-              Text(evilFrameless ? _v7K(booking.amountVnd) + ' VND' : _moneyLabel(booking.amountVnd), style: _serif(18)),
+              if (booking.amountVnd > 0)
+                Text(evilFrameless ? '${_v7K(booking.amountVnd)} VND' : _moneyLabel(booking.amountVnd), style: _serif(18)),
             ],
           ),
           if (booking.telegramLinked) ...[
