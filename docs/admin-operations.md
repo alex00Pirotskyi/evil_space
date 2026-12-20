@@ -15,7 +15,9 @@ Open `/admin` with an approved username. A preset login must change its password
 - **Bought supplies?** Tap **+** once per pack for everything you bought. Tap **Add**, enter prices and tap **Save**. For three bottles of milk, choose **Each** and enter 45,000 ₫ or choose **Total** and enter 135,000 ₫. Either way, you add three bottles and record 135,000 ₫ in spending.
 - **Finished a bottle?** Tap **−** on milk and **Save**. Three becomes two without another expense. Use the opposite button or **Reset** to undo a tap before saving.
 - **New product?** Tap **+ New item** and enter its name. It starts at zero.
-- **What’s missing?** **Out of stock** shows every active product at zero, including uncounted products. It updates after each save. Tap **Send missing items to Telegram** to share all missing names and the Inventory link. Choose your admin in Telegram and send. The button appears when at least one item is missing and all changes are saved.
+- **What’s missing?** **Out of stock** shows every active product at zero, including uncounted products. It updates after each save. After saving, tap **Send missing items to Telegram** and press **Send** beside one admin. The Evil Space bot sends that person the current missing items in their chat. The message leaves out prices and customer details. The button appears only when something is missing.
+
+The picker shows approved staff who have finished setting up their password, have stock or buyer access, and have linked a private Telegram chat with purchase notifications enabled. They can connect under **More → Menu editor, promos, Telegram**. Manual sends work independently of scheduled reminders. If a delivery is unconfirmed, check with that person before sending again.
 
 Purchases appear under **More → Stock records and tools → Records**. Void an incorrect purchase there. To correct a quantity without charging for it, save a physical count in Stock records and tools. Later purchases, usage and waste adjust the count. Recipe estimates affect costing and variance reports only.
 

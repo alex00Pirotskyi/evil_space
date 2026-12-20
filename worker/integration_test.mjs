@@ -431,6 +431,8 @@ async function runFlow() {
     assert.equal(result.status, 200, 'Inventory · ' + action);
     return result.json();
   };
+  const recipients = await officePost('inventory-recipients');
+  assert.deepEqual(recipients.recipients, [], 'No Telegram recipients in the clean local database');
   await officePost('inventory-new', {name: 'Matcha', nonce: 'new-matcha'});
   const inventory = async () => (await officePost('inventory-items')).items;
   const opening = await inventory();

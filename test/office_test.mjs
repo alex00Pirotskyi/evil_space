@@ -804,3 +804,168 @@ test('price checks apply to the whole batch before saving any changes', async ()
   assert.equal((await call('finance')).purchases, 30000);
   assert.equal((await call('inventory-items')).items.find((i) => i.id === 1).onHand, 0);
 });
+
+function inventoryBotFixture(t) {
+  const f = fixture();
+  const { db, env, call } = f;
+  env.TELEGRAM_BOT_TOKEN = 'test-only-token-for-stock-messages';
+  const attempts = [];
+  const mock = t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init.body);
+    attempts.push({ url, body });
+    return Response.json({ ok: true, result: { message_id: attempts.length, chat: { id: body.chat_id } } });
+  });
+  function add(name, chat, roles = 'stock', language = 'en') {
+    const id = db
+      .prepare(
+        `INSERT INTO admins(email,password_hash,password_salt,status,created_at,office_roles)
+      VALUES(?,'unused','unused','approved',1,?)`,
+      )
+      .run(name + '@example.com', roles).lastInsertRowid;
+    db.prepare(
+      `INSERT INTO admin_telegram_links(admin_id,telegram_user_id,telegram_chat_id,telegram_username,linked_at,updated_at,language)
+       VALUES(?,?,?,?,1,1,?)`,
+    ).run(id, chat, chat, '@' + name, language);
+    return id;
+  }
+  const options = async () => (await call('inventory-recipients')).recipients;
+  return { ...f, attempts, mock, add, options };
+}
+
+test('stock picker only offers approved and opted-in private admin links with inventory or buyer access', async (t) => {
+  const { db, request, call, attempts, add, options, env } = inventoryBotFixture(t);
+  assert.deepEqual(await options(), []);
+  add('morning', 110001);
+  add('buyer', 110002, 'buyer');
+  add('desk', 110003, 'desk');
+  add('reports', 110004, 'reports');
+  db.exec(`UPDATE admins SET status='pending' WHERE id=${add('pending', 110005)}`);
+  db.exec(`UPDATE admins SET must_change_password=1 WHERE id=${add('preset', 110006)}`);
+  db.exec(`UPDATE admin_telegram_links SET telegram_chat_id=-33 WHERE admin_id=${add('group', 110007)}`);
+  db.exec(`UPDATE admin_telegram_links SET notifications_enabled=0 WHERE admin_id=${add('off', 110008)}`);
+  db.exec(`UPDATE admin_telegram_links SET purchase_notifications=0 WHERE admin_id=${add('muted', 110009)}`);
+  const recipients = await options();
+  assert.deepEqual(
+    recipients.map((i) => i.name),
+    ['buyer', 'morning'],
+  );
+  assert.doesNotMatch(JSON.stringify(recipients), /110001|110002|example.com|chat_id|token-for-stock/);
+  const payload = { nonce: 'test', recipient: recipients[0].key };
+  assert.equal((await request('inventory-send', { ...payload, chat_id: 110001 })).status, 400);
+  assert.equal((await request('inventory-send', { ...payload, text: 'custom' })).status, 400);
+  assert.equal((await request('inventory-send', { ...payload, recipient: '110001' })).status, 409);
+  db.exec("UPDATE admins SET office_roles='desk' WHERE id=1");
+  for (const action of ['inventory-recipients', 'inventory-send']) {
+    assert.equal((await request(action, payload)).status, 403);
+    assert.equal((await request(action, payload, { Cookie: '' })).status, 401);
+  }
+  db.exec("UPDATE admins SET office_roles='stock' WHERE id=1");
+  delete env.TELEGRAM_BOT_TOKEN;
+  assert.equal((await call('inventory-recipients')).state, 'unavailable');
+  assert.equal((await call('inventory-send', payload)).state, 'unavailable');
+  assert.equal(attempts.length, 0);
+});
+
+test('one selected recipient gets current missing names only, in their bot language, once per send', async (t) => {
+  const { db, env, call, request, attempts, add, options } = inventoryBotFixture(t);
+  add('anna', 220001);
+  add('bao', 220002, 'stock', 'vi');
+  add('buyer', 220003, 'buyer', 'ru');
+  const [anna, bao, buyer] = await options();
+  assert.equal(bao.handle, '@bao');
+  db.exec('UPDATE stock_items SET active=0 WHERE id NOT IN (1,5)');
+  await call('inventory-save', {
+    nonce: 'newstock',
+    lines: [{ item: 1, before: 0, change: 2, amount: 90000 }],
+  });
+  await call('inventory-new', { name: 'Tea & <Mint>', nonce: 'tea' });
+  const send = { recipient: bao.key, nonce: 'bao' };
+  assert.equal((await call('inventory-send', send)).state, 'sent');
+  assert.equal((await call('inventory-send', send)).state, 'sent');
+  assert.equal((await request('inventory-send', { ...send, recipient: anna.key })).status, 409);
+  assert.equal(attempts.length, 1);
+  const { url, body } = attempts[0];
+  assert.equal(url, 'https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage');
+  assert.equal(body.chat_id, 220002);
+  assert.equal(body.text, 'Evil Space · Hết hàng\n• Dứa\n• Tea & <Mint>');
+  assert.equal(body.parse_mode, undefined);
+  assert.equal(body.reply_markup.inline_keyboard[0][0].url, 'https://evils.space/admin#inventory');
+  assert.equal((await call('inventory-send', { recipient: buyer.key, nonce: 'buyer' })).state, 'sent');
+  assert.equal(attempts[1].body.chat_id, 220003);
+  assert.equal(attempts[1].body.text, 'Evil Space · Нет в наличии\n• Ананас\n• Tea & <Mint>');
+  assert.equal(attempts[1].body.reply_markup, undefined);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM office_audit WHERE action='inventory.delivery'").get().n,
+    2,
+  );
+  assert.equal(db.prepare('SELECT count(*) n FROM stock_receipts').get().n, 1);
+});
+
+test('a stale recipient, disconnected chat or empty stock shortage never sends', async (t) => {
+  const { db, options, call, request, attempts, add } = inventoryBotFixture(t);
+  add('morning', 330001);
+  const recipient = (await options())[0].key;
+  const send = { recipient, nonce: 'stale' };
+  db.exec('UPDATE admin_telegram_links SET telegram_chat_id=330002,telegram_user_id=330002');
+  assert.equal((await request('inventory-send', send)).status, 409);
+  const next = (await options())[0].key;
+  db.exec('UPDATE admin_telegram_links SET purchase_notifications=0');
+  assert.equal((await request('inventory-send', { ...send, recipient: next })).status, 409);
+  db.exec('UPDATE admin_telegram_links SET purchase_notifications=1');
+  db.exec('UPDATE stock_items SET active=0 WHERE id<>1');
+  await call('counts', { lines: [{ item: 1, qty: 1 }] });
+  assert.equal((await call('inventory-send', { ...send, recipient: next })).state, 'empty');
+  db.exec('DELETE FROM admin_telegram_links');
+  assert.equal((await request('inventory-send', { ...send, recipient: next })).status, 409);
+  assert.equal(attempts.length, 0);
+});
+
+test('simultaneous delivery retries cannot send twice, and errors never claim success', async (t) => {
+  const { options, add, call, mock } = inventoryBotFixture(t);
+  add('morning', 440001);
+  const recipient = (await options())[0].key;
+  const send = (nonce) => call('inventory-send', { recipient, nonce });
+  let release, started;
+  const gate = new Promise((resolve) => (release = resolve)),
+    ready = new Promise((resolve) => (started = resolve));
+  mock.mock.mockImplementation(async () => {
+    started();
+    await gate;
+    return Response.json({ ok: true, result: { message_id: 17, chat: { id: 440001 } } });
+  });
+  const first = send('same');
+  await ready;
+  const second = await send('same');
+  release();
+  assert.equal(second.state, 'sending');
+  assert.equal((await first).state, 'sent');
+  assert.equal(mock.mock.callCount(), 1);
+  mock.mock.mockImplementation(async () => Response.json({ ok: false }, { status: 403 }));
+  assert.equal((await send('bad')).state, 'failed');
+  mock.mock.mockImplementation(async () => {
+    throw new Error('timeout');
+  });
+  assert.equal((await send('timeout')).state, 'uncertain');
+  assert.equal((await send('timeout')).state, 'uncertain');
+  assert.equal(mock.mock.callCount(), 3);
+});
+
+test('a long missing list is split between complete lines for the same recipient', async (t) => {
+  const { db, options, add, call, attempts } = inventoryBotFixture(t);
+  add('morning', 550001);
+  const names = Array.from({ length: 90 }, (_, n) => 'Extra ' + n + ' ' + 'Z'.repeat(94));
+  const insert =
+    db.prepare(`INSERT INTO stock_items(name,category,unit,pack,supplier,schedule,minimum,target,nightly)
+    VALUES(?,'other','pcs',1,'','',0,0,0)`);
+  for (const name of names) insert.run(name);
+  const recipient = (await options())[0].key;
+  assert.equal((await call('inventory-send', { recipient, nonce: 'long' })).state, 'sent');
+  assert.ok(attempts.length >= 3);
+  assert.ok(attempts.every(({ body }) => body.chat_id === 550001 && body.text.length <= 4096));
+  const lines = attempts.flatMap(({ body }) => body.text.split('\n').slice(1));
+  assert.ok(lines.includes('• Dalat milk'));
+  assert.deepEqual(
+    lines.slice(-names.length),
+    names.map((n) => '• ' + n),
+  );
+});
