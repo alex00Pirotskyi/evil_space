@@ -387,3 +387,93 @@ test('each unit of a paid cart line can be assigned once and never collected aga
   assert.equal(after.earned, 0);
   assert.equal(after.deferred, 0);
 });
+
+test('each booking, saved contact, sign-in and previous value resolves to the right visible profile', async () => {
+  const { db, call, request, unlock } = fixture();
+  assert.equal((await request('coverage')).status, 403);
+  db.exec(`INSERT INTO customers(id,name,phone,telegram,contact_other) VALUES
+    (1,'A','090 123 4512','https://t.me/First_User/','Zalo 066 777 9988'),
+    (2,'B',NULL,NULL,NULL),(3,'C',NULL,NULL,NULL);
+    UPDATE customers SET telegram='second_user' WHERE id=1;
+    INSERT INTO booking_requests(id,contact_type,contact_value,customer_id,status) VALUES
+      (11,'phone','+84 (90) 123 4512',1,'accepted'),
+      (12,'telegram','@third_user',1,'cancelled'),
+      (13,'telegram','@third_user',1,'declined'),
+      (14,'phone','0123456789',999,'new'),
+      (15,'telegram','t.me/Unattached',NULL,'processing');
+    INSERT INTO customer_telegram_links(customer_id,telegram_user_id,telegram_chat_id,telegram_username,linked_at,updated_at)
+      VALUES (1,123456789,123456789,'old_link',1,1),(3,652414775,652414775,'',1,1);
+    UPDATE customer_telegram_links SET telegram_username='new_link' WHERE customer_id=1;
+    INSERT INTO customer_identities(customer_id,provider,provider_subject,display_value,verified_at,created_at,updated_at)
+      VALUES (1,'phone','+84943257899','094 325 7899',1,1,1),(1,'telegram','123456789','@current_user',1,1,1);`);
+  await unlock();
+  await call('link', { source: 1, target: 2 });
+  const search = async (q) => (await call('clients', { q })).rows.map((r) => r.id);
+  for (const q of [
+    '@first_user',
+    't.me/SECOND_user',
+    'https://telegram.me/Third_user?start=hi',
+    '+84901234512',
+    '0901234512',
+    '0667779988',
+    '@old_link',
+    '@new_link',
+    '@current_user',
+    '0943257899',
+  ])
+    assert.deepEqual(await search(q), [2], q);
+  assert.deepEqual(await search('t.me/unattached'), [-15]);
+  assert.deepEqual(await search('652414775'), [3]);
+  assert.deepEqual(await search('@someone_4512'), []);
+  assert.equal((await call('clients', { filter: 'missing' })).total, 0);
+  const { missing, checks } = await call('coverage');
+  assert.equal(missing, 0);
+  assert.equal(checks.find((r) => r.category === 'booking_telegram').matched, 3);
+  assert.equal(checks.find((r) => r.category === 'booking_phone').unassigned, 1);
+  assert.equal(checks.find((r) => r.category === 'identity').matched, 4);
+  await call('archive', { id: 2, archived: true });
+  assert.deepEqual(await search('@third_user'), [2]);
+  assert.equal((await call('coverage')).checks.find((r) => r.category === 'booking_telegram').archived, 2);
+  // Equal totals can hide a replaced observation. Simulate a broken view.
+  db.exec(`CREATE TABLE observations AS SELECT * FROM office_contacts;
+    UPDATE observations SET value='@wrong' WHERE origin='booking #12';
+    DROP VIEW office_contacts;
+    CREATE VIEW office_contacts AS SELECT * FROM observations;`);
+  const broken = await call('coverage');
+  assert.equal(broken.counts.bookings, broken.counts.retained);
+  assert.equal(broken.missing, 1);
+  assert.equal(broken.checks.find((r) => r.category === 'booking_telegram').matched, 2);
+});
+
+test('legacy name and note contacts stay searchable without promoting guesses or exposing notes', async () => {
+  const { db, call } = fixture();
+  db.exec(`INSERT INTO customers(id,name,notes) VALUES
+    (1,'Linh @desk_guest','Private words. 091 200 7711 or t.me/Second_Guest'),
+    (2,'No match','desk@example.com 2026-12-20 2.500.000'),
+    (3,'@prior_guest',NULL);
+    UPDATE customers SET name='Corrected' WHERE id=3;
+    INSERT INTO visits(name,kind,customer_id) VALUES('Former +7 (999) 345 6789','day',1),('Walk-in @orphan_visitor','day',NULL);
+    INSERT INTO memberships(name,starts_at,expires_at) VALUES('Member 0901239911',1,2);`);
+  for (const q of ['desk_guest', '+84912007711', '@second_guest', '79993456789']) {
+    const r = await call('clients', { q });
+    assert.deepEqual(
+      r.rows.map((p) => p.id),
+      [1],
+      q,
+    );
+    assert.ok(!JSON.stringify(r).includes('Private words'));
+  }
+  assert.equal((await call('clients', { q: '@prior_guest' })).rows[0].id, 3);
+  const { contacts } = await call('client', { id: 1 });
+  assert.equal(contacts.length, 4);
+  assert.ok(contacts.every((r) => r.possible && !r.verified));
+  assert.equal((await call('client', { id: 2 })).contacts.length, 0);
+  for (const q of ['orphan_visitor', '0901239911']) {
+    const r = await call('clients', { q });
+    const orphan = await call('client', { id: r.rows[0].id });
+    assert.ok(orphan.p.readOnly);
+    assert.ok(orphan.contacts[0].possible);
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM customers').get().n, 3);
+  assert.equal(db.prepare('SELECT count(*) n FROM client_links').get().n, 0);
+});

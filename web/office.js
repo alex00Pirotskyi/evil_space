@@ -168,32 +168,30 @@ function auth(change = false) {
     change ? tr('Сохранить', 'Save') : tr('Войти   →', 'Sign in   →'),
   )}<br>${href('/admin?classic=1', tr('Регистрация', 'Registration'), 'plain')}</div>`;
 }
+const deskAccess = () => me.owner || me.roles.includes('desk');
+const stockAccess = () => me.owner || me.roles.includes('stock');
 function navItems() {
-  const items = {};
-  if (me.owner || me.roles.includes('desk'))
-    Object.assign(items, {
-      today: tr('Сегодня', 'Today'),
-      clients: tr('Клиенты', 'Clients'),
-      passes: tr('Абонементы', 'Passes'),
-      till: tr('Касса', 'Till'),
-    });
-  if (me.owner || me.roles.includes('stock')) items.stock = tr('Склад', 'Stock');
-  items.sheet = tr('Таблицы', 'Sheets');
-  items.more = tr('Ещё', 'More');
-  return items;
+  return {
+    ...(deskAccess()
+      ? {
+          today: tr('Сегодня', 'Today'),
+          clients: tr('Клиенты', 'Clients'),
+          passes: tr('Абонементы', 'Passes'),
+        }
+      : {}),
+    more: tr('Ещё', 'More'),
+  };
 }
 function shell() {
   const items = navItems();
-  return `<div class="frame"><aside>${logo}<nav>${Object.keys(items)
-    .map((k, i) =>
-      button('', () => go(k), k === view ? 'on' : '').replace(
-        '</button>',
-        `<small>0${i + 1}</small>${items[k]}</button>`,
-      ),
+  const active = Object.hasOwn(items, view) ? view : 'more';
+  return `<div class="frame"><aside>${logo}<nav>${Object.entries(items)
+    .map(([k, label]) =>
+      button(label, () => go(k), k === active ? 'on' : '', k === active ? 'aria-current="page"' : ''),
     )
     .join('')}</nav>
   <div class="account"><small>${esc(me.email)}</small>${link(tr('Выйти', 'Sign out'), logout)}</div></aside>
-  <main><header><span class="eyebrow">Nha Trang &nbsp; / &nbsp; ${dt(me.today)}</span><div class="actions">${lang()}${link(me.owner ? tr('Закрыть доступ', 'Lock') : tr('Владелец', 'Owner'), me.owner ? lock : () => go('sheet'))}</div></header>
+  <main><header><span class="eyebrow">Nha Trang &nbsp; / &nbsp; ${dt(me.today)}</span><div class="actions">${lang()}${me.owner ? link(tr('Закрыть доступ', 'Lock'), lock) : ''}</div></header>
   <section id="pane" aria-live="polite"></section></main></div>`;
 }
 async function lock() {
@@ -224,8 +222,9 @@ async function start() {
   stockDate ||= from;
   await render();
 }
+const currentTab = (k, defaultTab) => (activeTab.startsWith(k + '/') ? activeTab.split('/')[1] : defaultTab);
 function go(k, tab = '') {
-  activeTab = tab;
+  activeTab = tab ? k + '/' + tab : '';
   if (k === 'clients') {
     focusId = null;
     offset = 0;
@@ -250,15 +249,24 @@ async function render() {
   actions.clear();
   const tabs = navItems(),
     requested = location.hash.slice(1);
-  view = Object.hasOwn(tabs, requested) ? requested : Object.keys(tabs)[0];
+  const advanced =
+    requested === 'sheet' ||
+    (requested === 'till' && deskAccess()) ||
+    (requested === 'stock' && stockAccess());
+  view =
+    Object.hasOwn(tabs, requested) || advanced
+      ? requested
+      : deskAccess()
+        ? 'today'
+        : stockAccess()
+          ? 'stock'
+          : 'more';
   app.innerHTML = shell();
-  const nav = document.querySelector('nav');
-  if (innerWidth > 700) nav.scrollLeft = Math.max(0, (nav.querySelector('.on')?.offsetLeft || 0) - 95);
   show(hint(tr('Загрузка…', 'Loading…')));
   try {
     const html = await { today, clients, passes, till, stock, sheet, more }[view]();
     if (version === rev) {
-      show(html);
+      show((advanced ? link(tr('← Ещё', '← More'), () => go('more')) : '') + html);
       window.scrollTo(0, 0);
     }
   } catch (e) {
@@ -288,7 +296,7 @@ async function save(action, v, callback = render) {
   await callback(result);
 }
 function unlock() {
-  return `<div class="flow">${top(tr('Таблицы владельца', 'Owner sheets'))}${hint(tr('Финансы, контакты, устройства и отчёты. Доступ на 15 минут.', 'Finance, contacts, devices and reports. Access lasts 15 minutes.'))}
+  return `<div class="flow">${top(tr('Доступ владельца', 'Owner access'))}${hint(tr('Введите суперпароль. Доступ откроется на 15 минут.', 'Enter the super password for 15 minutes of access.'))}
   <div class="rule">${form(
     field('password', tr('Суперпароль', 'Super password'), '', 'password', 'autocomplete="off" required'),
     async (v, el) => {
@@ -319,6 +327,9 @@ function csv(name, rows) {
 const openGuest = (id) => {
   focusId = id;
   if (view === 'clients') return render();
+  q = '';
+  filter = 'all';
+  offset = 0;
   activeTab = '';
   location.hash = 'clients';
 };
@@ -358,13 +369,14 @@ async function today() {
   return (
     top(
       tr('Сегодня', 'Today'),
-      button(tr('+ Клиент', '+ Client'), () => clientForm(), 'primary'),
+      href('/menu', tr('Меню', 'Menu')) + button(tr('+ Клиент', '+ Client'), () => clientForm(), 'primary'),
     ) +
     stats([
       [tr('Места заняты', 'Desks held'), t.space.occupied + ' / ' + t.space.total],
       [tr('Пришли', 'Checked in'), t.arrivals.length],
       [tr('Ждут оплаты', 'Pending bills'), t.pending.length],
     ]) +
+    '<div class="guest-search">' +
     form(
       field(
         'query',
@@ -380,9 +392,9 @@ async function today() {
       },
       tr('Найти', 'Search'),
     ) +
-    `<div class="split"><div>${sub(tr('Брони', 'Reservations'))}${upcoming(t)}</div><div class="detail">${sub(tr('В пространстве', 'Checked in'))}${list(t.arrivals, (a) => row(customerButton(a.client, a.name || 'Guest'), time(a.at).slice(-5)))}</div></div>` +
-    sub(tr('Ждут оплаты', 'Pending payments')) +
-    pending(t)
+    '</div>' +
+    (t.pending.length ? sub(tr('Ждут оплаты', 'Pending payments')) + pending(t) : '') +
+    `<div class="split"><div>${sub(tr('Брони', 'Reservations'))}${upcoming(t)}</div><div class="detail">${sub(tr('В пространстве', 'Checked in'))}${list(t.arrivals, (a) => row(customerButton(a.client, a.name || 'Guest'), time(a.at).slice(-5)))}</div></div>`
   );
 }
 async function till() {
@@ -521,6 +533,32 @@ async function mergePreview(source, target) {
       ),
   );
 }
+const guestName = (p) => p.name || (p.readOnly ? tr('Старая запись', 'Legacy entry') : tr('Гость', 'Guest'));
+function contactRow(c) {
+  const handle =
+    c.kind === 'telegram' &&
+    c.value
+      .trim()
+      .match(/^(?:(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me)\/|@)?([a-z]\w{3,31})(?:[/?#].*)?$/i);
+  const phone = c.kind === 'phone' && /^\+?[\d(). -]+$/.test(c.value);
+  const contact = c.possible
+    ? esc(c.value)
+    : phone
+      ? href('tel:' + c.value.replace(/[^\d+]/g, ''), c.value, 'plain')
+      : handle
+        ? href('https://t.me/' + handle[1], '@' + handle[1], 'plain')
+        : esc(c.value);
+  const label = c.possible
+    ? tr('Проверить', 'Check first')
+    : c.origin === 'previous'
+      ? tr('Ранее', 'Previous')
+      : c.origin.startsWith('booking #')
+        ? tr('Из брони', 'Booking')
+        : { phone: tr('Телефон', 'Phone'), telegram: 'Telegram', telegram_id: 'Telegram ID', email: 'Email' }[
+            c.kind
+          ] || tr('Контакт', 'Contact');
+  return row(contact + (c.verified ? ' ✓' : ''), `<small>${esc(label)}</small>`);
+}
 async function profile(id, duplicates = []) {
   const data = await api('client', { id }),
     p = data.p;
@@ -533,24 +571,25 @@ async function profile(id, duplicates = []) {
     ['phone', 'telegram', 'telegram_id', 'email', 'other'].includes(c.kind),
   );
   return (
-    `<div class="bar"><span class="count">ID ${p.id}</span>${p.id > 0 ? link(tr('Изменить', 'Edit'), () => clientForm(p)) : ''}</div><h2>${esc(p.name)}</h2>` +
-    list(
-      channels,
-      (c) => {
-        const val = esc(c.value);
-        const field =
-          c.kind === 'phone' && /^\+?[\d() -]+$/.test(c.value)
-            ? href('tel:' + c.value.replace(/[^\d+]/g, ''), c.value, 'plain')
-            : c.kind === 'telegram' && /^@[\w]{4,32}$/.test(c.value)
-              ? href('https://t.me/' + c.value.slice(1), c.value, 'plain')
-              : val;
-        return row(
-          field + ' ' + (c.verified ? '✓' : ''),
-          `<small>${esc(c.kind)}<br>${esc(c.origin)}</small>`,
-        );
-      },
-      tr('Контакты не указаны', 'No contact details'),
-    ) +
+    `<div class="bar"><h2>${esc(guestName(p))}</h2>${p.id > 0 ? link(tr('Изменить', 'Edit'), () => clientForm(p)) : ''}</div>` +
+    (p.archived_at ? hint(tr('В архиве', 'Archived')) : '') +
+    (p.readOnly
+      ? hint(
+          tr(
+            'Контакт из старой записи без привязки к клиенту.',
+            'Contact from an old record with no client attached.',
+          ),
+        )
+      : '') +
+    list(channels, contactRow, tr('Контакты не указаны', 'No contact details')) +
+    (channels.some((c) => c.possible)
+      ? hint(
+          tr(
+            'Контакт найден в тексте. Сверьте его с гостем.',
+            'Found in a name or note. Check with the guest.',
+          ),
+        )
+      : '') +
     (p.notes ? hint(p.notes) : '') +
     (active
       ? `<div class="highlight">${info(planLabel(active.plan), tr('По ', 'Through ') + dt(active.expires_at - 1))}</div>`
@@ -572,68 +611,77 @@ async function profile(id, duplicates = []) {
     (data.eligible
       ? button(tr('Выдать включённый напиток', 'Issue included drink'), () => includedDrink(p.id), 'primary')
       : '') +
-    sub(tr('История', 'History')) +
     block(
-      tr('Брони', 'Bookings') + ' · ' + data.bookings.length,
-      list(data.bookings, (r) => row(info(dt(r.service_day), r.contact_value), esc(r.status))),
-    ) +
-    block(
-      tr('Посещения', 'Visits') + ' · ' + data.visits.length,
-      data.visits.map((v) => dt(v.day)).join(' · '),
-    ) +
-    block(
-      tr('Абонементы', 'Memberships') + ' · ' + data.passes.length,
-      list(data.passes, (m) =>
-        row(
-          info(planLabel(m.plan), dt(m.starts_at) + ' – ' + dt(m.expires_at - 1)),
-          m.cancelled_at ? tr('Отменён', 'Cancelled') : '',
-        ),
-      ),
-    ) +
-    block(
-      tr('Покупки', 'Purchases') + ' · ' + data.sales.length,
-      list(data.sales, (r) =>
-        row(info(r.items || r.title, time(r.at) + ' · ' + r.method), cash(r.amount - r.refunded)),
-      ),
-    ) +
-    block(
-      tr('Бесплатные напитки', 'Free drinks') + ' · ' + data.gifts.length,
-      list(data.gifts, (g) => row(info(g.label + ' × ' + g.qty, dt(g.at)), esc(g.reason))),
-    ) +
-    block(
-      tr('Все источники', 'All contact sources') + ' · ' + data.contacts.length,
-      list(data.contacts, (c) => row(info(c.value, c.kind + ' · ' + dt(c.at)), esc(c.origin))),
+      tr('История', 'History'),
+      (data.bookings.length
+        ? sub(tr('Брони', 'Bookings')) +
+          list(data.bookings, (r) => row(info(dt(r.service_day), r.contact_value), esc(r.status)))
+        : '') +
+        (data.visits.length
+          ? sub(tr('Посещения', 'Visits')) + data.visits.map((v) => dt(v.day)).join(' · ')
+          : '') +
+        (data.passes.length
+          ? sub(tr('Абонементы', 'Passes')) +
+            list(data.passes, (m) =>
+              row(
+                info(planLabel(m.plan), dt(m.starts_at) + ' – ' + dt(m.expires_at - 1)),
+                m.cancelled_at ? tr('Отменён', 'Cancelled') : '',
+              ),
+            )
+          : '') +
+        (data.sales.length
+          ? sub(tr('Покупки', 'Purchases')) +
+            list(data.sales, (r) =>
+              row(info(r.items || r.title, time(r.at) + ' · ' + r.method), cash(r.amount - r.refunded)),
+            )
+          : '') +
+        (data.gifts.length
+          ? sub(tr('Бесплатные напитки', 'Free drinks')) +
+            list(data.gifts, (g) => row(info(g.label + ' × ' + g.qty, dt(g.at)), esc(g.reason)))
+          : '') || hint(tr('Пока нет записей', 'No history yet')),
     ) +
     (me.owner
-      ? devicePanel(data.devices) +
-        block(
-          tr('Связать или разделить', 'Link or separate'),
-          data.links
-            .map((l) =>
-              row(
-                '#' + l.source + ' → #' + l.target,
-                link(tr('Разделить', 'Undo link'), () => save('link', { ...l, undo: true })),
-              ),
-            )
-            .join('') +
-            duplicates
-              .filter((n) => n > 0)
-              .map((n) => button(tr('Сравнить с #', 'Compare with #') + n, () => mergePreview(p.id, n)))
-              .join('') +
-            form(
-              num('target', tr('ID основного клиента', 'Primary client ID'), '', 1),
-              (v) => mergePreview(p.id, +v.target),
-              tr('Сравнить', 'Compare'),
-            ),
-        ) +
-        (p.id > 0
-          ? link(p.archived_at ? tr('Восстановить', 'Restore') : tr('В архив', 'Archive'), () =>
-              confirmAction(tr('Изменить статус', 'Change status'), p.name, () =>
-                save('archive', { id: p.id, archived: !p.archived_at }, () => go('clients')),
-              ),
-            )
-          : '')
-      : link(tr('Устройства · доступ владельца', 'Devices · owner only'), () => go('sheet')))
+      ? block(
+          tr('Данные клиента', 'Client details'),
+          hint('ID ' + p.id) +
+            block(
+              tr('Все источники', 'All contact sources') + ' · ' + data.contacts.length,
+              list(data.contacts, (c) => row(info(c.value, c.kind + ' · ' + dt(c.at)), esc(c.origin))),
+            ) +
+            (p.readOnly
+              ? ''
+              : devicePanel(data.devices) +
+                block(
+                  tr('Связать или разделить', 'Link or separate'),
+                  data.links
+                    .map((l) =>
+                      row(
+                        '#' + l.source + ' → #' + l.target,
+                        link(tr('Разделить', 'Undo link'), () => save('link', { ...l, undo: true })),
+                      ),
+                    )
+                    .join('') +
+                    duplicates
+                      .filter((n) => n > 0)
+                      .map((n) =>
+                        button(tr('Сравнить с #', 'Compare with #') + n, () => mergePreview(p.id, n)),
+                      )
+                      .join('') +
+                    form(
+                      num('target', tr('ID основного клиента', 'Primary client ID'), '', 1),
+                      (v) => mergePreview(p.id, +v.target),
+                      tr('Сравнить', 'Compare'),
+                    ),
+                ) +
+                (p.id > 0
+                  ? link(p.archived_at ? tr('Восстановить', 'Restore') : tr('В архив', 'Archive'), () =>
+                      confirmAction(tr('Изменить статус', 'Change status'), p.name, () =>
+                        save('archive', { id: p.id, archived: !p.archived_at }, () => go('clients')),
+                      ),
+                    )
+                  : '')),
+        )
+      : '')
   );
 }
 async function exportClients() {
@@ -644,6 +692,22 @@ async function exportClients() {
     if (rows.length >= batch.total || !batch.rows.length) break;
   } while (true);
   csv('clients', rows);
+}
+function clientRow(p, selected) {
+  const visible = [...new Set([p.match, p.phone, p.telegram].filter(Boolean))].join(' · ');
+  const details =
+    visible ||
+    p.contact_other ||
+    p.possible ||
+    (p.telegramId ? 'Telegram ' + p.telegramId : p.email || tr('Нет контакта', 'No contact'));
+  let status = '›';
+  if (p.archived_at) status = tr('Архив', 'Archived');
+  else if (p.possibleMatch || p.readOnly || (!visible && p.possible)) status = tr('Проверить', 'Check first');
+  else if (p.id < 0) status = tr('Бронь', 'Booking');
+  else if (filter === 'review' && p.duplicates.length) status = tr('Дубль?', 'Duplicate?');
+  else if (p.until) status = tr('По ', 'Until ') + dt(p.until - 1);
+  else if (p.last) status = dt(p.last);
+  return `<button class="row pick ${p.id === selected ? 'on' : ''}" data-action="${bind(() => openGuest(p.id))}"><span>${info(guestName(p), details)}</span><span class="right"><small>${esc(status)}</small></span></button>`;
 }
 async function clients() {
   const result = await api('clients', { q, filter, offset });
@@ -662,14 +726,12 @@ async function clients() {
   return (
     top(
       tr('Клиенты', 'Clients'),
-      (me.owner ? link('CSV ↓', exportClients) : '') +
-        button(tr('+ Добавить', '+ Add'), () => clientForm(), 'primary'),
+      button(tr('+ Добавить', '+ Add'), () => clientForm(), 'primary'),
     ) +
-    `<input type="search" id="lookup" autocomplete="off" aria-label="Search" placeholder="${tr('Имя, телефон, ID или Telegram', 'Name, phone, ID or Telegram')}" value="${esc(q)}">` +
-    tabs(labels, filter, (k) => {
-      filter = k;
-      go('clients');
-    }) +
+    `<div class="lookup-bar"><input type="search" maxlength="200" id="lookup" autocomplete="off" aria-label="${tr('Поиск', 'Search')}" placeholder="${tr('Имя, телефон или @ник', 'Name, phone or @handle')}" value="${esc(q)}">
+    <select id="client-filter" aria-label="${tr('Фильтр', 'Filter')}">${Object.entries(labels)
+      .map(([k, v]) => `<option value="${k}" ${filter === k ? 'selected' : ''}>${esc(v)}</option>`)
+      .join('')}</select></div>` +
     `<div class="split ${focusId ? 'focus' : ''}"><div class="side"><div class="bar"><span class="count">${tr('Найдено', 'Results')} · ${result.total}</span>${group(
       (offset
         ? link('←', () => {
@@ -686,7 +748,7 @@ async function clients() {
             })
           : ''),
     )}</div>
-    <div class="list">${list(result.rows, (p) => `<button class="row pick ${p.id === id ? 'on' : ''}" data-action="${bind(() => openGuest(p.id))}"><span>${info(p.name, [p.phone, p.telegram].filter(Boolean).join(' · ') || '#' + p.id)}</span><span class="right"><small>${p.duplicates.length || p.id < 0 ? tr('Проверить', 'Review') : p.until ? tr('По ', 'Until ') + dt(p.until - 1) : dt(p.last)}</small></span></button>`)}</div></div>
+    <div class="list">${list(result.rows, (p) => clientRow(p, id))}</div></div>
     <div class="detail client"><div class="mobile">${link(tr('← К списку', '← Results'), () => {
       focusId = null;
       return render();
@@ -694,6 +756,13 @@ async function clients() {
   );
 }
 let searchTimer;
+app.addEventListener('change', (ev) => {
+  if (ev.target.id !== 'client-filter') return;
+  clearTimeout(searchTimer);
+  q = document.querySelector('#lookup').value;
+  filter = ev.target.value;
+  go('clients');
+});
 window.addEventListener('resize', () => {
   if (
     !me ||
@@ -827,7 +896,7 @@ async function passes() {
     m.cancelled_at ? 'cancel' : m.starts_at > now ? 'future' : m.expires_at <= now ? 'expired' : 'active';
   const active = rows.filter((r) => status(r) === 'active'),
     soon = active.filter((m) => m.expires_at <= now + 7 * day);
-  const selected = activeTab || 'active';
+  const selected = currentTab('passes', 'active');
   const shown = selected === 'soon' ? soon : rows.filter((m) => status(m) === selected);
   const labels = {
     active: tr('Активны', 'Active'),
@@ -838,7 +907,7 @@ async function passes() {
   };
   return (
     top(
-      tr('Абонементы', 'Memberships'),
+      tr('Абонементы', 'Passes'),
       button(tr('Оформить', 'Sell a pass'), () => go('clients'), 'primary'),
     ) +
     stats([
@@ -857,7 +926,18 @@ async function passes() {
           ),
         )
       : '') +
-    tabs(labels, selected, (k) => go('passes', k)) +
+    tabs(
+      Object.fromEntries(
+        Object.entries(labels).filter(
+          ([k]) =>
+            k === selected ||
+            k === 'active' ||
+            (k === 'soon' ? soon.length : rows.some((r) => status(r) === k)),
+        ),
+      ),
+      selected,
+      (k) => go('passes', k),
+    ) +
     list(shown, (m) =>
       row(
         customerButton(m.client, m.name) +
@@ -1215,7 +1295,7 @@ function plan(data) {
 }
 let receiptPage = 0;
 async function stock() {
-  const tab = activeTab || 'items';
+  const tab = currentTab('stock', 'items');
   if (tab !== 'receipts') receiptPage = 0;
   const data = await api('stock', { day: tab === 'plan' ? stockDate : iso(me.today), page: receiptPage });
   const labels = {
@@ -1687,7 +1767,7 @@ async function promos() {
 }
 async function sheet() {
   if (!me.owner) return unlock();
-  const tab = activeTab || 'profit';
+  const tab = currentTab('sheet', 'profit');
   const labels = {
     profit: tr('Прибыль', 'Profit'),
     sales: tr('Платежи', 'Sales'),
@@ -1698,71 +1778,55 @@ async function sheet() {
     reports: tr('Отчёты', 'Reports'),
     audit: tr('Журнал', 'Audit'),
   };
-  const heading = top(tr('Таблицы', 'Owner sheets')) + tabs(labels, tab, (k) => go('sheet', k));
+  const heading = top(tr('Владелец', 'Owner')) + tabs(labels, tab, (k) => go('sheet', k));
   if (tab === 'contacts') {
-    const [batch, { counts: c }] = await Promise.all([
-      api('clients', { q, filter, offset }),
-      api('coverage'),
-    ]);
-    const coverage = block(
-      tr('Проверка источников', 'Source checks'),
-      [
-        [tr('Профили', 'Profiles'), c.clients],
-        [tr('Контакты из броней', 'Booking contacts'), c.retained + ' / ' + c.bookings],
-        [tr('Без профиля', 'Unresolved'), c.unresolved],
-        [tr('Связано', 'Linked profiles'), c.linked],
-        ['Telegram', c.telegram],
-        [tr('Подтверждённые аккаунты', 'Verified identities'), c.identities],
-        [tr('Прошлые значения', 'Former values'), c.former],
-        [tr('Абонементы без привязки', 'Unlinked terms'), c.orphanTerms],
-        [tr('Анонимные платежи', 'Anonymous sales'), c.anonymousSales],
-        [tr('Устройства в аккаунтах', 'Account devices'), c.accountDevices],
-        [tr('Брони с данными устройств', 'Bookings with device data'), c.bookingDevices],
-      ]
-        .map(([k, v]) => row(esc(k), v))
-        .join(''),
-      c.retained !== c.bookings,
-    );
+    const { counts: c, checks, missing } = await api('coverage');
+    const labels = {
+      booking_phone: tr('Телефоны из броней', 'Booking phones'),
+      booking_telegram: tr('Telegram из броней', 'Booking Telegram'),
+      profile_phone: tr('Телефоны в карточках', 'Profile phones'),
+      profile_telegram: tr('Telegram в карточках', 'Profile Telegram'),
+      profile_other: tr('Другие контакты', 'Other contacts'),
+      profile_email: 'Email',
+      telegram: tr('Привязки Telegram', 'Telegram links'),
+      identity: tr('Данные для входа', 'Account contacts'),
+      previous: tr('Прежние значения', 'Previous values'),
+    };
+    const total = checks.reduce((sum, r) => sum + r.expected, 0);
+    const archived = checks.reduce((sum, r) => sum + r.archived, 0);
     return (
       heading +
-      coverage +
-      group(
-        button(tr('Открыть поиск', 'Search directory'), () => go('clients')) + button('CSV ↓', exportClients),
+      `<div class="highlight">${info(!total ? tr('Нет сохранённых контактов', 'No saved contacts') : missing ? tr('Не найдено', 'Missing') + ' · ' + missing : tr('Все сохранённые контакты найдены', 'All saved contacts found'), tr('Проверено значений', 'Values checked') + ' · ' + total)}</div>` +
+      hint(
+        tr(
+          'Считаются все записи, включая повторные брони и архив. Подсказки из текста проверяйте отдельно.',
+          'Each saved value counts, including repeat bookings and archived profiles. Check suggestions from free text separately.',
+        ),
       ) +
-      hint(tr('Текущий фильтр', 'Current filter') + ' · ' + filter + ' ' + q + ' · ' + batch.total) +
-      table(
+      list(checks, (r) => row(esc(labels[r.category] || r.category), r.matched + ' / ' + r.expected)) +
+      block(
+        tr('Дополнительно', 'More details'),
         [
-          'ID',
-          tr('Имя', 'Name'),
-          tr('Телефон', 'Phone'),
-          'Telegram',
-          'Email',
-          tr('Визит', 'Last visit'),
-          tr('По', 'Valid through'),
-        ],
-        batch.rows.map((p) => [
-          p.id,
-          customerButton(p.id, p.name),
-          esc(p.phone),
-          esc(p.telegram),
-          esc(p.email),
-          dt(p.last),
-          dt(p.until - 1),
-        ]),
+          [tr('Профили', 'Profiles'), c.clients],
+          [tr('Значения в архиве', 'Values in archive'), archived],
+          [tr('Брони без клиента', 'Bookings without a client'), c.unresolved],
+          [tr('Связанные профили', 'Linked profiles'), c.linked],
+          [tr('Абонементы без привязки', 'Unlinked passes'), c.orphanTerms],
+          [tr('Анонимные платежи', 'Anonymous sales'), c.anonymousSales],
+          [tr('Устройства в аккаунтах', 'Account devices'), c.accountDevices],
+          [tr('Брони с данными устройств', 'Bookings with device data'), c.bookingDevices],
+        ]
+          .map(([k, v]) => row(esc(k), v))
+          .join(''),
       ) +
       group(
-        (offset
-          ? button('←', () => {
-              offset -= 50;
-              return render();
-            })
-          : '') +
-          (offset + 50 < batch.total
-            ? button('→', () => {
-                offset += 50;
-                return render();
-              })
-            : ''),
+        button(tr('К клиентам', 'Open Clients'), () => go('clients')) +
+          link(
+            q || filter !== 'all'
+              ? tr('Результаты поиска CSV ↓', 'Filtered clients CSV ↓')
+              : tr('Клиенты CSV ↓', 'Clients CSV ↓'),
+            exportClients,
+          ),
       )
     );
   }
@@ -1803,97 +1867,116 @@ async function sheet() {
   );
 }
 async function more() {
+  const item = (name, action) => button(name, action, 'row more-link');
   const head =
     top(tr('Ещё', 'More'), button(tr('Выйти', 'Sign out'), logout)) +
-    info(me.email, me.roles.join(' · ')) +
-    group(
-      href('/admin?classic=1', tr('Меню, промокоды, Telegram', 'Menu editor, promos, Telegram')) +
-        href('/menu', tr('Меню', 'Menu')),
-    );
+    '<div class="tools">' +
+    (deskAccess() ? item(tr('Касса', 'Till'), () => go('till')) : '') +
+    (stockAccess() ? item(tr('Склад', 'Stock'), () => go('stock')) : '') +
+    href(
+      '/admin?classic=1',
+      tr('Меню, промокоды, Telegram', 'Menu editor, promos, Telegram'),
+      'row more-link',
+    ) +
+    sub(tr('Владелец', 'Owner')) +
+    item(tr('Прибыль и отчёты', 'Profit and reports'), () => go('sheet')) +
+    item(tr('Проверка контактов', 'Contact check'), () => go('sheet', 'contacts')) +
+    '</div>';
   if (!me.owner)
     return (
       head +
-      sub(tr('Управление', 'Management')) +
-      button(tr('Открыть по суперпаролю', 'Unlock with super password'), () => go('sheet'))
+      hint(tr('Для раздела владельца нужен суперпароль.', 'Owner tools require the super password.')) +
+      hint(me.email)
     );
   const { settings: s, staff } = await api('settings');
   return (
     head +
-    sub(tr('Доступ', 'Access')) +
-    list(staff, (r) =>
-      block(
-        r.email + '  ·  ' + (r.telegram_username || ''),
-        form(
-          ['desk', 'stock', 'buyer', 'reports']
-            .map((key, j) =>
-              check(
-                key,
-                [
-                  tr('Ресепшен и касса', 'Reception and till'),
-                  tr('Склад', 'Inventory'),
-                  tr('Список закупок в Telegram', 'Shopping reminders'),
-                  tr('Уведомления владельца в Telegram', 'Owner notifications'),
-                ][j],
-                r.office_roles.split(',').includes(key),
-              ),
-            )
-            .join(''),
-          (v) =>
-            save('roles', { id: r.id, roles: ['desk', 'stock', 'buyer', 'reports'].filter((k) => v[k]) }),
+    block(
+      tr('Сотрудники и доступ', 'Staff and access'),
+      list(staff, (r) =>
+        block(
+          r.email + '  ·  ' + (r.telegram_username || ''),
+          form(
+            ['desk', 'stock', 'buyer', 'reports']
+              .map((key, j) =>
+                check(
+                  key,
+                  [
+                    tr('Ресепшен и касса', 'Reception and till'),
+                    tr('Склад', 'Inventory'),
+                    tr('Список закупок в Telegram', 'Shopping reminders'),
+                    tr('Уведомления владельца в Telegram', 'Owner notifications'),
+                  ][j],
+                  r.office_roles.split(',').includes(key),
+                ),
+              )
+              .join(''),
+            (v) =>
+              save('roles', { id: r.id, roles: ['desk', 'stock', 'buyer', 'reports'].filter((k) => v[k]) }),
+          ),
         ),
-      ),
+      ) +
+        block(
+          tr('Создать аккаунт', 'Create account'),
+          form(
+            field('login', tr('Логин', 'Login')) +
+              field(
+                'temporaryPassword',
+                tr('Временный пароль', 'Temporary password'),
+                '',
+                'password',
+                'required',
+              ) +
+              field('superPassword', tr('Суперпароль', 'Super password'), '', 'password', 'required'),
+            async (v) => {
+              await legacy('admins/preset', v);
+              await render();
+            },
+          ),
+        ),
     ) +
     block(
-      tr('Создать аккаунт', 'Create account'),
+      tr('Правила и бюджет', 'Rules and budgets'),
       form(
-        field('login', tr('Логин', 'Login')) +
-          field(
-            'temporaryPassword',
-            tr('Временный пароль', 'Temporary password'),
-            '',
-            'password',
-            'required',
+        group(
+          num('weekly', tr('Неделя', 'Week'), s.weekly) + num('monthly', tr('Месяц', 'Month'), s.monthly),
+        ) +
+          group(
+            num('threshold', tr('Согласование свыше', 'Approval over'), s.threshold ?? 200000) +
+              num('base', tr('База для расчёта доплат', 'Top-up simulation base'), s.base || 55000),
           ) +
-          field('superPassword', tr('Суперпароль', 'Super password'), '', 'password', 'required'),
-        async (v) => {
-          await legacy('admins/preset', v);
-          await render();
-        },
+          block(
+            tr('Месячные лимиты', 'Monthly limits'),
+            group(
+              Object.entries(catNames())
+                .map(([k, v]) => num('cat_' + k, v, s.categoryLimits?.[k]))
+                .join(''),
+            ),
+          ) +
+          check(
+            'average',
+            tr('Средняя закупочная цена за 30 дней', 'Weighted cost over 30 days'),
+            s.average,
+          ) +
+          check(
+            'notifications',
+            tr('Включить уведомления в Telegram', 'Enable Telegram notices'),
+            s.notifications,
+          ) +
+          group(
+            field('morning', tr('Список', 'Shopping'), s.morning || '08:00', 'time') +
+              field('reminder', tr('Напоминание', 'Reminder'), s.reminder || '22:45', 'time') +
+              field('evening', tr('Закрытие', 'Closing'), s.evening || '23:00', 'time') +
+              field('reportTime', tr('Обзоры', 'Summaries'), s.reportTime || '09:00', 'time'),
+          ),
+        (v) =>
+          save('configure', {
+            ...v,
+            categoryLimits: Object.fromEntries(Object.keys(catNames()).map((k) => [k, v['cat_' + k]])),
+          }),
       ),
     ) +
-    sub(tr('Правила и бюджет', 'Rules and budgets')) +
-    form(
-      group(num('weekly', tr('Неделя', 'Week'), s.weekly) + num('monthly', tr('Месяц', 'Month'), s.monthly)) +
-        group(
-          num('threshold', tr('Согласование свыше', 'Approval over'), s.threshold ?? 200000) +
-            num('base', tr('База для расчёта доплат', 'Top-up simulation base'), s.base || 55000),
-        ) +
-        block(
-          tr('Месячные лимиты', 'Monthly limits'),
-          group(
-            Object.entries(catNames())
-              .map(([k, v]) => num('cat_' + k, v, s.categoryLimits?.[k]))
-              .join(''),
-          ),
-        ) +
-        check('average', tr('Средняя закупочная цена за 30 дней', 'Weighted cost over 30 days'), s.average) +
-        check(
-          'notifications',
-          tr('Включить уведомления в Telegram', 'Enable Telegram notices'),
-          s.notifications,
-        ) +
-        group(
-          field('morning', tr('Список', 'Shopping'), s.morning || '08:00', 'time') +
-            field('reminder', tr('Напоминание', 'Reminder'), s.reminder || '22:45', 'time') +
-            field('evening', tr('Закрытие', 'Closing'), s.evening || '23:00', 'time') +
-            field('reportTime', tr('Обзоры', 'Summaries'), s.reportTime || '09:00', 'time'),
-        ),
-      (v) =>
-        save('configure', {
-          ...v,
-          categoryLimits: Object.fromEntries(Object.keys(catNames()).map((k) => [k, v['cat_' + k]])),
-        }),
-    )
+    hint(me.email)
   );
 }
 document.documentElement.lang = ru ? 'ru' : 'en';

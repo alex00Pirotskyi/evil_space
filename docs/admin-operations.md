@@ -2,24 +2,35 @@
 
 Open `/admin` with an approved username. A preset login must change its password first. Russian is the default. Use the language button for English. The existing Flutter menu editor, promos, account registration and Telegram pairing are available through More at `/admin?classic=1`.
 
+## Four main sections
+
+- **Today** shows bookings, arrivals and orders waiting for payment.
+- **Clients** finds guests by name, phone or Telegram. Open a client to check in, sell or renew a pass, issue a drink or view history.
+- **Passes** shows current monthly passes, expiry dates and renewals.
+- **More** has the till, stock, menu editor, owner reports and contact check. Staff only see tools their role permits.
+
 ## Start a shift
 
 - Use Today to find reservations, see desks held and see actual arrivals. A reservation holds a seat for free. Check in a member from Clients or Passes. A new day or four-hour pass checks the client in. Selling a monthly term alone leaves occupancy unchanged.
 - Search Clients by phone, @handle, name or ID. An administrator can also add a walk-in without payment. Review shared contact information with the guest. A matching name or browser is insufficient evidence to link people.
 - Enter an ordinary order in the existing menu cart. Make free still works without a reason. For the daily benefit, first check in the guest, then issue the drink once from the profile. Avoid recording that same drink in the cart. The daily allowance covers the day pass and Monthly + drink. Four hours, standard monthly and unclassified old terms receive no automatic allowance. The proposed premium-drink top-up is a simulation only.
 - Assign a paid cart pass from the unassigned list. Each paid line and quantity index can be fulfilled once. For a direct sale confirm actual receipt by cash or QR. Never sell a second pass to match an already-paid line.
-- In Stock enter a receipt, supplier, quantities in packs and whole VND line totals. Add delivery once. Attach a compressed JPEG or explain the missing receipt. For a mistake, void with a reason and enter the correction. Staff have a 24-hour window for their own records. Enter waste separately. Count stock at close, including partial packs. Zero is a count, a blank is missing.
+- In More → Stock enter a receipt, supplier, quantities in packs and whole VND line totals. Add delivery once. Attach a compressed JPEG or explain the missing receipt. For a mistake, void with a reason and enter the correction. Staff have a 24-hour window for their own records. Enter waste separately. Count stock at close, including partial packs. Zero is a count, a blank is missing.
 - Linked staff can open `/stock` in a private Telegram chat. Enter the displayed item numbers. Review the summary and confirm. Pending drafts expire after 30 minutes. The web desk is available if Telegram is unavailable.
 
 ## Owner
 
-Open **Таблицы / Sheets** and enter the existing Worker secret `SUPER_ADMIN_PASSWORD`. Owner access applies to this authenticated session for 15 minutes. Use **Lock** before handing over a shared tablet. The password is checked on the server. Missing configuration leaves access locked. Contact exports, device details, financial reports, approval, configuration, audit and profile links require this elevation. No spreadsheet account or external spreadsheet service is used.
+Open **More → Profit and reports** or **More → Contact check** and enter the existing Worker secret `SUPER_ADMIN_PASSWORD`. Owner access applies to this authenticated session for 15 minutes. Use **Lock** before handing over a shared tablet. The password is checked on the server. Missing configuration leaves access locked. Contact exports, device details, financial reports, approval, configuration, audit and profile links require this elevation. No spreadsheet account or external spreadsheet service is used.
 
 Use **More** to limit the starting desk and stock roles assigned to approved staff. Buyer and reports are opt-in notification roles. The reports role sends a pointer only and cannot unlock protected data. Notifications are disabled by default. The configured clock runs every five minutes with Vietnam business dates. Weekday shopping, count reminders and daily results default to 08:00, 22:45 and 23:00. Monday and first-of-month results default to 09:00 for the preceding period. Confirmed send failures retry with a bounded backoff. Uncertain sends remain flagged for review.
 
 ### Clients and privacy
 
-The directory reads retained profiles, booking contacts across statuses, previous values from this migration onward, linked Telegram IDs and account identities. An orphan booking gets a negative reference. The Contacts source check compares the number of booking contacts with retained observations. Link opens a preview and preserves source IDs. Undo removes only the display link. Sign-ins, Telegram delivery destinations and promo grants stay separate. Archive preserves history.
+The directory reads retained profiles, booking contacts across statuses, previous values from this migration onward, linked Telegram IDs and account identities. An orphan booking gets a negative reference. Search in All also finds archived matches, marked Archived. A hit on a previous handle or number shows the matched value. Recognizable phones, @handles and t.me links in names and customer notes are suggestions. Confirm them with the guest. Unassigned visit and pass suggestions stay read-only.
+
+**More → Contact check** compares each nonblank structured source value to the same source, kind, original profile and final searchable profile. The report counts saved values, including repeated bookings. It does not count unique people. It cannot reconstruct overwritten or deleted entries without history, or guarantee recognition of arbitrary text. The release runs the same read-only check and prints only its outcome. The CSV export on that screen uses the current Clients search and filter.
+
+Link opens a preview and preserves source IDs. Undo removes only the display link. Sign-ins, Telegram delivery destinations and promo grants stay separate. Archive preserves history.
 
 Browser details come from sign-in, a signed-in session, a web booking or a short-lived Telegram handoff from a booking browser. A direct Telegram chat has no access to screen details. The web controls honor the device-sharing choice, Do Not Track and Global Privacy Control. The browser may withhold data. Physical pixels are estimated from CSS pixels and pixel ratio. The identifier belongs to a browser installation and can be reset or shared. It is never used to merge people. Treat exports and private receipt photos as sensitive data. Do not use contact records as a marketing list without separate permission.
 
