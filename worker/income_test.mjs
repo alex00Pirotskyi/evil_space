@@ -38,8 +38,10 @@ test('income totals combine visits with paid menu orders and exclude deleted rec
   assert.match(query, /status = 'paid'/);
   assert.match(query, /COALESCE\(paid_at, created_at\)/);
   assert.match(query, /deleted_at IS NULL/);
+  assert.match(query, /booking_request_id IS NULL/);
+  assert.match(query, /accepted_visit_id = visits.id/);
   assert.match(query, /SUM\(amount_vnd\)/);
-  assert.deepEqual(values, [100, 200, 100, 200, 50, 50, 10, 10]);
+  assert.deepEqual(values, [100, 200, 100, 200, 50, 200, 50, 200, 10, 200, 10, 200]);
 });
 
 test('daily income uses the requested local-day window for visits and paid menu orders', async () => {

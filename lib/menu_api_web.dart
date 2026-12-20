@@ -98,7 +98,13 @@ class MenuApi {
 
   Future<bool> canConfirmCheckout() async {
     final data = await _request('GET', '/api/admin/session');
-    return data['authenticated'] == true;
+    return data['authenticated'] == true && data['mustChangePassword'] != true;
+  }
+
+  Future<void> recordFreeDrinks(String token, List<MenuCartRequestLine> cart) async {
+    await _request('POST', '/api/admin/menu/free-drinks', body: {
+      'token': token, 'items': _cartItems(cart),
+    });
   }
 
   Future<void> confirmCheckout(MenuOrderPayment order, {required bool cash}) async {

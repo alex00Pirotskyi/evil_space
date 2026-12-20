@@ -1,3 +1,12 @@
+const drinkGroups = new Set([
+  'classic-coffee', 'raf-coffee', 'signature-drinks', 'matcha', 'teapot',
+  'iced-tea', 'refreshers', 'smoothies', 'fresh-juice', 'drinks', 'beverages',
+]);
+
+export function isDrinkGroup(groupKey) {
+  return drinkGroups.has(groupKey);
+}
+
 // Compatibility with menu catalogs already published to D1.
 // Existing orders must keep their historical catalog and item IDs; we only
 // curate the active view and future publishes. This transformation is pure.

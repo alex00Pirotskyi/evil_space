@@ -206,6 +206,10 @@ async function seedAdmins() {
     .digest('base64url');
 
   const sql = `
+    INSERT INTO visits (id, name, kind, amount, created_at, booking_request_id)
+      VALUES (9100, 'Legacy reservation', 'day', 150000, ${now}, 9100);
+    INSERT INTO booking_requests (id, name, contact_type, contact_value, status, created_at, accepted_visit_id)
+      VALUES (9100, 'Legacy reservation', 'telegram', '@legacy', 'accepted', ${now}, 9100);
     INSERT INTO customers (id, name, created_at, updated_at)
       VALUES (9001, 'Live checkout customer', ${now}, ${now}),
              (9002, 'Other checkout customer', ${now}, ${now});
@@ -580,6 +584,7 @@ async function runFlow() {
             },
           ],
         },
+        {id: 'snacks', name: 'Snacks', items: [{id: 'cookie', name: 'Cookie', priceVnd: 35000}]},
       ],
     },
     { Cookie: cookie },
@@ -589,11 +594,14 @@ async function runFlow() {
   assert.equal(payload.snapshot.catalog.version, 1);
   assert.equal(payload.snapshot.catalog.groups[0].items[0].priceVnd, 30000);
   let expectedIncomeToday = await currentIncomeToday(cookie);
+  assert.equal(expectedIncomeToday, 0, 'unpaid historic desk reservations are excluded');
   assert.equal(payload.snapshot.paymentConfigured, true);
 
   response = await http('/api/public/menu');
   assert.equal(response.status, 200);
   payload = await response.json();
+  assert.equal(payload.menu.groups[0].isDrink, true);
+  assert.equal(payload.menu.groups[1].isDrink, false);
   assert.equal(payload.menu.groups[0].items[0].id, 'cola');
   assert.equal(payload.menu.groups[0].items[0].priceVnd, 30000);
 
@@ -817,6 +825,7 @@ async function runFlow() {
   assert.equal(legacySale.items[0].quantity, 1);
 
   await runLiveCartFlow(cookie);
+  await runFreeDrinkFlow(cookie);
 
   response = await http('/api/public/status');
   assert.equal(response.status, 200);
@@ -832,6 +841,7 @@ async function runFlow() {
   const localToday = new Date(Date.now() + 7 * 3600000);
   const weekday = localToday.getUTCDay();
   if (weekday >= 1 && weekday <= 4 && localToday.getUTCHours() < 23) {
+    const beforeHold = await currentIncomeToday(cookie);
     const contactValue = `@integration_${randomBytes(6).toString('hex')}`;
     response = await jsonRequest('/api/public/book', {
       name: 'Integration Test',
@@ -862,6 +872,8 @@ async function runFlow() {
       (row) => row.contact_value === contactValue,
     );
     assert.ok(requestRow?.id);
+    assert.equal(requestRow.amount_vnd, 0);
+    assert.equal(await currentIncomeToday(cookie), beforeHold);
 
     response = await jsonRequest(
       '/api/admin/booking/accept',
@@ -1206,6 +1218,95 @@ async function runLiveCartFlow(adminCookie) {
   const allOrders = (await snapshotResponse.json()).snapshot.orders;
   assert.equal(allOrders.filter(o => o.orderCode === initial.orderCode).length, 1);
   console.log('Integration: live cart retry, repricing, promo switching, rollback and confirmation passed');
+}
+
+async function runFreeDrinkFlow(cookie) {
+  const headers = {Cookie: cookie, 'CF-Connecting-IP': '192.0.2.121'};
+  const guest = {'CF-Connecting-IP': '192.0.2.122'};
+  const endpoint = '/api/admin/menu/free-drinks';
+  const order = '/api/public/menu/order';
+  const token = () => randomBytes(32).toString('base64url');
+  const report = async () => {
+    const r = await http('/api/admin/income?days=30', {headers});
+    assert.equal(r.status, 200);
+    return (await r.json()).report;
+  };
+  const before = await report();
+  assert.equal(before.free_drink_count, 0);
+  assert.equal(before.transactions.some(t => t.title === 'Legacy reservation'), false);
+  const gift = {itemId: 'cola', quantity: 1, freeQuantity: 1, unitPriceVnd: 1};
+  const free = {token: token(), items: [gift, gift]};
+  assert.equal((await jsonRequest(endpoint, free)).status, 401);
+  assert.equal((await jsonRequest(endpoint, free, {...headers, Origin: 'https://other.invalid'})).status, 403);
+  assert.equal((await jsonRequest(endpoint, {token: token(), items: [{...gift, itemId: 'cookie'}]}, headers)).status, 400);
+  assert.equal((await jsonRequest(endpoint, {token: token(), items: [{...gift, freeQuantity: 0}]}, headers)).status, 400);
+  assert.equal((await jsonRequest(order, free, headers)).status, 400);
+  for (let i = 0; i < 2; ++i) {
+    const saved = await jsonRequest(endpoint, free, headers);
+    assert.equal(saved.status, 200, await saved.clone().text());
+    assert.equal((await saved.json()).menuValueVnd, 60000);
+  }
+  assert.equal((await jsonRequest(endpoint, {...free, items: [gift]}, headers)).status, 409);
+  let stats = await report();
+  assert.equal(stats.total, before.total);
+  assert.equal(stats.transaction_count, before.transaction_count);
+  assert.equal(stats.free_drink_count, 2);
+  assert.equal(stats.free_drinks[0].recorded_by, adminEmail);
+  assert.equal(stats.free_drinks[0].quantity, 2);
+  assert.equal(stats.free_drink_value_vnd, 60000);
+  assert.equal((await http(order + '?token=' + free.token)).status, 404);
+
+  const mixed = {token: token(), items: [{...gift, quantity: 2}]};
+  assert.equal((await jsonRequest(order, mixed, guest)).status, 401);
+  for (const freeQuantity of [-1, 1.5, 2, '1']) {
+    const invalid = {token: token(), items: [{...gift, freeQuantity}]};
+    assert.equal((await jsonRequest(order + '/update', invalid, headers)).status, 400);
+  }
+  const created = await jsonRequest(order, mixed, headers);
+  assert.equal(created.status, 201, await created.clone().text());
+  const pending = (await created.json()).order;
+  assert.equal(pending.amountVnd, 30000);
+  assert.equal(pending.items[0].quantity, 2);
+  assert.equal(pending.items[0].freeQuantity, 1);
+  assert.equal(pending.items[0].lineTotalVnd, 30000);
+  const plain = {token: mixed.token, items: [{itemId: 'cola', quantity: 1}]};
+  assert.equal((await jsonRequest(order + '/update', plain, guest)).status, 401);
+  const undo = (await (await jsonRequest(order + '/update', plain, headers)).json()).order;
+  assert.equal(undo.checkoutRevision, pending.checkoutRevision + 1);
+  const withSize = {...plain, items: [...plain.items,
+    {...gift, itemId: 'americano', options: {size: 'large', strength: 1, extras: []}}]};
+  const updated = (await (await jsonRequest(order + '/update', withSize, headers)).json()).order;
+  const retry = (await (await jsonRequest(order + '/update', withSize, headers)).json()).order;
+  assert.equal(updated.checkoutRevision, undo.checkoutRevision + 1);
+  assert.equal(retry.checkoutRevision, updated.checkoutRevision);
+  assert.equal(updated.amountVnd, 30000);
+  assert.equal((await report()).free_drink_count, 2);
+  const confirm = '/api/admin/menu/order/confirm';
+  const exact = {token: mixed.token, method: 'cash', amountVnd: 30000, checkoutRevision: updated.checkoutRevision};
+  assert.equal((await jsonRequest(confirm, {...exact, checkoutRevision: 0}, headers)).status, 409);
+  for (let i = 0; i < 2; ++i) {
+    assert.equal((await jsonRequest(confirm, exact, headers)).status, 200);
+  }
+  stats = await report();
+  assert.equal(stats.total, before.total + 30000);
+  assert.equal(stats.cash, before.cash + 30000);
+  assert.equal(stats.free_drink_count, 3);
+  assert.equal(stats.period_free_drink_count, 3);
+  assert.equal(stats.period_free_drink_value_vnd, 120000);
+  assert.equal(stats.free_drink_value_vnd, 120000);
+  assert.match(stats.free_drinks.find(d => d.item_name === 'Americano').selection_summary, /0\.3 L/);
+  const sale = stats.transactions.find(t => t.order_code === updated.orderCode);
+  assert.equal(sale.items.length, 1);
+  assert.equal(sale.items[0].quantity, 1);
+  assert.equal((await jsonRequest('/api/admin/income/delete',
+    {transactionType: 'menu_order', id: sale.id}, headers)).status, 200);
+  const cancel = {...mixed, token: token()};
+  assert.equal((await jsonRequest(order, cancel, headers)).status, 201);
+  assert.equal((await jsonRequest(order + '/cancel', {token: cancel.token}, headers)).status, 200);
+  stats = await report();
+  assert.equal(stats.free_drink_count, 2);
+  assert.equal(stats.total, before.total);
+  console.log('Integration: admin-only free drinks, mixed checkout, sizes, retries, cancellation and deletion passed');
 }
 
 async function currentIncomeToday(cookie) {

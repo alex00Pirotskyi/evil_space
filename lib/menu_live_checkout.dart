@@ -37,6 +37,8 @@ class _LiveCheckoutSheet extends StatefulWidget {
     this.isActive = true,
     this.initialOrder,
     this.initialRemoveKey,
+    this.initialAction,
+    required this.expectedAmount,
   });
   final MenuApi api;
   final List<_CartLine> lines;
@@ -50,6 +52,8 @@ class _LiveCheckoutSheet extends StatefulWidget {
   final bool isActive;
   final MenuOrderPayment? initialOrder;
   final String? initialRemoveKey;
+  final _StaffAction? initialAction;
+  final int expectedAmount;
   @override
   State<_LiveCheckoutSheet> createState() => _LiveCheckoutSheetState();
 }
@@ -86,7 +90,9 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
 
   String _copy(String key) =>
       _menuCopy[widget.languageCode]?[key] ?? _menuCopy['en']![key]!;
-  bool get _paid => _status == 'paid';
+  bool get _paid => _status == 'paid' || _status == 'recorded';
+  bool get _allFree => _lines.isNotEmpty &&
+      _lines.every((line) => line.freeQuantity == line.quantity);
   bool get _inactive => _status == 'expired' || _status == 'cancelled';
   bool get _busy => _initializing || _syncing || _cancelling || _confirming;
   bool get _editable => !_closing && !_busy && !_paid && !_inactive;
@@ -119,8 +125,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     _status = _order?.status ?? 'pending';
     _updatePolling();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_checkStaff());
-      unawaited(_initialize());
+      if (mounted) unawaited(_startCheckout());
     });
   }
 
@@ -146,6 +151,22 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     }
   }
 
+  Future<void> _startCheckout() async {
+    await Future.wait([_checkStaff(), _initialize()]);
+    final action = widget.initialAction;
+    if (!mounted || action == null || _closing || _revision != 0 ||
+        !_resumed || !widget.isActive || !_staffCanConfirm || !_editable ||
+        _dirty || _error != null) {
+      return;
+    }
+    // A stale menu or a changed promo must never confirm a different amount.
+    if (_total != widget.expectedAmount) {
+      setState(() => _staffError = _copy('payment_changed'));
+      return;
+    }
+    await _staffSubmit(action);
+  }
+
   Future<void> _checkStaff() async {
     var allowed = false;
     try { allowed = await widget.api.canConfirmCheckout(); } catch (_) {}
@@ -154,13 +175,35 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     }
   }
 
-  Future<void> _confirmStaffPayment() async {
+  Future<void> _staffSubmit(_StaffAction action) async {
+    if (action == _StaffAction.free) {
+      if (!_staffCanConfirm || !_allFree || !_editable || _dirty || _order != null) return;
+      setState(() { _confirming = true; _staffError = null; });
+      try {
+        await widget.api.recordFreeDrinks(_paymentToken, _requests);
+        if (!mounted) return;
+        setState(() { _confirming = false; _status = 'recorded'; });
+        _returnToMenuAfterPayment();
+      } catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _confirming = false;
+          if (error is MenuApiException && (error.statusCode == 401 || error.statusCode == 403)) {
+            _staffCanConfirm = false;
+          }
+          _staffError = error is MenuApiException ? error.message : _copy('payment_error');
+        });
+      }
+      return;
+    }
     if (!_staffCanConfirm || !_paymentReady || _confirming ||
-        _order == null || _order!.checkoutRevision < 0) return;
+        _order == null || _order!.checkoutRevision < 0) {
+      return;
+    }
     final order = _order!;
     setState(() { _confirming = true; _staffError = null; });
     try {
-      await widget.api.confirmCheckout(order, cash: _cashSelected);
+      await widget.api.confirmCheckout(order, cash: action == _StaffAction.cash);
       final status = await widget.api.orderStatus(_paymentToken);
       if (!mounted) return;
       setState(() {
@@ -198,22 +241,8 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       const SizedBox(height: 14),
       Text(_copy('staff_only'), style: _mono(9, color: PublicPalette.inkMuted)),
       const SizedBox(height: 6),
-      FilledButton.icon(
-        key: const ValueKey('staff-confirm-payment'),
-        onPressed: _paymentReady && !_confirming && (_order?.checkoutRevision ?? -1) >= 0
-            ? _confirmStaffPayment : null,
-        style: FilledButton.styleFrom(
-          backgroundColor: PublicPalette.ink,
-          foregroundColor: PublicPalette.paper,
-          minimumSize: const Size.fromHeight(54),
-          shape: const RoundedRectangleBorder(),
-        ),
-        icon: const Icon(Icons.check, size: 20),
-        label: Text(
-          '${_copy(_cashSelected ? 'staff_confirm_cash' : 'staff_confirm_qr')} · ${_money(_total)}',
-          textAlign: TextAlign.center,
-        ),
-      ),
+      _staffButtons(_copy, false, _paymentReady && (_order?.checkoutRevision ?? -1) >= 0
+          ? _staffSubmit : null),
       if (_staffError != null) ...[
         const SizedBox(height: 8),
         Text(_staffError!, style: _serif(13)),
@@ -241,7 +270,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     _presentation = snapshot;
     final qr = payload == null ? null : _encodedQr;
     final error = _error;
-    final reveal = _paymentReady || _paid || _inactive || _cancelling ||
+    final reveal = _allFree || _paymentReady || _paid || _inactive || _cancelling ||
       widget.initialRemoveKey != null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_closing && _presentation == snapshot) {
@@ -304,13 +333,16 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
   }
 
   Future<void> _refreshPromos() async {
-    if (_lines.isEmpty || _paid || _inactive) return;
+    if (_lines.isEmpty || _allFree || _paid || _inactive) return;
     final requestId = ++_promoRequest;
     final revision = _revision;
     setState(() => _loadingPromos = true);
     try {
       final promos = await widget.api.eligiblePromos(
-        _requests,
+        [for (final line in _lines)
+          if (line.freeQuantity < line.quantity)
+            MenuCartRequestLine(itemId: line.item.id,
+              quantity: line.quantity - line.freeQuantity, options: line.options)],
         paymentToken: _order?.token,
       );
       if (!mounted || requestId != _promoRequest || revision != _revision) {
@@ -331,6 +363,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     _revision++;
     _promoRequest++;
     setState(() {
+      _staffError = null;
       _dirty = true;
       _error = null;
       _promos = const [];
@@ -350,6 +383,20 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       _error = null;
     });
     try {
+      if (_allFree) {
+        // Retire the old QR and release its promo before using a new token.
+        // A payment that won this race is handled by the status check below.
+        if (!creating) await widget.api.cancelCartOrder(_paymentToken);
+        if (!mounted) return;
+        setState(() {
+          if (!creating) _paymentToken = _newPaymentToken();
+          _order = null;
+          _selectedGrantId = null;
+          _syncing = false;
+          _dirty = false;
+        });
+        return;
+      }
       final next = creating
           ? await widget.api.createCartOrder(
               requests,
@@ -498,6 +545,13 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
         promoName: status.promoName,
       );
     }
+  }
+
+  void _changeFree(int index, int count) {
+    if (!_editable || !_staffCanConfirm || !_lines[index].drink) return;
+    _lines[index] = _lines[index].copyWith(freeQuantity: count);
+    _selectedGrantId = null;
+    _syncCart();
   }
 
   void _changeQuantity(String key, int delta) {
@@ -728,7 +782,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
           Text(evilFrameless ? _copy('your_cart') : _copy('your_cart').toUpperCase(), style: evilFrameless ? GoldInlay.engraved(context, _serif(26)) : _mono(12)),
           const SizedBox(height: 12),
           for (var i = 0; i < _lines.length; i++) _cartLine(i),
-          if (!_paid && !_inactive && _lines.isNotEmpty) ...[
+          if (!_paid && !_inactive && !_allFree && _lines.isNotEmpty) ...[
             const Divider(color: evilFrameless ? PublicPalette.rule : PublicPalette.ink, height: 28),
             Text(_copy('your_promos').toUpperCase(), style: _mono(10)),
             _promoTile(null, _copy('without_promo')),
@@ -766,12 +820,12 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
           const SizedBox(height: 24),
           if (_paid) ...[
             Text(
-              _copy('payment_confirmed'),
+              _copy(_status == 'recorded' ? 'free_saved' : 'payment_confirmed'),
               textAlign: TextAlign.center,
               style: _mono(12),
             ),
             const SizedBox(height: 12),
-            Text(
+            if (_status != 'recorded') Text(
               _copy(
                 _order?.hasPromo == true
                     ? 'payment_thanks_promo'
@@ -785,6 +839,12 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
             Text(_copy('payment_inactive'), style: _serif(16)),
             const SizedBox(height: 12),
             _button(_copy('refresh_payment'), _newPayment),
+          ] else if (_allFree && !_dirty && _error == null) ...[
+            if (_staffCanConfirm)
+              _staffButtons(_copy, true, _editable ? _staffSubmit : null)
+            else
+              Text(_copy('admin_required'), style: _serif(15)),
+            if (_staffError != null) Text(_staffError!, style: _serif(14)),
           ] else if (!_paymentReady && _error == null) ...[
             const SizedBox(height: 26),
             const Center(child: Icon(Icons.more_horiz, color: PublicPalette.inkMuted)),
@@ -855,6 +915,10 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
                 ],
               ),
               Text(_money(line.total), style: _mono(10)),
+              if (_staffCanConfirm && line.drink && !_paid && !_inactive)
+                _freeButtons(line, _copy, _editable ? (count) => _changeFree(i, count) : null)
+              else if (line.freeQuantity > 0)
+                Text('${line.freeQuantity} × ${_copy('free')}', style: _mono(10)),
               SizedBox(
                 width: 64,
                 child: _MenuRemoveAction(
@@ -955,16 +1019,18 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       const SizedBox(height: 4),
       SelectableText(_order!.paymentMessage, style: _mono(15)),
       const SizedBox(height: 10),
-      Text(
-        _copy('waiting_bank'),
-        style: _serif(15, color: PublicPalette.inkMuted),
-      ),
-      const SizedBox(height: 10),
-      _button(
-        _copy('pay_cash'),
-        () => setState(() => _cashSelected = true),
-        icon: Icons.payments_outlined,
-      ),
+      if (!_staffCanConfirm) ...[
+        Text(
+          _copy('waiting_bank'),
+          style: _serif(15, color: PublicPalette.inkMuted),
+        ),
+        const SizedBox(height: 10),
+        _button(
+          _copy('pay_cash'),
+          () => setState(() => _cashSelected = true),
+          icon: Icons.payments_outlined,
+        ),
+      ],
       if (_staffCanConfirm) _staffConfirmation(),
     ],
   );

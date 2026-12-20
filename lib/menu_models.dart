@@ -184,28 +184,33 @@ class MenuCartRequestLine {
   const MenuCartRequestLine({
     required this.itemId,
     required this.quantity,
+    this.freeQuantity = 0,
     this.options = const <String, dynamic>{},
   });
 
   final String itemId;
   final int quantity;
+  final int freeQuantity;
   final Map<String, dynamic> options;
 
   Map<String, dynamic> toJson() => {
     'itemId': itemId,
     'quantity': quantity,
+    if (freeQuantity > 0) 'freeQuantity': freeQuantity,
     if (options.isNotEmpty) 'options': options,
   };
 }
 
 class MenuGroup {
-  const MenuGroup({required this.id, required this.name, required this.items});
+  const MenuGroup({required this.id, required this.name, required this.items, this.isDrink = false});
   final String id;
+  final bool isDrink;
   final MenuLocalizedText name;
   final List<MenuItem> items;
 
   factory MenuGroup.fromJson(Map<String, dynamic> json) => MenuGroup(
     id: json['id']?.toString() ?? '',
+    isDrink: json['isDrink'] == true,
     name: MenuLocalizedText.fromJson(json['name']),
     items: _listOf(json['items'], MenuItem.fromJson),
   );

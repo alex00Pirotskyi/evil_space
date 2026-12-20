@@ -55,6 +55,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('TOTAL REVENUE'), findsOneWidget);
+    final freebies = find.text('FREE DRINKS  ·  1');
+    await tester.scrollUntilVisible(freebies, 250, scrollable: find.byType(Scrollable).last);
+    await tester.pumpAndSettle();
+    await tester.tap(freebies);
+    await tester.pumpAndSettle();
+    expect(find.text('1 × Americano · Large'), findsOneWidget);
+    expect(find.textContaining('barista@evils.space'), findsOneWidget);
+    expect(find.textContaining('7 days  ·  3'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('ORDER ABC234'),
       350,
@@ -108,6 +116,20 @@ class SalesAdminApi extends AdminApi {
         'qr': 60000,
         'unknown': 0,
         'transactions_truncated': false,
+        'free_drink_count': 1,
+        'free_drink_value_vnd': 45000,
+        'period_free_drink_count': 3,
+        'period_free_drink_value_vnd': 135000,
+        'free_drinks': [
+          {
+            'item_name': 'Americano',
+            'selection_summary': 'Large',
+            'quantity': 1,
+            'menu_value_vnd': 45000,
+            'recorded_by': 'barista@evils.space',
+            'occurred_at': 1797250000,
+          },
+        ],
         'transactions': [
           {
             'id': 7,

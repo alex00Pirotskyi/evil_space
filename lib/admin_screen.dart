@@ -1212,6 +1212,35 @@ class _AdminScreenState extends State<AdminScreen> {
               ),
           ],
         ),
+        const SizedBox(height: 18),
+        Material(
+          type: MaterialType.transparency,
+          child: ExpansionTile(
+            iconColor: BrandPalette.ink,
+            textColor: BrandPalette.ink,
+            shape: const Border(),
+            tilePadding: EdgeInsets.zero,
+            title: _sectionTitle('${t('БЕСПЛАТНЫЕ НАПИТКИ', 'FREE DRINKS')}  ·  ${report.freeDrinkCount}'),
+            subtitle: Text([
+              '${t('По меню', 'Menu value')}  ${_money(report.freeDrinkValue)}',
+              '${report.days} ${t('дней', 'days')}  ·  ${report.periodFreeDrinkCount}  ·  ${_money(report.periodFreeDrinkValue)}',
+            ].join('\n'), style: _mono(10, color: BrandPalette.inkMuted)),
+            children: [
+              if (report.freeDrinks.isEmpty)
+                _empty(t('За эту дату бесплатных напитков нет.', 'No free drinks on this date.')),
+              for (final drink in report.freeDrinks)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text([
+                    '${drink.quantity} × ${drink.name}',
+                    if (drink.size.isNotEmpty) drink.size,
+                  ].join(' · ')),
+                  subtitle: Text('${_vietnamTime(drink.occurredAt)}  ·  ${drink.recordedBy}'),
+                  trailing: Text(_money(drink.menuValue), style: _mono(10)),
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: 28),
         Row(
           children: [
@@ -1958,6 +1987,12 @@ class _AdminScreenState extends State<AdminScreen> {
     }
     if (amount % 1000 == 0) return '${amount ~/ 1000}K VND';
     return '$amount VND';
+  }
+
+  String _vietnamTime(int seconds) {
+    final time = DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true)
+        .add(const Duration(hours: 7));
+    return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
   }
 
   String _time(int seconds) {

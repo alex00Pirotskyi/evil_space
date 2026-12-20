@@ -35,6 +35,7 @@ class CheckoutApi extends MenuApi {
     'groups': [
       {
         'id': 'drinks',
+        'isDrink': true,
         'name': 'Drinks',
         'items': [
           {'id': 'cola', 'name': 'Cola', 'priceVnd': 30000},
@@ -52,10 +53,11 @@ class CheckoutApi extends MenuApi {
     final subtotal = cart.fold(
       0,
       (sum, line) =>
-          sum + line.quantity * (line.itemId == 'cola' ? 30000 : 45000),
+          sum + (line.quantity - line.freeQuantity) * (line.itemId == 'cola' ? 30000 : 45000),
     );
     return MenuOrderPayment.fromJson({
       'token': token,
+      'checkoutRevision': 0,
       'orderCode': 'ABC234',
       'paymentMessage': 'EVIL ABC234',
       'amountVnd': subtotal - (grant == null ? 0 : 10000),

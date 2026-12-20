@@ -279,6 +279,7 @@ extension _TabletMenuLayout on _MenuScreenState {
                         maxLines: 1, overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.right, style: _mono(11))),
                     ]),
+                    if (_staff && line.drink) _cartFreeButtons(index, enabled),
                   ]);
               },
             )),
@@ -291,6 +292,7 @@ extension _TabletMenuLayout on _MenuScreenState {
               Text(_money(_payTotal), style: _serif(24)),
             ]),
             const SizedBox(height: 16),
+            if (_staff && _cart.isNotEmpty) _cartStaffActions(enabled) else
             SizedBox(height: 58, child: TextButton(
               key: const ValueKey('menu-pay'),
               onPressed: enabled && _payTotal > 0 ? () => _checkout() : null,
