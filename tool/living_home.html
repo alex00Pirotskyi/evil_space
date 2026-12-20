@@ -830,7 +830,6 @@ mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.3
   function apply(next){
     if(!Object.hasOwn(copy,next))return;
     lang=next;const t=copy[lang];document.documentElement.lang=lang;
-    try{localStorage.setItem('evil_space_language_v1',lang)}catch(_){}
     q('#work-title').textContent=t.work;q('.home-work .copy p').textContent=t.workSub;
     q('#coffee-title').textContent=t.coffee;q('.panel:not(.work-panel) .copy p').textContent=t.coffeeSub;
     label(q('#show-rates'),t.book);label(q('[data-action=menu]'),t.menu);
@@ -860,7 +859,13 @@ mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.3
     else if(failed)pendingTimer=setTimeout(()=>{status.hidden=true},3500);
   }
   document.addEventListener('click',e=>{
-    const language=e.target.closest('[data-lang]');if(language){apply(language.dataset.lang);send('language');return;}
+    const language=e.target.closest('[data-lang]');
+    if(language){
+      apply(language.dataset.lang);
+      if(embedded)send('language');
+      else try{localStorage.setItem('evil_space_language_v1',lang);}catch(_){}
+      return;
+    }
     const el=e.target.closest('[data-action]');if(!el)return;
     if(!embedded)return;
     if(el.tagName==='A'&&(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey))return;
