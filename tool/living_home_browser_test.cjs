@@ -3,6 +3,19 @@
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright-core');
 const target=process.env.LIVING_TEST_URL||'https://test.evils.space/';
+const languageKey='evil_space_language_v1';
+const savedLanguage=page=>page.evaluate(key=>localStorage.getItem(key),languageKey);
+async function chooseLanguage(page,code){
+  const picker=page.locator('#first-language');
+  await picker.waitFor({state:'visible'});
+  assert.deepEqual(await picker.locator('button').allTextContents(),['English','Русский','Tiếng Việt']);
+  assert.equal(await savedLanguage(page),null,'Startup must not save a default');
+  const option=picker.locator('button[lang="'+code+'"]');
+  if(await page.evaluate(()=>navigator.maxTouchPoints>0))await option.tap();
+  else await option.click();
+  await picker.waitFor({state:'detached'});
+  assert.equal(await savedLanguage(page),code);
+}
 async function sculpture(frame,id){
   const locator=frame.locator('#'+id);
   await locator.waitFor({state:'visible',timeout:30000});
@@ -36,11 +49,21 @@ async function changed(locator,initial){
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
  try{
-   const page=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'no-preference'});
+   const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US',reducedMotion:'no-preference'});
    await page.goto(target,{waitUntil:'domcontentloaded'});
    const iframe=page.locator('iframe[title="Evil Space coworking and café"]');
-   await iframe.waitFor({state:'visible',timeout:45000});
    const frame=page.frameLocator('iframe[title="Evil Space coworking and café"]');
+   await page.waitForFunction(()=>performance.getEntriesByName('evil-first-frame').length>0);
+   assert.equal(await iframe.isVisible(),false);
+   await chooseLanguage(page,'ru');
+   await frame.locator('[data-lang="ru"][aria-pressed=true]').waitFor({state:'visible'});
+   await page.reload({waitUntil:'domcontentloaded'});
+   await iframe.waitFor({state:'visible',timeout:45000});
+   assert.equal(await page.locator('#first-language').count(),0);
+   await frame.locator('[data-lang="ru"][aria-pressed=true]').waitFor({state:'visible'});
+   await frame.locator('[data-lang="en"]').click();
+   await page.waitForFunction(key=>localStorage.getItem(key)==='en',languageKey);
+   console.log('First visit asks for language, remembers the selection and allows changes');
    for(const id of ['chair','cup']){
      const art=await sculpture(frame,id);
      await art.evaluate(el=>el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}));
@@ -142,6 +165,8 @@ async function changed(locator,initial){
    });
    await mobile.goto(target,{waitUntil:'domcontentloaded'});
    const mob=mobile.frameLocator('iframe[title="Evil Space coworking and café"]');
+   await chooseLanguage(mobile,'vi');
+   await mob.locator('[data-lang="vi"][aria-pressed=true]').waitFor({state:'visible'});
    const cup=await sculpture(mob,'chair');
    await cup.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
    const before=await bitmap(cup);const bounds=await cup.boundingBox();assert.ok(bounds);
@@ -158,6 +183,8 @@ async function changed(locator,initial){
    await focused.focus();
    startFlutter();
    await mobile.waitForFunction(()=>performance.getEntriesByName('evil-first-frame').length>0);
+   assert.equal(await savedLanguage(mobile),'vi');
+   assert.equal(await mob.locator('#desk-title').textContent(),'Đặt chỗ');
    assert.ok(await focused.evaluate(el=>el===document.activeElement&&document.hasFocus()),
      'Flutter startup must preserve reservation focus');
    await mobile.keyboard.press('Escape');
