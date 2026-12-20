@@ -1124,7 +1124,7 @@ async function bookViaTelegram(env, user, chatId, rawPayload) {
     return sendText(env, chatId, 'No desks are left for this day.');
   }
 
-  const amountVnd = (await resolvePricing(env, serviceDay, now)).dayPassVnd;
+  const amountVnd = 0;
   const created = await env.evil_space
     .prepare(`
       INSERT INTO booking_requests
@@ -1640,7 +1640,7 @@ export async function acceptBooking(env, bookingId, admin = {email: 'automatic'}
     env.evil_space.prepare(`
       INSERT INTO visits (name, kind, membership_id, amount, created_at,
         created_by_email, customer_id, booking_request_id)
-      SELECT name, 'day', NULL, amount_vnd, ?, ?, customer_id, id
+      SELECT name, 'day', NULL, 0, ?, ?, customer_id, id
       FROM booking_requests b WHERE id = ? AND status = 'processing'
         AND NOT EXISTS (SELECT 1 FROM visits WHERE customer_id = b.customer_id
           AND created_at >= ? AND created_at < ?)

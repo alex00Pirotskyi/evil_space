@@ -283,7 +283,8 @@ async function handlePublicBooking(request, env, ctx) {
     .first();
   if (duplicate) return jsonError('You already have an active booking for this day.', 409);
 
-  const amountVnd = (await resolvePricing(env, serviceDay, now)).dayPassVnd;
+  // A desk hold is free. The customer chooses a pass at reception.
+  const amountVnd = 0;
   const token = randomToken(32);
   const tokenHash = await hashToken(token);
   const created = await env.evil_space

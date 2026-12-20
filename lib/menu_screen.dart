@@ -20,6 +20,7 @@ import 'qr_transition.dart';
 
 part 'menu_live_checkout.dart';
 part 'menu_tablet.dart';
+part 'menu_staff.dart';
 
 const _menuInkOverlay = WidgetStateProperty<Color>.fromMap({
   WidgetState.disabled: Colors.transparent,
@@ -196,7 +197,7 @@ class MenuScreen extends StatefulWidget {
 }
 
 class _MenuScreenState extends State<MenuScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final MenuApi _api;
   MenuOrderPayment? _pendingOrder;
   String? _paymentToken;
@@ -216,6 +217,60 @@ class _MenuScreenState extends State<MenuScreen>
   MenuOrderPayment? _checkoutOrder;
   String? _checkoutRemoveKey;
   String? _checkoutToken;
+  _StaffAction? _staffAction;
+  bool _staff = false;
+  int _sessionCheck = 0;
+
+  Future<void> _checkMenuStaff() async {
+    final check = ++_sessionCheck;
+    var allowed = false;
+    try { allowed = await _api.canConfirmCheckout(); } catch (_) {}
+    if (!mounted || _sessionCheck != check || allowed == _staff) return;
+    setState(() {
+      _staff = allowed;
+      if (!allowed) {
+        for (var i = 0; i < _cart.length; i++) {
+          _cart[i] = _cart[i].copyWith(freeQuantity: 0);
+        }
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.isActive) {
+      unawaited(_checkMenuStaff());
+    }
+  }
+
+  bool _isDrink(MenuItem item) => _menu?.groups.any((group) =>
+      group.isDrink && group.items.any((i) => i.id == item.id)) ?? false;
+
+  Widget _cartFreeButtons(int index, bool enabled) {
+    final line = _cart[index];
+    return _freeButtons(line, _copy, !enabled ? null : (count) {
+      setState(() => _cart[index] = line.copyWith(freeQuantity: count));
+      // Invalidate an already displayed QR immediately on a staff edit.
+      if (_pendingOrder != null) unawaited(_checkout());
+    });
+  }
+
+  Widget _cartStaffActions(bool enabled) {
+    final allFree = _cart.every((line) => line.freeQuantity == line.quantity);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (!allFree)
+        TextButton.icon(
+          key: const ValueKey('menu-pay'),
+          onPressed: enabled ? () => _checkout() : null,
+          icon: const Icon(Icons.qr_code_2, size: 18),
+          label: Text(_copy('show_qr')),
+          style: TextButton.styleFrom(foregroundColor: PublicPalette.ink),
+        ),
+      _staffButtons(_copy, allFree, !enabled ? null :
+          (action) => unawaited(_checkout(staffAction: action))),
+    ]);
+  }
+
   final List<_CartLine> _cart = [];
   MenuCatalog? _menu;
   String? _error;
@@ -243,6 +298,8 @@ class _MenuScreenState extends State<MenuScreen>
   void initState() {
     super.initState();
     _api = widget.api ?? MenuApi();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.isActive) unawaited(_checkMenuStaff());
     _paymentTransition = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 560));
     widget.localization.addListener(_languageChanged);
@@ -255,6 +312,7 @@ class _MenuScreenState extends State<MenuScreen>
   @override
   void didUpdateWidget(covariant MenuScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) unawaited(_checkMenuStaff());
     _consumeHomeSelection();
     if (oldWidget.localization != widget.localization) {
       oldWidget.localization.removeListener(_languageChanged);
@@ -264,6 +322,7 @@ class _MenuScreenState extends State<MenuScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.localization.removeListener(_languageChanged);
     if (_checkoutCompleter?.isCompleted == false) _checkoutCompleter!.complete(null);
     _paymentTransition.dispose();
@@ -341,6 +400,7 @@ class _MenuScreenState extends State<MenuScreen>
           _cart.add(
             _CartLine(
               item: item,
+              drink: _isDrink(item),
               quantity: 1,
               unitPriceVnd: item.priceVnd,
               options: const {},
@@ -418,7 +478,7 @@ class _MenuScreenState extends State<MenuScreen>
         final line=_cart[existing];
         if(line.quantity<20) _cart[existing]=line.copyWith(quantity:line.quantity+1);
       } else {
-        _cart.add(_CartLine(item:item,quantity:1,unitPriceVnd:selection.unitPriceVnd,
+        _cart.add(_CartLine(item:item,drink:_isDrink(item),quantity:1,unitPriceVnd:selection.unitPriceVnd,
           options:selection.options));
       }
     });
@@ -428,14 +488,14 @@ class _MenuScreenState extends State<MenuScreen>
 
   int get _cartTotal => _cart.fold(0, (sum, line) => sum + line.total);
   String get _cartFingerprint => jsonEncode([
-    for (final line in _cart) [line.key, line.quantity, line.unitPriceVnd],
+    for (final line in _cart) [line.key, line.quantity, line.unitPriceVnd, line.freeQuantity],
   ]);
   int get _payTotal => _pendingOrder != null &&
           _pendingCartFingerprint == _cartFingerprint
       ? _pendingOrder!.amountVnd
       : _cartTotal;
 
-  Future<void> _checkout({String? removeKey}) async {
+  Future<void> _checkout({String? removeKey, _StaffAction? staffAction}) async {
     if (_checkingOut || _cart.isEmpty) return;
     _paymentToken ??= _newPaymentToken();
     final completion = Completer<_LiveCheckoutResult?>();
@@ -446,6 +506,7 @@ class _MenuScreenState extends State<MenuScreen>
       _checkoutLines = _cartLines;
       _checkoutOrder = _pendingOrder;
       _checkoutRemoveKey = removeKey;
+      _staffAction = staffAction;
       _checkoutToken = _paymentToken;
       _readyQr = null;
       _preparationError = null;
@@ -515,6 +576,8 @@ class _MenuScreenState extends State<MenuScreen>
       languageCode: widget.localization.language.code,
       initialOrder: _checkoutOrder,
       initialRemoveKey: _checkoutRemoveKey,
+      initialAction: _staffAction,
+      expectedAmount: _payTotal,
       paymentToken: _checkoutToken!,
       isActive: widget.isActive,
       qrSlotKey: _qrSlotKey,
@@ -680,7 +743,7 @@ class _MenuScreenState extends State<MenuScreen>
   Widget _v12CartDetails() {
     final language=widget.localization.language.code;
     final enabled=!_checkingOut&&!_editingItem;
-    final active=_payTotal>0;
+    final active=_cart.isNotEmpty;
     final color=active?PublicPalette.paper:PublicPalette.inkMuted;
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Expanded(child:_cart.isEmpty
@@ -716,6 +779,7 @@ class _MenuScreenState extends State<MenuScreen>
                 Expanded(child:Text(_money(line.total),maxLines:1,overflow:TextOverflow.ellipsis,
                   textAlign:TextAlign.right,style:_serif(12).copyWith(fontWeight:FontWeight.w500))),
               ]),
+              if (_staff && line.drink) _cartFreeButtons(index, enabled),
             ]);
           })),
       const Divider(height:1,color:PublicPalette.rule),
@@ -725,6 +789,7 @@ class _MenuScreenState extends State<MenuScreen>
         Text(_money(_payTotal),style:_serif(18).copyWith(fontWeight:FontWeight.w600)),
       ]),
       const SizedBox(height:12),
+      if (_staff && active) _cartStaffActions(enabled) else
       SizedBox(height:56,child:TextButton(key:const ValueKey('menu-pay'),
         onPressed:active&&enabled?()=>_checkout():null,
         style:TextButton.styleFrom(backgroundColor:active?PublicPalette.ink:PublicPalette.paper,
@@ -741,7 +806,7 @@ class _MenuScreenState extends State<MenuScreen>
 
   Widget _v12CartBar() {
     final count=_cart.fold<int>(0,(sum,line)=>sum+line.quantity);
-    final active=_payTotal>0;
+    final active=_cart.isNotEmpty;
     final color=active?PublicPalette.paper:PublicPalette.ink;
     return SizedBox(height:62,width:double.infinity,child:TextButton(
       key:const ValueKey('menu-pay'),onPressed:active&&!_checkingOut&&!_editingItem?()=>_checkout():null,
@@ -950,7 +1015,7 @@ class _MenuScreenState extends State<MenuScreen>
     child: TweenAnimationBuilder<Color?>(
       duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero
         : const Duration(milliseconds: 350),
-      tween: ColorTween(end: _payTotal > 0 ? PublicPalette.ink : widget.embeddedV12 ? PublicPalette.paper : PublicPalette.paperDeep),
+      tween: ColorTween(end: _cart.isNotEmpty ? PublicPalette.ink : widget.embeddedV12 ? PublicPalette.paper : PublicPalette.paperDeep),
       builder: (context, color, child) => Material(color: color, shape: widget.embeddedV12 ? const RoundedRectangleBorder(side:BorderSide(color:PublicPalette.ink)) : null, child: child),
       child: GestureDetector(key: const ValueKey('menu-pay-bar'),
         behavior: HitTestBehavior.opaque,
@@ -962,18 +1027,18 @@ class _MenuScreenState extends State<MenuScreen>
           }
         },
         child: TextButton(key: const ValueKey('menu-pay'),
-          onPressed: _checkingOut || _editingItem || _payTotal <= 0
+          onPressed: _checkingOut || _editingItem || _cart.isEmpty
             ? null : () => _checkout(),
           style: TextButton.styleFrom(
             foregroundColor: PublicPalette.paperLift,
-            disabledForegroundColor: _payTotal > 0 ? PublicPalette.paperLift : PublicPalette.inkMuted,
+            disabledForegroundColor: _cart.isNotEmpty ? PublicPalette.paperLift : PublicPalette.inkMuted,
             padding: EdgeInsets.zero, shape: const RoundedRectangleBorder())
             .copyWith(overlayColor: _menuPaperOverlay),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             AnimatedSwitcher(duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero : const Duration(milliseconds: 350),
               child: Text('${_copy('pay')}: ${_money(_payTotal)}', key: ValueKey(_payTotal),
-                style: _mono(14, color: _payTotal > 0
+                style: _mono(14, color: _cart.isNotEmpty
                   ? PublicPalette.paperLift : PublicPalette.inkMuted))),
             if (_checkingOut && !_paymentRevealed && _preparationError == null) ...[
               const SizedBox(width: 8),
@@ -1511,6 +1576,8 @@ class _V12ProductButtonState extends State<_V12ProductButton> {
 class _CartLine {
   const _CartLine({
     required this.item,
+    required this.drink,
+    this.freeQuantity = 0,
     required this.quantity,
     required this.unitPriceVnd,
     required this.options,
@@ -1522,15 +1589,20 @@ class _CartLine {
   final Map<String, dynamic> options;
 
   String get key => _selectionKey(item.id, options);
-  int get total => unitPriceVnd * quantity;
+  final bool drink;
+  final int freeQuantity;
+  int get total => unitPriceVnd * (quantity - freeQuantity);
   MenuCartRequestLine get request => MenuCartRequestLine(
     itemId: item.id,
     quantity: quantity,
+    freeQuantity: freeQuantity,
     options: options,
   );
 
-  _CartLine copyWith({int? quantity, int? unitPriceVnd}) => _CartLine(
+  _CartLine copyWith({int? quantity, int? unitPriceVnd, int? freeQuantity}) => _CartLine(
     item: item,
+    drink: drink,
+    freeQuantity: min(freeQuantity ?? this.freeQuantity, quantity ?? this.quantity),
     quantity: quantity ?? this.quantity,
     unitPriceVnd: unitPriceVnd ?? this.unitPriceVnd,
     options: options,
@@ -1630,8 +1702,14 @@ const _menuCopy = <String, Map<String, String>>{
     'transfer_reference': 'Transfer reference',
     'waiting_bank': 'Waiting for staff to confirm the bank payment…',
     'staff_only': 'STAFF ONLY · Verify received payment',
-    'staff_confirm_cash': 'Cash received',
-    'staff_confirm_qr': 'Payment confirmed',
+    'staff_confirm_cash': 'Confirm cash',
+    'staff_confirm_qr': 'Confirm QR',
+    'free': 'Free',
+    'undo_free': 'Undo',
+    'record_free': 'Record free drinks',
+    'free_saved': 'Free drinks recorded',
+    'show_qr': 'Show QR',
+    'admin_required': 'Sign in as an admin to record free drinks.',
     'pay_cash': 'Pay cash',
     'cash_title': 'Pay cash at counter',
     'cash_instruction':
@@ -1689,8 +1767,14 @@ const _menuCopy = <String, Map<String, String>>{
     'transfer_reference': 'Назначение перевода',
     'waiting_bank': 'Ожидаем подтверждение банковского перевода сотрудником…',
     'staff_only': 'ТОЛЬКО ДЛЯ ПЕРСОНАЛА · Проверьте оплату',
-    'staff_confirm_cash': 'Наличные получены',
-    'staff_confirm_qr': 'Оплата подтверждена',
+    'staff_confirm_cash': 'Наличные приняты',
+    'staff_confirm_qr': 'QR оплачен',
+    'free': 'Бесплатно',
+    'undo_free': 'Отменить',
+    'record_free': 'Записать бесплатные напитки',
+    'free_saved': 'Бесплатные напитки записаны',
+    'show_qr': 'Показать QR',
+    'admin_required': 'Войдите как администратор для записи бесплатных напитков.',
     'pay_cash': 'Оплатить наличными',
     'cash_title': 'Оплата наличными',
     'cash_instruction':
@@ -1748,8 +1832,14 @@ const _menuCopy = <String, Map<String, String>>{
     'transfer_reference': 'Nội dung chuyển khoản',
     'waiting_bank': 'Đang chờ nhân viên xác nhận chuyển khoản…',
     'staff_only': 'CHỈ NHÂN VIÊN · Kiểm tra đã nhận tiền',
-    'staff_confirm_cash': 'Đã nhận tiền mặt',
-    'staff_confirm_qr': 'Xác nhận thanh toán',
+    'staff_confirm_cash': 'Xác nhận tiền mặt',
+    'staff_confirm_qr': 'Xác nhận QR',
+    'free': 'Miễn phí',
+    'undo_free': 'Hoàn tác',
+    'record_free': 'Ghi nhận đồ uống miễn phí',
+    'free_saved': 'Đã ghi nhận đồ uống miễn phí',
+    'show_qr': 'Hiện mã QR',
+    'admin_required': 'Đăng nhập quản trị để ghi nhận đồ uống miễn phí.',
     'pay_cash': 'Thanh toán tiền mặt',
     'cash_title': 'Trả tiền mặt tại quầy',
     'cash_instruction':

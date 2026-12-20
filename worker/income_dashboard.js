@@ -1,3 +1,4 @@
+import { revenueVisit } from './income.js';
 import {
   serviceDateKey,
   serviceDayForOffset,
@@ -20,12 +21,12 @@ export async function getIncomeReport(env, requestedDate, requestedDays = 7) {
   const end = selectedDay + DAY_SECONDS;
   const dayEnd = selectedDay + DAY_SECONDS;
 
-  const [summary, transactions, trend] = await Promise.all([
+  const [summary, transactions, trend, drinks] = await Promise.all([
     env.evil_space.prepare(`
       WITH sales AS (
         SELECT amount, COALESCE(payment_method, 'unknown') AS payment_method
         FROM visits
-        WHERE amount > 0 AND deleted_at IS NULL
+        WHERE ${revenueVisit}
           AND created_at >= ? AND created_at < ?
         UNION ALL
         SELECT amount_vnd AS amount, COALESCE(payment_method, 'unknown') AS payment_method
@@ -59,7 +60,7 @@ export async function getIncomeReport(env, requestedDate, requestedDays = 7) {
           0 AS promo_discount_vnd,
           '[]' AS items_json
         FROM visits
-        WHERE amount > 0 AND deleted_at IS NULL
+        WHERE ${revenueVisit}
           AND created_at >= ? AND created_at < ?
 
         UNION ALL
@@ -104,7 +105,7 @@ export async function getIncomeReport(env, requestedDate, requestedDays = 7) {
           amount,
           COALESCE(payment_method, 'unknown') AS payment_method
         FROM visits
-        WHERE amount > 0 AND deleted_at IS NULL
+        WHERE ${revenueVisit}
           AND created_at >= ? AND created_at < ?
         UNION ALL
         SELECT
@@ -125,7 +126,41 @@ export async function getIncomeReport(env, requestedDate, requestedDays = 7) {
       GROUP BY day_key
       ORDER BY day_key ASC
     `).bind(start, end, start, end).all(),
+    // Only fetch the item breakdown for the selected day. A mixed order
+    // contributes once, on the same local day as its confirmed payment.
+    env.evil_space.prepare(`
+      WITH recorded AS (
+        SELECT recorded_at AS occurred_at, recorded_by, quantity, menu_value_vnd, items_json
+        FROM free_drink_batches
+        WHERE menu_order_id IS NULL AND recorded_at >= ? AND recorded_at < ?
+        UNION ALL
+        SELECT COALESCE(o.paid_at, o.created_at), f.recorded_by, f.quantity, f.menu_value_vnd, f.items_json
+        FROM free_drink_batches f JOIN menu_orders o ON o.id = f.menu_order_id
+        WHERE o.status = 'paid' AND o.deleted_at IS NULL
+          AND COALESCE(o.paid_at, o.created_at) >= ? AND COALESCE(o.paid_at, o.created_at) < ?
+      )
+      SELECT occurred_at, recorded_by, quantity, menu_value_vnd,
+        CASE WHEN occurred_at >= ? THEN items_json END AS items_json
+      FROM recorded ORDER BY occurred_at DESC
+    `).bind(start, end, start, end, selectedDay).all(),
   ]);
+
+  const freeDrinks = [];
+  let periodCount = 0, periodValue = 0, dayCount = 0, dayValue = 0;
+  for (const batch of drinks.results ?? []) {
+    periodCount += Number(batch.quantity);
+    periodValue += Number(batch.menu_value_vnd);
+    if (batch.occurred_at < selectedDay) continue;
+    dayCount += Number(batch.quantity);
+    dayValue += Number(batch.menu_value_vnd);
+    for (const item of parseItems(batch.items_json)) {
+      freeDrinks.push({
+        item_name: item.item_name, selection_summary: item.selection_summary,
+        quantity: item.quantity, menu_value_vnd: item.quantity * item.unit_price_vnd,
+        recorded_by: batch.recorded_by, occurred_at: batch.occurred_at,
+      });
+    }
+  }
 
   const transactionsList = (transactions.results ?? []).map((row) => ({
     id: Number(row.id),
@@ -171,6 +206,11 @@ export async function getIncomeReport(env, requestedDate, requestedDays = 7) {
     qr: Number(summary?.qr ?? 0),
     unknown: Number(summary?.unknown ?? 0),
     transactions_truncated: Number(summary?.transaction_count ?? 0) > MAX_TRANSACTIONS,
+    free_drink_count: dayCount,
+    free_drink_value_vnd: dayValue,
+    period_free_drink_count: periodCount,
+    period_free_drink_value_vnd: periodValue,
+    free_drinks: freeDrinks,
     transactions: transactionsList,
     trend: trendPoints,
   };
@@ -185,7 +225,7 @@ export async function updateIncomeTransactionPaymentMethod(
   const current = await transactionForUpdate(env, table, id);
   if (!current) return {status: 'missing'};
   if (current.deleted_at != null) return {status: 'already_deleted'};
-  if (transactionType === 'menu_order' && current.status !== 'paid') {
+  if (current.is_income === 0 || (transactionType === 'menu_order' && current.status !== 'paid')) {
     return {status: 'not_income'};
   }
   const oldMethod = normalizePaymentMethod(current.payment_method);
@@ -226,7 +266,7 @@ export async function deleteIncomeTransaction(env, {transactionType, id, actorEm
   const current = await transactionForUpdate(env, table, id);
   if (!current) return {status: 'missing'};
   if (current.deleted_at != null) return {status: 'already_deleted'};
-  if (transactionType === 'menu_order' && current.status !== 'paid') {
+  if (current.is_income === 0 || (transactionType === 'menu_order' && current.status !== 'paid')) {
     return {status: 'not_income'};
   }
   const amount = Number(current.amount_vnd ?? current.amount ?? 0);
@@ -271,7 +311,7 @@ export async function deleteIncomeTransaction(env, {transactionType, id, actorEm
 
 async function transactionForUpdate(env, table, id) {
   const fields = table === 'visits'
-    ? 'id, name, kind, amount, created_at, payment_method, deleted_at'
+    ? `id, name, kind, amount, created_at, payment_method, deleted_at, CASE WHEN ${revenueVisit} THEN 1 ELSE 0 END AS is_income`
     : 'id, order_code, item_name, amount_vnd, status, created_at, paid_at, payment_method, payment_message, deleted_at';
   return env.evil_space.prepare(`
     SELECT ${fields} FROM ${table} WHERE id = ? LIMIT 1

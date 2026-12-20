@@ -437,6 +437,23 @@ class IncomeTrendPoint {
   }
 }
 
+class FreeDrinkRecord {
+  FreeDrinkRecord.fromJson(Map<String, dynamic> json)
+      : name = json['item_name']?.toString() ?? '',
+        size = json['selection_summary']?.toString() ?? '',
+        quantity = _asInt(json['quantity']) ?? 0,
+        menuValue = _asInt(json['menu_value_vnd']) ?? 0,
+        recordedBy = json['recorded_by']?.toString() ?? '',
+        occurredAt = _asInt(json['occurred_at']) ?? 0;
+
+  final String name;
+  final String size;
+  final int quantity;
+  final int menuValue;
+  final String recordedBy;
+  final int occurredAt;
+}
+
 class IncomeReport {
   const IncomeReport({
     required this.date,
@@ -449,6 +466,11 @@ class IncomeReport {
     required this.transactionsTruncated,
     required this.transactions,
     required this.trend,
+    this.freeDrinkCount = 0,
+    this.freeDrinkValue = 0,
+    this.periodFreeDrinkCount = 0,
+    this.periodFreeDrinkValue = 0,
+    this.freeDrinks = const [],
   });
 
   final String date;
@@ -461,6 +483,11 @@ class IncomeReport {
   final bool transactionsTruncated;
   final List<IncomeTransactionRecord> transactions;
   final List<IncomeTrendPoint> trend;
+  final int freeDrinkCount;
+  final int freeDrinkValue;
+  final int periodFreeDrinkCount;
+  final int periodFreeDrinkValue;
+  final List<FreeDrinkRecord> freeDrinks;
 
   factory IncomeReport.fromJson(Map<String, dynamic> json) {
     return IncomeReport(
@@ -474,6 +501,11 @@ class IncomeReport {
       transactionsTruncated: json['transactions_truncated'] == true,
       transactions: _listOf(json['transactions'], IncomeTransactionRecord.fromJson),
       trend: _listOf(json['trend'], IncomeTrendPoint.fromJson),
+      freeDrinkCount: _asInt(json['free_drink_count']) ?? 0,
+      freeDrinkValue: _asInt(json['free_drink_value_vnd']) ?? 0,
+      periodFreeDrinkCount: _asInt(json['period_free_drink_count']) ?? 0,
+      periodFreeDrinkValue: _asInt(json['period_free_drink_value_vnd']) ?? 0,
+      freeDrinks: _listOf(json['free_drinks'], FreeDrinkRecord.fromJson),
     );
   }
 }

@@ -1,0 +1,148 @@
+import 'package:evil_space/localization.dart';
+import 'package:evil_space/menu_api.dart';
+import 'package:evil_space/menu_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import 'menu_live_checkout_test.dart' show CheckoutApi, tapVisible;
+
+class _StaffApi extends CheckoutApi {
+  final recorded = <List<MenuCartRequestLine>>[];
+  final confirmations = <(int, bool)>[];
+  final tokens = <String>[];
+
+  @override
+  Future<bool> canConfirmCheckout() async => true;
+
+  @override
+  Future<void> recordFreeDrinks(
+    String token,
+    List<MenuCartRequestLine> cart,
+  ) async {
+    tokens.add(token);
+    recorded.add(cart);
+  }
+
+  @override
+  Future<void> confirmCheckout(
+    MenuOrderPayment order, {
+    required bool cash,
+  }) async {
+    confirmations.add((order.amountVnd, cash));
+    status = 'paid';
+  }
+}
+
+Future<void> openMenu(
+  WidgetTester tester,
+  CheckoutApi api, {
+  double width = 1024,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(width, 844);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: MenuScreen(
+        api: api,
+        localization: LocalizationController(),
+        onBack: () {},
+        embeddedV12: true,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tapVisible(tester, find.byKey(const ValueKey('menu-item-cola')));
+}
+
+void main() {
+  final free = find.byKey(const ValueKey('free-cola:{}'));
+  final undo = find.byKey(const ValueKey('undo-free-cola:{}'));
+  final save = find.byKey(const ValueKey('staff-confirm-free'));
+  final show = find.byKey(const ValueKey('menu-pay'));
+  final qr = find.byKey(const ValueKey('staff-confirm-qr'));
+  final cash = find.byKey(const ValueKey('staff-confirm-cash'));
+
+  testWidgets('guest cannot mark a drink free or confirm a payment', (
+    tester,
+  ) async {
+    await openMenu(tester, CheckoutApi());
+    expect(free, findsNothing);
+    await tapVisible(tester, show);
+    expect(free, findsNothing);
+    expect(cash, findsNothing);
+    expect(qr, findsNothing);
+    expect(find.byType(QrImageView), findsOneWidget);
+  });
+
+  testWidgets(
+    'free and undo work before checkout, all-free has no QR or payment',
+    (tester) async {
+      final api = _StaffApi();
+      await openMenu(tester, api, width: 768);
+      await tapVisible(tester, free);
+      expect(save, findsOneWidget);
+      expect(cash, findsNothing);
+      expect(qr, findsNothing);
+      expect(show, findsNothing);
+      await tapVisible(tester, undo);
+      expect(qr, findsOneWidget);
+      expect(cash, findsOneWidget);
+      expect(save, findsNothing);
+      await tapVisible(tester, free);
+      await tapVisible(tester, save);
+      expect(api.creates, isEmpty);
+      expect(api.recorded.single.single.freeQuantity, 1);
+      expect(api.confirmations, isEmpty);
+      expect(find.byType(QrImageView), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(free, findsNothing);
+      expect(save, findsNothing);
+    },
+  );
+
+  for (final useCash in [true, false]) {
+    testWidgets(
+      'one free of two and direct ${useCash ? 'cash' : 'QR'} confirmation',
+      (tester) async {
+        final api = _StaffApi();
+        await openMenu(tester, api);
+        await tapVisible(tester, find.byKey(const ValueKey('menu-item-cola')));
+        await tapVisible(tester, free);
+        expect(undo, findsOneWidget);
+        expect(free, findsOneWidget);
+        expect(find.text('60,000 VND'), findsNothing);
+        await tapVisible(tester, useCash ? cash : qr);
+        expect(api.confirmations, [(30000, useCash)]);
+        expect(api.recorded, isEmpty);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(free, findsNothing);
+      },
+    );
+  }
+
+  testWidgets('phone cancels an existing QR before recording the drink', (
+    tester,
+  ) async {
+    final api = _StaffApi();
+    await openMenu(tester, api, width: 390);
+    await tapVisible(tester, show);
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(qr, findsOneWidget);
+    expect(cash, findsOneWidget);
+    expect(find.text('PAY CASH'), findsNothing);
+    await tapVisible(tester, free);
+    expect(api.cancellations, [api.creates.single]);
+    expect(find.byType(QrImageView), findsNothing);
+    expect(api.recorded, isEmpty);
+    await tapVisible(tester, save);
+    expect(api.tokens.single, isNot(api.creates.single));
+    expect(api.recorded.single.single.toJson()['freeQuantity'], 1);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+  });
+}

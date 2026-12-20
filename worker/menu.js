@@ -4,7 +4,7 @@ import {
   releasePromoForMenuOrder,
 } from './promo_engine.js';
 import { parseMenuOptions, validateMenuOptions, orderingMenuOptions } from './menu_options.js';
-import { curateLegacyMenuGroups, discontinuedMenuItem, inquiryOnlyMenuItem, validInquiryItem, mergeInquiryItems } from './menu_catalog_policy.js';
+import { curateLegacyMenuGroups, discontinuedMenuItem, inquiryOnlyMenuItem, validInquiryItem, mergeInquiryItems, isDrinkGroup } from './menu_catalog_policy.js';
 import { notifyAdminsMenuOrder, syncTelegramMenuOrderPaid } from './menu_telegram_notifications.js';
 
 const SESSION_COOKIE = '__Host-evil_admin_session';
@@ -64,7 +64,7 @@ async function handlePublicMenu(env) {
     menu: {
       version: Number(catalog.version),
       updatedAt: Number(catalog.created_at),
-      groups,
+      groups: groups.map(group => ({...group, isDrink: isDrinkGroup(group.id)})),
     },
   });
 }
@@ -608,6 +608,7 @@ export async function authenticatedAdmin(request, env) {
       FROM admin_sessions s
       JOIN admins a ON a.id = s.admin_id
       WHERE s.token_hash = ? AND s.expires_at > ? AND a.status = 'approved'
+        AND a.must_change_password = 0
       LIMIT 1
     `)
     .bind(tokenHash, now)

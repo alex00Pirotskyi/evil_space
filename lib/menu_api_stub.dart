@@ -40,6 +40,10 @@ class MenuApi {
 
   Future<bool> canConfirmCheckout() async => false;
 
+  Future<void> recordFreeDrinks(String token, List<MenuCartRequestLine> cart) async {
+    throw UnsupportedError('Recording drinks requires the web app.');
+  }
+
   Future<void> confirmCheckout(MenuOrderPayment order, {required bool cash}) async {
     throw const MenuApiException('Staff sign-in required.');
   }

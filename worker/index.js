@@ -995,7 +995,7 @@ async function handleAcceptBooking(request, env) {
           (name, kind, membership_id, amount, created_at, created_by_email, customer_id)
         VALUES (?, 'day', NULL, ?, ?, ?, ?)
       `)
-      .bind(booking.name, DEFAULT_DAY_PASS_VND, now, session.email, customer.id)
+      .bind(booking.name, 0, now, session.email, customer.id)
       .run();
   }
 

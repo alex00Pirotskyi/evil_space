@@ -1,4 +1,5 @@
-import { canonicalMenuGroupForItem } from './menu_catalog_policy.js';
+import { canonicalMenuGroupForItem, isDrinkGroup } from './menu_catalog_policy.js';
+import { authenticatedAdmin } from './menu.js';
 import localizedMenuWorker from './menu_i18n.js';
 import { buildVietQrPayload, VIETCOMBANK_BIN } from './vietqr.js';
 import {
@@ -17,6 +18,10 @@ export default {
   async fetch(request, env, ctx) {
     try {
     const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname === '/api/admin/menu/free-drinks') {
+      if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
+      return await recordFreeDrinks(request, env);
+    }
     if (request.method === 'POST' && url.pathname === '/api/public/menu/order') {
       if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
       return await handleCreateCartOrder(request, env, ctx);
@@ -45,6 +50,63 @@ async function handleUpdateCartOrder(request, env, ctx) {
   return writeCartOrder(request, env, ctx, true);
 }
 
+// Only paid units enter the sale, payment QR and promo calculations. Keep
+// the original names, sizes and menu prices even after the catalog changes.
+function splitCart(trusted) {
+  const lines = [];
+  const free = [];
+  let quantity = 0;
+  let value = 0;
+  for (const line of trusted.lines) {
+    const count = line.freeQuantity;
+    if (count) {
+      quantity += count;
+      value += line.unitPriceVnd * count;
+      free.push({
+        item_key: line.itemKey, item_name: line.baseItemName,
+        selection_summary: line.selectionSummary, quantity: count,
+        unit_price_vnd: line.unitPriceVnd,
+      });
+    }
+    const paid = line.quantity - count;
+    if (paid) lines.push({...line, quantity: paid, lineTotalVnd: paid * line.unitPriceVnd});
+  }
+  return {lines, quantity, value, itemsJson: quantity ? JSON.stringify(free) : null};
+}
+
+async function recordFreeDrinks(request, env) {
+  const staff = await authenticatedAdmin(request, env);
+  if (!staff) return jsonError('Admin sign-in required.', 401);
+  const body = await readJson(request, 32 * 1024);
+  const token = cleanPublicToken(body?.token);
+  const normalized = normalizeCartInput(body);
+  if (!token || normalized.error || body?.promoGrantId != null ||
+      normalized.items.some(item => item.freeQuantity !== item.quantity)) {
+    return jsonError('A free drink cart and session are required.', 400);
+  }
+  const trusted = await loadTrustedCart(env, normalized.items);
+  if (trusted.error) return jsonError(trusted.error, trusted.status ?? 409);
+  const {itemsJson, quantity, value} = splitCart(trusted);
+  const hash = await hashToken(token);
+  const result = await env.evil_space.prepare(`
+    INSERT INTO free_drink_batches
+      (token_hash, recorded_by, recorded_at, items_json, quantity, menu_value_vnd)
+    SELECT ?, ?, ?, ?, ?, ?
+    WHERE NOT EXISTS (SELECT 1 FROM menu_orders WHERE public_token_hash = ?)
+    ON CONFLICT(token_hash) DO NOTHING
+  `).bind(hash, staff.email, nowSeconds(), itemsJson, quantity, value, hash).run();
+  if (!result.meta?.changes) {
+    const saved = await env.evil_space.prepare(`
+      SELECT recorded_by, items_json FROM free_drink_batches
+      WHERE token_hash = ? AND menu_order_id IS NULL
+    `).bind(hash).first();
+    if (saved?.recorded_by !== staff.email || saved.items_json !== itemsJson) {
+      return jsonError('Cart already used. Refresh and try again.', 409);
+    }
+  }
+  return json({ok: true, quantity, menuValueVnd: value});
+}
+
 // D1 batches are transactions. The first statement claims a unique mutation
 // key; every following write is conditional on that key. A lost status/revision
 // race therefore changes neither paid snapshots nor promo counters.
@@ -60,8 +122,13 @@ async function writeCartOrder(request, env, ctx, updating) {
   const tokenHash = await hashToken(token);
   const now = nowSeconds();
   const order = await env.evil_space.prepare(`
-    SELECT * FROM menu_orders WHERE public_token_hash = ? LIMIT 1
+    SELECT o.*, f.items_json AS free_json FROM menu_orders o
+    LEFT JOIN free_drink_batches f ON f.menu_order_id = o.id
+    WHERE o.public_token_hash = ? LIMIT 1
   `).bind(tokenHash).first();
+  const needsStaff = order?.free_json || normalized.items.some(item => item.freeQuantity);
+  const staff = needsStaff ? await authenticatedAdmin(request, env) : null;
+  if (needsStaff && !staff) return jsonError('Admin sign-in required.', 401);
   if (updating && !order) return jsonError('Payment session not found.', 404);
   const customer = await authenticatedCustomer(request, env);
   if (order?.customer_id && customer?.id && Number(order.customer_id) !== Number(customer.id)) {
@@ -72,7 +139,10 @@ async function writeCartOrder(request, env, ctx, updating) {
   }
   const trusted = await loadTrustedCart(env, normalized.items);
   if (trusted.error) return jsonError(trusted.error, trusted.status ?? 409);
-  const { lines, catalogId, originalAmountVnd } = trusted;
+  const { catalogId } = trusted;
+  const {lines, quantity, value, itemsJson} = splitCart(trusted);
+  if (!lines.length) return jsonError('Record free drinks without payment.', 400);
+  const originalAmountVnd = trusted.originalAmountVnd - value;
   const grantId = toPositiveInt(body?.promoGrantId) || null;
   if (body?.promoGrantId != null && !grantId) return jsonError('Invalid promo selection.', 400);
   // An order token permits cart editing, but account authentication is always
@@ -88,12 +158,12 @@ async function writeCartOrder(request, env, ctx, updating) {
   const expiresAt = 0;
   const orderCode = order?.order_code ?? randomOrderCode();
   const paymentMessage = order?.payment_message ?? `EVIL ${orderCode}`;
-  const summary = cartSummary(lines);
+  const summary = cartSummary(lines) + (quantity ? ` · ${quantity} free` : '');
   const first = lines[0];
   const deviceId = customer ? await latestDeviceId(env, customer.id) : order?.device_id ?? null;
   const responseOrder = {
     token, orderCode, itemId: lines.length === 1 ? first.itemKey : 'cart',
-    itemName: summary, items: lines.map(publicLine), originalAmountVnd,
+    itemName: summary, items: trusted.lines.map(publicLine), originalAmountVnd,
     promoEligibleAmountVnd: promo?.eligibleAmountVnd ?? 0,
     promoDiscountVnd: promo?.discountVnd ?? 0, promoGrantId: grantId,
     promoName: promo?.name ?? null, amountVnd, paymentMessage,
@@ -102,6 +172,7 @@ async function writeCartOrder(request, env, ctx, updating) {
     checkoutRevision: Number(order?.checkout_revision ?? -1) + 1,
   };
   if (order && Number(order.amount_vnd) === amountVnd &&
+      order.free_json === itemsJson &&
       Number(order.promo_grant_id ?? 0) === Number(grantId ?? 0) &&
       (!customer || Number(order.customer_id) === Number(customer.id))) {
     const previous = await env.evil_space.prepare(`
@@ -141,9 +212,10 @@ async function writeCartOrder(request, env, ctx, updating) {
            device_id, checkout_mutation, public_token_hash, order_code, payment_message,
            status, created_at, expires_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?
-        WHERE ${available}
+        WHERE ${available} AND NOT EXISTS (
+          SELECT 1 FROM free_drink_batches WHERE token_hash = ?)
       `).bind(...orderFields, customer?.id ?? null, deviceId, mutation, tokenHash,
-          orderCode, paymentMessage, now, expiresAt, ...availabilityArgs);
+          orderCode, paymentMessage, now, expiresAt, ...availabilityArgs, tokenHash);
 
   const owned = `SELECT id FROM menu_orders WHERE public_token_hash = ? AND checkout_mutation = ?`;
   const statements = [claim,
@@ -160,6 +232,17 @@ async function writeCartOrder(request, env, ctx, updating) {
         AND customer_promo_id != COALESCE(?, 0)
     `).bind(now, tokenHash, mutation, grantId),
   ];
+  if (order?.free_json !== itemsJson) {
+    if (order?.free_json) statements.push(env.evil_space.prepare(`
+      DELETE FROM free_drink_batches WHERE menu_order_id IN (${owned})
+    `).bind(tokenHash, mutation));
+    if (itemsJson) statements.push(env.evil_space.prepare(`
+      INSERT INTO free_drink_batches
+        (token_hash, menu_order_id, recorded_by, recorded_at, items_json, quantity, menu_value_vnd)
+      SELECT public_token_hash, id, ?, ?, ?, ?, ? FROM menu_orders
+      WHERE public_token_hash = ? AND checkout_mutation = ?
+    `).bind(staff.email, now, itemsJson, quantity, value, tokenHash, mutation));
+  }
   if (promo) statements.push(
     env.evil_space.prepare(`
       UPDATE customer_promo_grants SET reserved_uses = reserved_uses + 1
@@ -217,7 +300,10 @@ async function writeCartOrder(request, env, ctx, updating) {
     .bind(tokenHash).first();
   await notifyAdminsCartOrder(env, { id: Number(saved.id), orderCode,
     paymentMessage, amountVnd, originalAmountVnd, promoDiscountVnd: promo?.discountVnd ?? 0,
-    promoName: promo?.name ?? null, lines, updated: !!order, revision: Number(order?.checkout_revision ?? -1) + 1 });
+    promoName: promo?.name ?? null, updated: !!order, revision: Number(order?.checkout_revision ?? -1) + 1,
+    lines: [...lines, ...trusted.lines.filter(l => l.freeQuantity).map(l => ({
+      quantity: l.freeQuantity, itemName: l.itemName + ' (Free)', lineTotalVnd: 0,
+    }))] });
   return json({ok: true, order: responseOrder}, order ? 200 : 201);
 }
 
@@ -311,11 +397,16 @@ async function loadTrustedCart(env, requestedItems) {
       selection: requested.options,
     });
     if (resolved.error) return { error: resolved.error, status: 400 };
+    const groupKey = canonicalMenuGroupForItem(String(item.item_key), String(item.group_key));
+    if (requested.freeQuantity && !isDrinkGroup(groupKey)) {
+      return {error: 'Only drinks can be marked free.', status: 400};
+    }
     lines.push({
       itemId: Number(item.id),
       catalogId: Number(item.catalog_id),
       itemKey: String(item.item_key),
-      groupKey: canonicalMenuGroupForItem(String(item.item_key), String(item.group_key)),
+      groupKey,
+      freeQuantity: requested.freeQuantity ?? 0,
       itemName: resolved.displayName,
       baseItemName: String(item.name),
       unitPriceVnd: resolved.unitPriceVnd,
@@ -381,7 +472,7 @@ export function normalizeCartInput(body) {
   const rawLines = Array.isArray(body.items)
     ? body.items
     : body.itemId != null
-      ? [{ itemId: body.itemId, quantity: 1, options: body.options ?? {} }]
+      ? [{ itemId: body.itemId, quantity: 1, options: body.options ?? {}, freeQuantity: body.freeQuantity }]
       : [];
   if (rawLines.length < 1) return { error: 'Your cart is empty.' };
   if (rawLines.length > MAX_LINES) return { error: `Cart is limited to ${MAX_LINES} different items.` };
@@ -391,6 +482,10 @@ export function normalizeCartInput(body) {
   for (const raw of rawLines) {
     const itemId = cleanId(raw?.itemId);
     const quantity = Number(raw?.quantity ?? 1);
+    const freeQuantity = raw?.freeQuantity ?? 0;
+    if (!Number.isSafeInteger(freeQuantity) || freeQuantity < 0 || freeQuantity > quantity) {
+      return {error: 'Invalid free drink quantity.'};
+    }
     const options = raw?.options && typeof raw.options === 'object' && !Array.isArray(raw.options)
       ? raw.options
       : {};
@@ -405,7 +500,8 @@ export function normalizeCartInput(body) {
     if (next > MAX_QUANTITY) {
       return { error: `Each item quantity must be between 1 and ${MAX_QUANTITY}.` };
     }
-    combined.set(signature, { itemId, quantity: next, options });
+    const free = (current?.freeQuantity ?? 0) + freeQuantity;
+    combined.set(signature, { itemId, quantity: next, options, ...(free ? {freeQuantity: free} : {}) });
     totalQuantity += quantity;
   }
 
@@ -425,7 +521,8 @@ function publicLine(line) {
     selectionSummary: line.selectionSummary,
     unitPriceVnd: line.unitPriceVnd,
     quantity: line.quantity,
-    lineTotalVnd: line.lineTotalVnd,
+    ...(line.freeQuantity ? {freeQuantity: line.freeQuantity} : {}),
+    lineTotalVnd: line.unitPriceVnd * (line.quantity - line.freeQuantity),
   };
 }
 
