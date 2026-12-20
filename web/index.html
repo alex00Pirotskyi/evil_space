@@ -128,6 +128,12 @@
       background: var(--paper);
     }
 
+    /* Flutter focuses its view as soon as it mounts. Keep it laid out but
+       unfocusable while someone is using the native homepage. */
+    body.evil-home-visible > flutter-view {
+      visibility: hidden;
+    }
+
     #evil-space-boot {
       position: fixed;
       inset: 0;
