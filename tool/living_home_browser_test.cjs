@@ -102,18 +102,34 @@ async function changed(locator,initial){
    await chair.evaluate(el=>el.focus());await chair.press('ArrowRight');
    await changed(chair,old);
    console.log('Reduced motion: explicit keyboard rotation works');
-   // Exercise the real homepage bridge without sending a reservation.
+   // Reserve must replace only the rates. Do not submit a real booking.
    const homeUrl=page.url();
    await frame.locator('#show-rates').click();
-   await frame.locator('.work-panel.is-booking:not(.is-morphing) .reserve').click();
-   const backdrop=page.locator('iframe[title="Evil Space coworking and café"][inert]');
-   await backdrop.waitFor({state:'visible',timeout:18000});
+   const reserve=frame.locator('.work-panel.is-booking:not(.is-morphing) .reserve');
+   await reserve.waitFor({state:'visible'});
+   const layout=()=>frame.locator('#work-panel').evaluate(()=>
+     ['.book-top','#work-panel','.panel+.panel','#coffee-title','.amenities'].map(selector=>{
+       const el=document.querySelector(selector);
+       return [el.offsetLeft,el.offsetTop,el.offsetWidth,el.offsetHeight];
+     })
+   );
+   const initialLayout=await layout();
+   await reserve.click();
+   const form=frame.locator('#desk-form');
+   await form.waitFor({state:'visible'});
+   await frame.locator('#rate-details').waitFor({state:'hidden'});
+   assert.equal(await iframe.getAttribute('aria-hidden'),'false');
+   assert.equal(await form.getAttribute('aria-hidden'),'false');
+   assert.equal(await form.locator('.desk-day').count(),2);
+   assert.equal(await frame.locator('dialog,[role=dialog]').count(),0);
+   assert.deepEqual(await layout(),initialLayout);
    assert.equal(page.url(),homeUrl);
-   await page.keyboard.press('Escape');
-   await backdrop.waitFor({state:'detached',timeout:8000});
-   await frame.locator('.reserve').waitFor({state:'visible'});
+   await frame.locator('#back-home').click();
+   await form.waitFor({state:'hidden'});
+   await reserve.waitFor({state:'visible'});
+   assert.deepEqual(await layout(),initialLayout);
    assert.equal(page.url(),homeUrl);
-   console.log('Reserve opens and closes over the same rates without navigation');
+   console.log('Reserve replaces rates inline and Back restores the same layout without navigation');
    await page.close();
    const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'no-preference'});
    await mobile.goto(target,{waitUntil:'domcontentloaded'});
@@ -123,6 +139,17 @@ async function changed(locator,initial){
    const before=await bitmap(cup);const bounds=await cup.boundingBox();assert.ok(bounds);
    await mobile.touchscreen.tap(bounds.x+bounds.width*.6,bounds.y+bounds.height*.5);
    await changed(cup,before);console.log('Mobile touch: visible particle response');
+   const mobileUrl=mobile.url();
+   await mob.locator('#show-rates').tap();
+   const mobileReserve=mob.locator('.work-panel.is-booking:not(.is-morphing) .reserve');
+   await mobileReserve.tap();
+   await mob.locator('#desk-form').waitFor({state:'visible'});
+   await mob.locator('#rate-details').waitFor({state:'hidden'});
+   await mob.locator('#desk-title').press('Escape');
+   await mob.locator('#desk-form').waitFor({state:'hidden'});
+   await mobileReserve.waitFor({state:'visible'});
+   assert.equal(mobile.url(),mobileUrl);
+   console.log('Mobile Reserve stays on the homepage and Escape restores rates');
    await mobile.close();
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

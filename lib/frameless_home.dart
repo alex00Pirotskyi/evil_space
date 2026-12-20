@@ -36,8 +36,8 @@ extension _FramelessHome on _DailyScreenState {
   }
 
   Widget _buildFrameless(BuildContext context) => Scaffold(
-    backgroundColor: _reservationOpen ? Colors.transparent : PublicPalette.paper,
-    body: _withReservation(SafeArea(child: LayoutBuilder(builder: (context, limits) {
+    backgroundColor: PublicPalette.paper,
+    body: SafeArea(child: LayoutBuilder(builder: (context, limits) {
       final narrow = limits.maxWidth < 820;
       final gutter = narrow ? (limits.maxWidth <= 360 ? 16.0 : 24.0)
           : limits.maxWidth < 1050 ? 32.0 : 48.0;
@@ -47,7 +47,7 @@ extension _FramelessHome on _DailyScreenState {
         child: Padding(padding: EdgeInsets.symmetric(horizontal: gutter),
           child: V12Stage(route: route, header: _v12Header(narrow),
               homeMaxWidth: narrow ? 560-2*gutter : double.infinity,
-              home: _v12Home(narrow),
+              home: _withReservation(_v12Home(narrow)),
               menu: widget.v12Menu ?? _v12MenuPending(),
               coffeeOrigin: _v12CoffeeOrigin,
               coffeeTarget: _v12CoffeeTarget,
@@ -55,7 +55,7 @@ extension _FramelessHome on _DailyScreenState {
               payLabel: _v7('Your order','Ваш заказ','Đơn hàng'),
             )),
       ));
-    }))),
+    })),
   );
 
   Widget _v12Header(bool narrow) {

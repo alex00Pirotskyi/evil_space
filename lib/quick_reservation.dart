@@ -7,45 +7,32 @@ extension _QuickReservation on _DailyScreenState {
       onPopInvokedWithResult: (popped, _) {
         if (!popped && _showReservation) _closeReservation();
       },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Keep the native rates in place behind the form and retain menu state.
-          ExcludeFocus(
-            excluding: _showReservation,
-            child: Opacity(opacity: _reservationOpen ? 0 : 1, child: page),
-          ),
-          if (_showReservation) ...[
-            ModalBarrier(
-              color: const Color(0xCD000000),
-              dismissible: !_bookingBusy,
-              onDismiss: _closeReservation,
-              semanticsLabel: _v7('Close', 'Закрыть', 'Đóng'),
-            ),
-            CallbackShortcuts(
-              bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape):
-                    _closeReservation,
-              },
-              child: FocusScope(
-                autofocus: true,
-                child: Dialog(
-                  key: const ValueKey('quick-reservation'),
-                  backgroundColor: PublicPalette.paperLift,
-                  insetPadding: const EdgeInsets.all(16),
-                  shape: const RoundedRectangleBorder(
-                    side: BorderSide(color: PublicPalette.rule),
-                  ),
-                  constraints: const BoxConstraints(maxWidth: 420),
+      child: AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOut,
+        child: !_showReservation
+            ? page
+            : CallbackShortcuts(
+                key: const ValueKey('quick-reservation'),
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.escape):
+                      _closeReservation,
+                },
+                child: FocusScope(
+                  autofocus: true,
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                    child: _reservationForm(),
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 430),
+                        child: _reservationForm(),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -145,8 +132,8 @@ extension _QuickReservation on _DailyScreenState {
             IconButton(
               key: const ValueKey('reservation-close'),
               onPressed: _bookingBusy ? null : _closeReservation,
-              icon: const Icon(Icons.close, size: 21),
-              tooltip: _v7('Close', 'Закрыть', 'Đóng'),
+              icon: const Icon(Icons.arrow_back, size: 21),
+              tooltip: _v7('Back', 'Назад', 'Quay lại'),
             ),
           ],
         ),
@@ -226,23 +213,8 @@ class _ReservationContactState extends State<_ReservationContact> {
         const Duration(seconds: 5),
       );
       if (!mounted) return;
-      final customer = account.customer;
-      if (!_edited &&
-          account.authenticated &&
-          customer != null &&
-          customer.hasProvider('phone')) {
-        _phone.text = customer.phone ?? '';
-      }
-      final bot = account.providers.telegramBotUsername;
-      const staging = bool.fromEnvironment(
-        'EVIL_SPACE_STAGING',
-        defaultValue: true,
-      );
-      if (account.providers.telegram &&
-          RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(bot) &&
-          !(staging && bot == 'CoworkingEvilAdminBot')) {
-        _bot = bot;
-      }
+      if (!_edited) _phone.text = account.reservationPhone ?? '';
+      _bot = account.reservationBot;
     } catch (_) {
       // Phone reservations remain available during account service outages.
     } finally {

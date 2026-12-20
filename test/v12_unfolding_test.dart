@@ -24,6 +24,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('quick-reservation')), findsOneWidget);
     expect(find.text('Workspace rates'), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
     await tester.tap(find.byKey(const ValueKey('reservation-close')));
     await tester.pumpAndSettle();
     expect(route, AppRoute.home);
@@ -62,7 +63,8 @@ void main() {
       expect(find.byKey(const ValueKey('v12-date-1')), findsOneWidget);
       expect(find.text('Workspace rates'), findsNothing);
       expect(find.byKey(const ValueKey('v12-reserve')), findsNothing);
-      expect(find.text('Your best work.'), findsOneWidget);
+      expect(find.text('Your best work.'), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey('reservation-close')));
       await tester.pumpAndSettle();
