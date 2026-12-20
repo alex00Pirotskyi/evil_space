@@ -61,7 +61,8 @@ void main() {
   final free = find.byKey(const ValueKey('free-cola:{}'));
   final undo = find.byKey(const ValueKey('undo-free-cola:{}'));
   final save = find.byKey(const ValueKey('staff-confirm-free'));
-  final show = find.byKey(const ValueKey('menu-pay'));
+  final cart = find.byKey(const ValueKey('menu-pay'));
+  final show = find.byKey(const ValueKey('staff-show-qr'));
   final qr = find.byKey(const ValueKey('staff-confirm-qr'));
   final cash = find.byKey(const ValueKey('staff-confirm-cash'));
 
@@ -70,7 +71,7 @@ void main() {
   ) async {
     await openMenu(tester, CheckoutApi());
     expect(free, findsNothing);
-    await tapVisible(tester, show);
+    await tapVisible(tester, cart);
     expect(free, findsNothing);
     expect(cash, findsNothing);
     expect(qr, findsNothing);
@@ -78,10 +79,20 @@ void main() {
   });
 
   testWidgets(
-    'free and undo work before checkout, all-free has no QR or payment',
+    'Go to cart opens staff controls, all-free has no QR or payment',
     (tester) async {
       final api = _StaffApi();
       await openMenu(tester, api, width: 768);
+      expect(find.text('Go to cart'), findsOneWidget);
+      expect(free, findsNothing);
+      expect(qr, findsNothing);
+      expect(cash, findsNothing);
+      expect(show, findsNothing);
+      await tapVisible(tester, cart);
+      expect(show, findsOneWidget);
+      expect(qr, findsOneWidget);
+      expect(cash, findsOneWidget);
+      expect(api.creates, isEmpty);
       await tapVisible(tester, free);
       expect(save, findsOneWidget);
       expect(cash, findsNothing);
@@ -111,6 +122,13 @@ void main() {
         final api = _StaffApi();
         await openMenu(tester, api);
         await tapVisible(tester, find.byKey(const ValueKey('menu-item-cola')));
+        expect(find.text('Go to cart'), findsOneWidget);
+        expect(free, findsNothing);
+        expect(qr, findsNothing);
+        expect(cash, findsNothing);
+        await tapVisible(tester, cart);
+        expect(api.creates, isEmpty);
+        expect(api.confirmations, isEmpty);
         await tapVisible(tester, free);
         expect(undo, findsOneWidget);
         expect(free, findsOneWidget);
@@ -125,11 +143,55 @@ void main() {
     );
   }
 
+  testWidgets('returning to the menu keeps an all-free cart accessible', (
+    tester,
+  ) async {
+    final api = _StaffApi();
+    await openMenu(tester, api);
+    await tapVisible(tester, cart);
+    await tapVisible(tester, free);
+    await tapVisible(tester, find.byKey(const ValueKey('checkout-menu')));
+    expect(find.text('Go to cart'), findsOneWidget);
+    expect(undo, findsNothing);
+    expect(save, findsNothing);
+    await tapVisible(tester, cart);
+    expect(undo, findsOneWidget);
+    expect(save, findsOneWidget);
+    expect(api.creates, isEmpty);
+    expect(api.recorded, isEmpty);
+    expect(api.confirmations, isEmpty);
+  });
+
+  testWidgets('staff can display a mixed QR then confirm the exact amount', (
+    tester,
+  ) async {
+    final api = _StaffApi();
+    await openMenu(tester, api);
+    await tapVisible(tester, find.byKey(const ValueKey('menu-item-coffee')));
+    await tapVisible(tester, cart);
+    await tapVisible(tester, free);
+    await tapVisible(tester, show);
+    expect(find.byType(QrImageView), findsOneWidget);
+    expect(api.current!.amountVnd, 45000);
+    expect(api.confirmations, isEmpty);
+    await tapVisible(tester, qr);
+    expect(api.confirmations, [(45000, false)]);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('phone cancels an existing QR before recording the drink', (
     tester,
   ) async {
     final api = _StaffApi();
     await openMenu(tester, api, width: 390);
+    expect(find.text('Go to cart'), findsOneWidget);
+    expect(free, findsNothing);
+    expect(cash, findsNothing);
+    expect(qr, findsNothing);
+    await tapVisible(tester, cart);
+    expect(api.creates, isEmpty);
+    expect(find.byType(QrImageView), findsNothing);
     await tapVisible(tester, show);
     expect(find.byType(QrImageView), findsOneWidget);
     expect(qr, findsOneWidget);
