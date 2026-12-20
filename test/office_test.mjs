@@ -335,7 +335,12 @@ test('populated 0030 backup, restore and migration preserve sales, pending gifts
   const restored = new DatabaseSync(copy);
   t.after(() => restored.close());
   restored.exec(readFileSync('migrations/0031_office.sql', 'utf8'));
+  restored.exec(`INSERT INTO stock_receipts(id,day,at,actor,supplier,state) VALUES('before-list',1,1,'test','Market','approved');
+    INSERT INTO stock_lines(receipt,item,qty,pack,amount,category) VALUES('before-list',1,2,950,90000,'bar')`);
+  restored.exec(readFileSync('migrations/0032_shopping_list.sql', 'utf8'));
   const scalar = (q) => Object.values(restored.prepare(q).get())[0];
+  assert.equal(scalar('SELECT count(*) FROM stock_shopping'), 0);
+  assert.equal(scalar('SELECT sum(amount) FROM stock_lines'), 90000);
   assert.equal(scalar('PRAGMA integrity_check'), 'ok');
   assert.equal(restored.prepare('PRAGMA foreign_key_check').all().length, 0);
   assert.equal(scalar('SELECT count(*) FROM customer_promo_grants'), grants);
@@ -476,4 +481,172 @@ test('legacy name and note contacts stay searchable without promoting guesses or
   }
   assert.equal(db.prepare('SELECT count(*) n FROM customers').get().n, 3);
   assert.equal(db.prepare('SELECT count(*) n FROM client_links').get().n, 0);
+});
+
+import { createHash, randomBytes } from 'node:crypto';
+function secondStockUser({ db, request }) {
+  const token = randomBytes(32).toString('hex');
+  const hash = createHash('sha256').update(token).digest('base64url');
+  db.exec(
+    "INSERT INTO admins(email,password_hash,password_salt,status,created_at,office_roles) VALUES('morning','unused','unused','approved',1,'stock')",
+  );
+  db.prepare(
+    'INSERT INTO admin_sessions(admin_id,token_hash,created_at,expires_at) VALUES(2,?,1,4100000000)',
+  ).run(hash);
+  return async (action, b = {}) => {
+    const r = await request(action, b, { Cookie: '__Host-evil_admin_session=' + token });
+    assert.equal(r.status, 200, action);
+    return r.json();
+  };
+}
+
+test('evening picks survive midnight and the other shift can pay once without a receipt form', async (t) => {
+  let now = Date.parse('2026-12-21T15:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const env = fixture(),
+    { call, request, db, unlock } = env,
+    other = secondStockUser(env);
+  await call('counts', { lines: [{ item: 1, qty: 3 }] });
+  const publish = { lines: [{ item: 5 }, { item: 1, qty: 2 }], nonce: 'evening' };
+  await call('shopping-add', publish);
+  await call('shopping-add', publish);
+  await call('shopping-add', { lines: [{ item: 1 }], nonce: 'other-list' });
+  assert.equal(db.prepare('SELECT count(*) n FROM stock_receipts').get().n, 0);
+  assert.equal(db.prepare('SELECT count(*) n FROM stock_counts').get().n, 1);
+  now += 10 * 3600000;
+  const before = await other('shopping');
+  assert.deepEqual(
+    before.open.map((i) => [i.item, i.qty]),
+    [
+      [5, 1],
+      [1, 2],
+    ],
+  );
+  assert.equal(before.items[0].price, undefined);
+  const buy = { id: before.open[1].id, amount: 90000, nonce: 'milk-morning' };
+  assert.equal((await other('shopping-buy', buy)).state, 'approved');
+  assert.equal((await other('shopping-buy', buy)).state, 'approved');
+  assert.equal((await request('shopping-buy', { ...buy, nonce: 'stale' })).status, 409);
+  assert.equal((await request('shopping-remove', { id: buy.id, nonce: 'remove' })).status, 409);
+  const after = await call('shopping');
+  assert.deepEqual(
+    after.open.map((i) => i.item),
+    [5],
+  );
+  assert.equal(after.bought[0].amount, null);
+  assert.equal((await other('shopping')).bought[0].amount, 90000);
+  const milk = (await call('stock')).items.find((i) => i.id === 1);
+  assert.equal(milk.remaining, 5);
+  assert.equal(milk.arrived, 2);
+  const r = db.prepare('SELECT * FROM stock_receipts').get();
+  assert.equal(r.origin, 'shopping');
+  assert.equal(r.actor, 'morning');
+  assert.equal(r.day, day());
+  await unlock();
+  assert.equal((await call('shopping')).bought[0].amount, 90000);
+  const finance = await call('finance');
+  assert.equal(finance.purchases, 90000);
+  assert.equal(finance.cashChange, -90000);
+  assert.equal(finance.missingReceipts, 1);
+  await call('shopping-remove', { id: after.open[0].id, nonce: 'no-pineapple' });
+  assert.equal((await call('shopping')).open.length, 0);
+  assert.equal((await call('finance')).purchases, 90000);
+  await call('void-stock', { table: 'stock_receipts', id: r.id, reason: 'correction' });
+  assert.deepEqual(
+    (await call('shopping')).open.map((i) => i.item),
+    [1],
+  );
+  assert.equal((await call('finance')).purchases, 0);
+  assert.equal((await call('stock')).items.find((i) => i.id === 1).remaining, 3);
+});
+
+test('list validation, access, same-day stock counts and purchase safeguards', async () => {
+  const { call, db, request, unlock } = fixture();
+  db.exec("UPDATE admins SET office_roles='desk'");
+  for (const op of ['shopping', 'shopping-add', 'shopping-remove', 'shopping-buy'])
+    assert.equal((await request(op)).status, 403);
+  db.exec("UPDATE admins SET office_roles='stock'");
+  for (const lines of [[], [{ item: 1, qty: 0 }], [{ item: 1 }, { item: 1 }], [{ item: 1 }, { item: 9000 }]])
+    assert.ok((await request('shopping-add', { lines, nonce: 'bad' })).status >= 400);
+  assert.equal((await call('shopping')).open.length, 0);
+  await call('shopping-add', { lines: [{ item: 1 }, { item: 5 }], nonce: 'list' });
+  const { open } = await call('shopping');
+  for (const amount of [0, -100, 1.2, 'invalid'])
+    assert.equal((await request('shopping-buy', { id: open[0].id, nonce: 'bad', amount })).status, 400);
+  assert.equal(
+    (
+      await request('receive', {
+        nonce: 'direct',
+        supplier: 'market',
+        origin: 'shopping',
+        lines: [{ item: 1, qty: 1, amount: 45000 }],
+      })
+    ).status,
+    400,
+  );
+  await call('counts', { lines: [{ item: 1, qty: 2 }] });
+  const buy = {
+    id: open[0].id,
+    nonce: 'quick',
+    amount: 270000,
+    lines: [{ item: 5, qty: 2, amount: 2 }],
+    day: '2020-01-02',
+  };
+  assert.ok((await call('shopping-buy', buy)).warnings.length);
+  assert.equal((await call('shopping')).open.length, 2);
+  assert.equal((await call('shopping-buy', { ...buy, confirm: true })).state, 'pending');
+  assert.equal((await request('shopping-buy', { ...buy, confirm: true, amount: 100 })).status, 409);
+  const remaining = async () => (await call('stock')).items.find((i) => i.id === 1).remaining;
+  assert.equal(await remaining(), 3);
+  await call('counts', { lines: [{ item: 1, qty: 3 }] });
+  assert.equal(await remaining(), 3);
+  await unlock();
+  assert.equal((await call('finance')).purchases, 270000);
+  await call('approve', { id: 'quick', state: 'rejected', note: 'Wrong price' });
+  assert.equal((await request('approve', { id: 'quick', state: 'approved' })).status, 409);
+  assert.equal((await call('finance')).purchases, 0);
+  assert.equal((await call('shopping')).open.length, 2);
+  db.exec('UPDATE stock_items SET active=0 WHERE id=5');
+  assert.deepEqual(
+    (await call('shopping')).open.map((i) => i.item),
+    [1],
+  );
+});
+
+test('two staff buying the same line cannot post two receipts, even during a race', async () => {
+  const { db, call, request } = fixture();
+  await call('shopping-add', { nonce: 'evening', lines: [{ item: 5 }] });
+  const {
+    open: [row],
+  } = await call('shopping');
+  const buy = (nonce) => request('shopping-buy', { nonce, id: row.id, amount: 30000, confirm: true });
+  const responses = await Promise.all([buy('race1'), buy('race2')]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(db.prepare('SELECT count(*) n FROM stock_receipts').get().n, 1);
+  assert.equal(db.prepare('SELECT sum(amount) n FROM stock_lines').get().n, 30000);
+  assert.equal((await call('shopping')).open.length, 0);
+  assert.equal((await call('stock')).items.find((i) => i.id === 5).arrived, 1);
+});
+
+test('Telegram shopping shows the same outstanding items as the web', async () => {
+  const { env, call } = fixture();
+  const admin = { id: 1, email: 'test', office_roles: 'stock', telegram_user_id: 22 };
+  let output;
+  const show = () =>
+    stockChat(
+      env,
+      admin,
+      { chat: { id: 22 }, text: '' },
+      { name: 'stock', args: 'plan' },
+      async (env, id, msg) => {
+        output = msg;
+      },
+    );
+  await call('shopping-add', { nonce: 'pine', lines: [{ item: 5, qty: 2 }] });
+  await show();
+  assert.match(output, /Ананас × 2/);
+  assert.doesNotMatch(output, /Молоко/);
+  await call('shopping-buy', { id: (await call('shopping')).open[0].id, amount: 60000, nonce: 'buy-pine' });
+  await show();
+  assert.match(output, /Список покупок пуст/);
 });

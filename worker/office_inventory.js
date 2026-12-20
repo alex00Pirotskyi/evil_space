@@ -15,6 +15,7 @@ import {
   safeParseKey,
 } from './office_common.js';
 
+import { shopping } from './office_shopping.js';
 import { isDrinkGroup, canonicalMenuGroupForItem } from './menu_catalog_policy.js';
 const categories = [
   'bar',
@@ -52,7 +53,8 @@ export async function costs(d, end, settings) {
     d.rows('SELECT * FROM stock_recipes WHERE at<? ORDER BY at DESC,id DESC', end),
     d.rows('SELECT * FROM stock_prices WHERE at<? ORDER BY at DESC,id DESC', end),
     d.rows(
-      `SELECT l.*,r.day,r.at,r.state,r.campaign,r.origin FROM stock_lines l JOIN stock_receipts r ON r.id=l.receipt
+      `SELECT l.*,r.day,r.at,r.state,r.campaign,r.origin,s.after_count FROM stock_lines l JOIN stock_receipts r ON r.id=l.receipt
+      LEFT JOIN stock_shopping s ON s.receipt=r.id
       WHERE r.void_at IS NULL AND r.day<? ORDER BY r.day DESC,r.at DESC,l.id DESC`,
       end,
     ),
@@ -156,22 +158,24 @@ export async function stock(d, when = d.today, page = 0) {
         (consumption.get(i) || []).filter((p) => p.day > a),
         (p) => p.value,
       );
-    const diff = (a) =>
+    // A fast purchase can follow a count on the same day. A later recount
+    // supersedes that purchase even if both writes share a timestamp.
+    const diff = (snapshot) =>
       sum(
-        history.filter((l) => l.day > a),
+        history.filter((l) => l.day > snapshot.day || l.after_count === snapshot.id),
         (l) => l.qty * l.pack,
       ) -
       sum(
-        waste.filter((r) => r.item === i && r.day > a),
+        waste.filter((r) => r.item === i && r.day > snapshot.day),
         (r) => r.qty * r.pack,
       );
     const remaining =
       last && when - last.day <= 30 * DAY
-        ? (last.qty * last.pack + diff(last.day) - used(last.day)) / pack
+        ? (last.qty * last.pack + diff(last) - used(last.day)) / pack
         : null;
     let variance = null;
     if (last && prior && last.day >= when - 7 * DAY && prior.day >= when - 30 * DAY) {
-      const actual = prior.qty * prior.pack + diff(prior.day) - diff(last.day) - last.qty * last.pack;
+      const actual = prior.qty * prior.pack + diff(prior) - diff(last) - last.qty * last.pack;
       const expected = used(prior.day) - used(last.day);
       const gap = actual - expected;
       variance = { actual, expected, gap, alert: expected ? Math.abs(gap / expected) > 0.15 : gap !== 0 };
@@ -227,14 +231,14 @@ function entryDate(d, b) {
   check(t <= d.today && (d.owner || t >= d.today - DAY), 'Only today or yesterday');
   return t;
 }
-export async function receive(d, b) {
+export async function receive(d, b, shoppingRow = null) {
   const t = entryDate(d, b),
     ref = str(b.nonce, 100, true),
-    title = str(b.supplier, 120, true);
+    title = str(b.supplier, 120, !shoppingRow);
   const imported = b.origin === 'import';
   if (imported) d.need('owner');
   const photo = str(b.image, 460000),
-    note = str(b.note, 500, !photo && !imported);
+    note = str(b.note, 500, !photo && !imported && !shoppingRow);
   check(!photo || /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(photo), 'Use a JPEG receipt');
   check(Array.isArray(b.lines) && b.lines.length > 0 && b.lines.length <= 30, 'Choose 1–30 items');
   const [catalog, settings, plan, prior] = await Promise.all([
@@ -254,7 +258,7 @@ export async function receive(d, b) {
     const n = qty(line.qty),
       amount = id(line.amount);
     if (item.category === 'equipment') urgent = true;
-    if (item.category === 'other' || item.category === 'lunch')
+    if (!shoppingRow && (item.category === 'other' || item.category === 'lunch'))
       check(note, 'Enter purpose or lunch destination');
     if (item.schedule !== 'daily' && !list.some((r) => r.item === item.id)) unplanned += amount;
     const old = prior.find((l) => l.item === item.id);
@@ -287,7 +291,7 @@ export async function receive(d, b) {
       state,
       campaign,
       delivery,
-      imported ? 'import' : b.bot ? 'bot' : 'web',
+      shoppingRow ? 'shopping' : imported ? 'import' : b.bot ? 'bot' : 'web',
     ),
     ...lines.map((l) =>
       d.s(
@@ -301,6 +305,30 @@ export async function receive(d, b) {
       ),
     ),
   ];
+  if (shoppingRow) {
+    const { id: key, item } = shoppingRow;
+    ops.unshift(
+      d.guard(
+        `EXISTS(SELECT 1 FROM stock_shopping s JOIN stock_items i ON i.id=s.item
+      WHERE s.id=? AND s.item=? AND s.receipt IS NULL AND s.removed_at IS NULL AND i.active=1 AND i.pack=? AND i.category=?)`,
+        key,
+        item,
+        lines[0].pack,
+        lines[0].category,
+      ),
+    );
+    ops.push(
+      d.s(
+        `UPDATE stock_shopping SET receipt=?,
+        after_count=(SELECT id FROM stock_counts WHERE item=? AND day=? AND void_at IS NULL)
+      WHERE id=?`,
+        ref,
+        item,
+        t,
+        key,
+      ),
+    );
+  }
   if (b.incoming) ops.push(d.s('UPDATE office_incoming SET closed_at=? WHERE id=?', d.at, id(b.incoming)));
   if (b.request)
     ops.push(
@@ -311,7 +339,13 @@ export async function receive(d, b) {
         id(b.request),
       ),
     );
-  await d.commit(ops, 'stock.receive', ref, { t, title, lines, delivery, state, note, campaign }, ref);
+  await d.commit(
+    ops,
+    'stock.receive',
+    ref,
+    { t, title, lines, delivery, state, note, campaign, shoppingId: shoppingRow?.id },
+    ref,
+  );
   return { state };
 }
 
@@ -324,6 +358,11 @@ export async function inventory(d, action, b) {
   )
     d.need('stock');
   switch (action) {
+    case 'shopping':
+    case 'shopping-add':
+    case 'shopping-remove':
+    case 'shopping-buy':
+      return shopping(d, action, b, receive);
     case 'stock':
       return stock(d, sqlDay(b.day), number(b.page || 0, 0, 100000));
     case 'import-preview':
@@ -347,6 +386,10 @@ export async function inventory(d, action, b) {
       const note = str(b.note, 300, state === 'rejected');
       await commit(
         [
+          d.guard(
+            "EXISTS(SELECT 1 FROM stock_receipts WHERE id=? AND void_at IS NULL AND state='pending')",
+            str(b.id),
+          ),
           s(
             'UPDATE stock_receipts SET state=?,reason=? WHERE id=? AND void_at IS NULL',
             state,

@@ -18,6 +18,7 @@ on:
       - 'tool/verify_client_coverage.mjs'
       - 'worker/secure_entry.js'
       - 'migrations/0031_office.sql'
+      - 'migrations/0032_shopping_list.sql'
       - 'tool/build_seo.mjs'
       - 'worker/seo_pages.js'
       - 'worker/casso_webhook.js'
@@ -87,6 +88,7 @@ jobs:
         run: |
           node --check web/client_device.js
           node --check web/office.js
+          node --check web/office_inventory.js
           node --test test/office_test.mjs
 
       - name: Verify legacy coworking database migration
@@ -158,6 +160,10 @@ jobs:
           grep -Fq '/office.js' /tmp/evil-admin.html
           curl -fsS --max-time 20 https://evils.space/office.js -o /tmp/evil-office.js
           grep -Fq 'Contact check' /tmp/evil-office.js
+          grep -Fq 'office_inventory.js' /tmp/evil-office.js
+          curl -fsS --max-time 20 https://evils.space/office_inventory.js -o /tmp/evil-inventory.js
+          grep -Fq 'shopping-buy' /tmp/evil-inventory.js
+          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/shopping)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/coverage)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/finance)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/seo-route-check-404)" = 404

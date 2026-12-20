@@ -39,7 +39,7 @@ try {
     path.join(testAssetsDir, 'index.html'),
     readFileSync(path.join(repoRoot, 'web', 'index.html'), 'utf8'),
   );
-  for (const asset of ['office.html', 'office.js', 'office.css', 'office-logo.svg', 'client_device.js']) {
+  for (const asset of ['office.html', 'office.js', 'office_inventory.js', 'office.css', 'office-logo.svg', 'client_device.js']) {
     writeFileSync(path.join(testAssetsDir, asset), readFileSync(path.join(repoRoot, 'web', asset)));
   }
   await buildSeo(testAssetsDir);
@@ -420,11 +420,30 @@ async function runFlow() {
   response = await jsonRequest('/api/admin/office/unlock',{password:testSuperPassword},{Cookie:cookie});
   assert.equal(response.status,200,'Owner can unlock this session');
   for(const [action,params] of [
-    ['today',{}],['clients',{}],['coverage',{}],['passes',{}],['finance',{}],['stock',{}],['campaigns',{}],['settings',{}]
+    ['today',{}],['clients',{}],['coverage',{}],['passes',{}],['finance',{}],['stock',{}],['shopping',{}],['campaigns',{}],['settings',{}]
   ]){
     const response=await jsonRequest('/api/admin/office/'+action,params,{Cookie:cookie});
     assert.equal(response.status,200,'D1 office endpoint '+action+' · '+(await response.text()).slice(0,80));
   }
+
+  const officePost = async (action, body = {}) => {
+    const result = await jsonRequest('/api/admin/office/' + action, body, {Cookie: cookie});
+    assert.equal(result.status, 200, 'Inventory · ' + action);
+    return result.json();
+  };
+  await officePost('shopping-add', {lines: [{item: 5}, {item: 1, qty: 2}], nonce: 'shift-pick'});
+  const shared = await officePost('shopping');
+  assert.deepEqual(shared.open.map(r => r.item), [5, 1]);
+  const milk = {id: shared.open[1].id, amount: 90000, nonce: 'shift-milk'};
+  await officePost('shopping-buy', milk);
+  await officePost('shopping-buy', milk);
+  const afterPurchase = await officePost('shopping');
+  assert.equal(afterPurchase.open.length, 1);
+  assert.equal(afterPurchase.bought.length, 1);
+  assert.equal(afterPurchase.bought[0].amount, 90000);
+  await officePost('void-stock', {table: 'stock_receipts', id: milk.nonce, reason: 'Integration test'});
+  assert.equal((await officePost('shopping')).open.length, 2);
+  console.log('Integration: shopping list handoff, purchase replay and correction passed');
 
   response = await jsonRequest('/api/admin/admins/preset', {
     email: presetAdminEmail,

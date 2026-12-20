@@ -61,6 +61,10 @@
   ! Cache-Control
   Cache-Control: no-store
 
+/office_inventory.js
+  ! Cache-Control
+  Cache-Control: no-store
+
 /office.css
   Cache-Control: no-store
 

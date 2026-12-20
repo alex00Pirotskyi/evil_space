@@ -2,12 +2,21 @@
 
 Open `/admin` with an approved username. A preset login must change its password first. Russian is the default. Use the language button for English. The existing Flutter menu editor, promos, account registration and Telegram pairing are available through More at `/admin?classic=1`.
 
-## Four main sections
+## Main sections
 
 - **Today** shows bookings, arrivals and orders waiting for payment.
+- **Inventory** opens the shared shopping list or the item picker when the list is empty.
 - **Clients** finds guests by name, phone or Telegram. Open a client to check in, sell or renew a pass, issue a drink or view history.
 - **Passes** shows current monthly passes, expiry dates and renewals.
-- **More** has the till, stock, menu editor, owner reports and contact check. Staff only see tools their role permits.
+- **More** has the till, stock records, menu editor, owner reports and contact check. Staff only see tools their role permits.
+
+## Evening and morning shopping
+
+1. Open **Inventory** and tap each item you need. Tap the quantity buttons if you need more than one. Choose **Get shopping list**. The list stays open across shifts and devices, including over the weekend. Picking an item has no effect on spending or physical counts.
+2. In the morning, open **Inventory**. Tap **+** next to the item you bought, enter the total paid in VND for all packs and tap **Bought**. Adjust the quantity if needed. This records the purchase and completes that line. Use **Edit list** to remove an item you no longer need.
+3. Check **Bought today** for completed lines. For a mistake, open **More → Stock records and tools → Records** and void the purchase. The latest request reopens. Never enter the same purchase twice.
+
+The quick entry uses the item's default supplier and records a purchase without a receipt photo. It appears in the owner's missing-receipt count. Price warnings, duplicate checks and owner review still apply. Stock received is recorded even before the first physical count. An exact balance requires a count. Once staff start using the shared list, the existing Telegram shopping reminder follows that list. The separate purchase plan stays under More.
 
 ## Start a shift
 
@@ -15,7 +24,7 @@ Open `/admin` with an approved username. A preset login must change its password
 - Search Clients by phone, @handle, name or ID. An administrator can also add a walk-in without payment. Review shared contact information with the guest. A matching name or browser is insufficient evidence to link people.
 - Enter an ordinary order in the existing menu cart. Make free still works without a reason. For the daily benefit, first check in the guest, then issue the drink once from the profile. Avoid recording that same drink in the cart. The daily allowance covers the day pass and Monthly + drink. Four hours, standard monthly and unclassified old terms receive no automatic allowance. The proposed premium-drink top-up is a simulation only.
 - Assign a paid cart pass from the unassigned list. Each paid line and quantity index can be fulfilled once. For a direct sale confirm actual receipt by cash or QR. Never sell a second pass to match an already-paid line.
-- In More → Stock enter a receipt, supplier, quantities in packs and whole VND line totals. Add delivery once. Attach a compressed JPEG or explain the missing receipt. For a mistake, void with a reason and enter the correction. Staff have a 24-hour window for their own records. Enter waste separately. Count stock at close, including partial packs. Zero is a count, a blank is missing.
+- In More → Stock records and tools enter a receipt, supplier, quantities in packs and whole VND line totals. Add delivery once. Attach a compressed JPEG or explain the missing receipt. For a mistake, void with a reason and enter the correction. Staff have a 24-hour window for their own records. Enter waste separately. Count stock at close, including partial packs. Zero is a count, a blank is missing.
 - Linked staff can open `/stock` in a private Telegram chat. Enter the displayed item numbers. Review the summary and confirm. Pending drafts expire after 30 minutes. The web desk is available if Telegram is unavailable.
 
 ## Owner
@@ -44,7 +53,7 @@ Cash movement subtracts entered purchases and expenses marked paid. The purchase
 
 The migration seeds 22 provisional stock items with reference prices where available. It creates no historic receipts, consumption, recipe quantities or customer activity. Before using estimates, check pack sizes and supplier names. Enter actual recipes by product and variant in base units. A new recipe applies from save time. Actual approved purchase prices take priority over estimates. Rejected purchases do not affect totals. The optional rolling average uses the previous 30 days. Counts are closing quantities. The order proposal subtracts expected remaining stock and open deliveries from the target and rounds up. Missing counts and unknown ingredient usage affect reliability.
 
-The owner can paste tab-separated purchase lines into Stock → Records → Import purchases. Each row represents one purchase line with a permanent reference. Use these columns in order, without a header.
+The owner can paste tab-separated purchase lines into More → Stock records and tools → Records → Import purchases. Each row represents one purchase line with a permanent reference. Use these columns in order, without a header.
 
 | Field | Format |
 | --- | --- |

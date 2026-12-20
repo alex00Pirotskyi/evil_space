@@ -1,9 +1,10 @@
 import { dbFor, date, DAY, result, config, weekDay, calendarMonth, sqlDay } from './office_common.js';
+import { openShopping } from './office_shopping.js';
 import { inventory, menuVariants, stock } from './office_inventory.js';
 import { finance } from './office_reports.js';
 
 const catalogButton = (text, key) => ({ text, callback_data: 'stock:' + key });
-const open = (text, tab = 'stock') => ({ text, url: 'https://evils.space/admin#' + tab });
+const open = (text, tab = 'inventory') => ({ text, url: 'https://evils.space/admin#' + tab });
 const keyboard = {
   inline_keyboard: [
     [catalogButton('Закупка', 'receive'), catalogButton('Остатки', 'counts')],
@@ -29,7 +30,12 @@ async function attachment(env, api, photos) {
   for (let n = 0; n < bytes.length; n += 8192) binary += String.fromCharCode(...bytes.subarray(n, n + 8192));
   return 'data:image/jpeg;base64,' + btoa(binary);
 }
-function shopping(data) {
+async function shopping(d, when = d.today) {
+  const open = await openShopping(d);
+  if (open.length) return ['Список покупок', ...open.map((i) => '• ' + i.name + ' × ' + i.qty)].join('\n');
+  // Keep existing automatic proposals available until staff adopt the shared list.
+  if (await d.get('SELECT id FROM stock_shopping LIMIT 1')) return 'Список покупок пуст';
+  const data = await stock(d, when);
   const approved = data.plan?.approved;
   const orders = approved
     ? data.plan.list
@@ -83,7 +89,7 @@ export async function stockChat(env, admin, message, command, send, telegram) {
       }
       await clear();
       if (action === 'menu') return say('Склад · выберите действие');
-      if (action === 'plan') return say(shopping(await stock(d)));
+      if (action === 'plan') return say(await shopping(d));
       if (action === 'mine') {
         const history = await d.rows(
           `SELECT action,entity,at FROM office_audit WHERE actor=? AND at>=? AND
@@ -230,7 +236,11 @@ async function deliver(d, key, title, body, role, settings) {
           body: JSON.stringify({
             chat_id: r.chat,
             text,
-            reply_markup: { inline_keyboard: [[open('Открыть', role === 'reports' ? 'sheet' : 'stock')]] },
+            reply_markup: {
+              inline_keyboard: [
+                [open('Открыть', role === 'reports' ? 'sheet' : role === 'buyer' ? 'inventory' : 'stock')],
+              ],
+            },
           }),
         },
       );
@@ -301,11 +311,7 @@ export async function runOffice(env, clock) {
   if (k.endsWith('-01'))
     await task('monthly', settings.reportTime || '09:00', () => summary('Месяц', calendarMonth(t - 1), t));
   if (weekday === 0 || weekday === 6) return;
-  await task('buy', settings.morning || '08:00', async () => [
-    'Что купить',
-    shopping(await stock(d)),
-    'buyer',
-  ]);
+  await task('buy', settings.morning || '08:00', async () => ['Что купить', await shopping(d), 'buyer']);
   await task('close', settings.reminder || '22:45', async () => {
     const row = await d.get(
       'SELECT count(*) n FROM stock_items i WHERE active=1 AND nightly=1 AND NOT EXISTS(SELECT 1 FROM stock_counts c WHERE c.day=? AND c.item=i.id AND void_at IS NULL)',
@@ -316,7 +322,7 @@ export async function runOffice(env, clock) {
   await task('daily', settings.evening || '23:00', async () => {
     const report = await summary('Итоги дня', t, t + DAY);
     const next = weekday === 5 ? t + 3 * DAY : t + DAY;
-    report[1] += '\n\n' + shopping(await stock(d, next));
+    report[1] += '\n\n' + (await shopping(d, next));
     return report;
   });
   if (hhmm >= '13:00' && hhmm < '23:00')
