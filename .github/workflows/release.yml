@@ -160,16 +160,30 @@ jobs:
           test "$(curl -sS -L --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/menu)" = 200
           curl -fsS --max-time 20 https://evils.space/admin -o /tmp/evil-admin.html
           grep -Fq '/office.js' /tmp/evil-admin.html
-          curl -fsS --max-time 20 https://evils.space/office.js -o /tmp/evil-office.js
+          # New assets can reach an edge just after the Worker switches versions.
+          # Retry read-only requests, and require this exact build before continuing.
+          verify_admin_asset() {
+            local file="$1" output="$2"
+            for attempt in 1 2 3 4 5; do
+              if curl -fsS --max-time 20 --compressed "https://evils.space/$file" -o "$output" &&
+                cmp -s "build/web/$file" "$output"; then
+                return 0
+              fi
+              sleep 3
+            done
+            echo "::error::Live admin asset does not match the release build: $file"
+            return 1
+          }
+          verify_admin_asset office.js /tmp/evil-office.js
           grep -Fq 'Contact check' /tmp/evil-office.js
           grep -Fq 'office_inventory.js' /tmp/evil-office.js
-          curl -fsS --max-time 20 https://evils.space/office_inventory.js -o /tmp/evil-inventory.js
+          verify_admin_asset office_inventory.js /tmp/evil-inventory.js
           grep -Fq 'inventory-save' /tmp/evil-inventory.js
           grep -Fq 'inventory-items' /tmp/evil-inventory.js
           grep -Fq 'inventory-recipients' /tmp/evil-inventory.js
           grep -Fq 'inventory-send' /tmp/evil-inventory.js
           if grep -Fq 't.me/share/url' /tmp/evil-inventory.js; then exit 1; fi
-          curl -fsS --max-time 20 https://evils.space/office_products.js -o /tmp/evil-products.js
+          verify_admin_asset office_products.js /tmp/evil-products.js
           grep -Fq 'stockLabel' /tmp/evil-products.js
           for action in inventory-recipients inventory-send; do
             test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "https://evils.space/api/admin/office/$action")" = 401
