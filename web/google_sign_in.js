@@ -1,5 +1,4 @@
 (() => {
-  const deviceStorageKey = 'evil_space_device_id_v1';
   let initializedKey = '';
   let active = null;
   let overlay = null;
@@ -43,44 +42,6 @@
       (platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
   }
 
-  function randomToken(byteCount) {
-    const bytes = new Uint8Array(byteCount);
-    crypto.getRandomValues(bytes);
-    let binary = '';
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary)
-      .replaceAll('+', '-')
-      .replaceAll('/', '_')
-      .replace(/=+$/g, '');
-  }
-
-  function deviceId() {
-    const existing = window.localStorage.getItem(deviceStorageKey);
-    if (existing && /^[A-Za-z0-9_-]{16,100}$/.test(existing)) return existing;
-    const value = `dev_${randomToken(24)}`;
-    window.localStorage.setItem(deviceStorageKey, value);
-    return value;
-  }
-
-  function deviceProfile() {
-    return {
-      deviceId: deviceId(),
-      platform: navigator.platform || '',
-      userAgent: navigator.userAgent || '',
-      language: navigator.language || '',
-      timezoneOffsetMinutes: -new Date().getTimezoneOffset(),
-      screenWidth: window.screen?.width ?? 0,
-      screenHeight: window.screen?.height ?? 0,
-      viewportWidth: window.innerWidth ?? 0,
-      viewportHeight: window.innerHeight ?? 0,
-      pixelRatio: window.devicePixelRatio ?? 1,
-      touchPoints: navigator.maxTouchPoints ?? 0,
-      hardwareConcurrency: navigator.hardwareConcurrency ?? 0,
-      vendor: navigator.vendor || '',
-      referrer: document.referrer || '',
-    };
-  }
-
   async function startRedirectState() {
     const response = await fetch('/api/public/account/google/redirect/start', {
       method: 'POST',
@@ -89,7 +50,7 @@
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ device: deviceProfile() }),
+      body: JSON.stringify({ device: window.evilDevice?.() }),
     });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data?.state || !data?.loginUri) {

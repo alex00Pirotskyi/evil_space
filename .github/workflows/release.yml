@@ -12,6 +12,11 @@ on:
       - 'seo/pages.mjs'
       - 'seo/site.css'
       - 'web/_headers'
+      - 'web/office*'
+      - 'web/client_device.js'
+      - 'worker/office*.js'
+      - 'worker/secure_entry.js'
+      - 'migrations/0031_office.sql'
       - 'tool/build_seo.mjs'
       - 'worker/seo_pages.js'
       - 'worker/casso_webhook.js'
@@ -73,6 +78,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Verify admin workflows
+        run: |
+          node --check web/client_device.js
+          node --check web/office.js
+          node --test test/office_test.mjs
+
       - name: Verify legacy coworking database migration
         run: python3 tool/coworking_catalog_migration_test.py
 
@@ -131,6 +146,9 @@ jobs:
           set -eux
           test "$(curl -sS -L --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/)" = 200
           test "$(curl -sS -L --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/menu)" = 200
+          curl -fsS --max-time 20 https://evils.space/admin -o /tmp/evil-admin.html
+          grep -Fq '/office.js' /tmp/evil-admin.html
+          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/finance)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/seo-route-check-404)" = 404
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' https://evils.space/en/)" = '301 https://evils.space/'
           for path in             en/coworking-nha-trang/             ru/kovorking-nyachang/             vi/khong-gian-lam-viec-nha-trang/; do

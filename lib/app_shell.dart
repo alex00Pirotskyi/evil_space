@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:evil_space/app_route.dart';
+import 'browser_info_stub.dart' if (dart.library.js_interop) 'browser_info_web.dart';
 import 'package:evil_space/brand_logo.dart';
 import 'package:evil_space/brand_surface.dart';
 import 'package:evil_space/v12_transition.dart';
@@ -335,7 +336,7 @@ class _DailyScreenState extends State<DailyScreen>
 
   Future<void> _launchTelegramBooking(String serviceDate, {String? bot}) async {
     final botBase = bot == null ? _bookingBotBaseUrl : 'https://t.me/$bot?start=book_';
-    final url = '$botBase${_compactServiceDate(serviceDate)}_${widget.localization.language.code}';
+    final url = '$botBase${_compactServiceDate(serviceDate)}_${widget.localization.language.code}${bookingSuffix()}';
     try {
       final opened = await launchUrl(
         Uri.parse(url),

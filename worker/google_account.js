@@ -1,3 +1,4 @@
+import {sanitizeDeviceProfile} from './customer_account.js';
 const CUSTOMER_SESSION_COOKIE = '__Host-evil_customer_session';
 const CUSTOMER_SESSION_TTL_SECONDS = 60 * 60 * 24 * 90;
 const GOOGLE_REDIRECT_STATE_TTL_SECONDS = 10 * 60;
@@ -387,35 +388,6 @@ async function customerSnapshot(env, customerId) {
     })),
     deviceCount: Number(devices?.count ?? 0),
   };
-}
-
-function sanitizeDeviceProfile(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const deviceId = cleanShortText(value.deviceId, 100);
-  if (!/^[A-Za-z0-9_-]{16,100}$/.test(deviceId)) return null;
-  const result = {
-    deviceId,
-    platform: cleanShortText(value.platform, 100),
-    userAgent: cleanShortText(value.userAgent, 512),
-    language: cleanShortText(value.language, 40),
-    timezoneOffsetMinutes: toBoundedInt(value.timezoneOffsetMinutes, -1440, 1440),
-    screenWidth: toBoundedInt(value.screenWidth, 0, 20000),
-    screenHeight: toBoundedInt(value.screenHeight, 0, 20000),
-    viewportWidth: toBoundedInt(value.viewportWidth, 0, 20000),
-    viewportHeight: toBoundedInt(value.viewportHeight, 0, 20000),
-    pixelRatio: toBoundedNumber(value.pixelRatio, 0, 20),
-    touchPoints: toBoundedInt(value.touchPoints, 0, 100),
-    hardwareConcurrency: toBoundedInt(value.hardwareConcurrency, 0, 1024),
-    vendor: cleanShortText(value.vendor, 120),
-    referrer: cleanShortText(value.referrer, 512),
-  };
-  if (
-    new TextEncoder().encode(JSON.stringify(result)).length >
-    MAX_DEVICE_JSON_BYTES
-  ) {
-    return null;
-  }
-  return result;
 }
 
 async function upsertDevice(env, customerId, device) {

@@ -1,3 +1,4 @@
+import {officeDispatch} from './office.js';
 import adminReview from './admin_review.js';
 import adminWorker from './admin_worker.js';
 import featureWorker from './entry.js';
@@ -30,6 +31,13 @@ const FEATURE_ROUTES = new Set([
 
 export default {
   async fetch(request, env, ctx) {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/api/admin/') || path === '/api/public/desk-device') {
+      return officeDispatch(request, env, () => this.route(request, env, ctx));
+    }
+    return this.route(request, env, ctx);
+  },
+  async route(request, env, ctx) {
     const url = new URL(request.url);
     const route = `${request.method} ${url.pathname}`;
 

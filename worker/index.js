@@ -164,7 +164,7 @@ async function handlePublicStatus(env) {
       .prepare(`
         SELECT COUNT(*) AS count
         FROM visits
-        WHERE created_at >= ? AND created_at < ?
+        WHERE office_sale_only=0 AND deleted_at IS NULL AND created_at >= ? AND created_at < ?
       `)
       .bind(start, end)
       .first(),
@@ -882,7 +882,7 @@ async function handleNewMonth(request, env) {
   const existing = await env.evil_space
     .prepare(`
       SELECT id FROM memberships
-      WHERE customer_id = ? AND expires_at > ?
+      WHERE customer_id = ? AND cancelled_at IS NULL AND expires_at > ?
       LIMIT 1
     `)
     .bind(customer.id, now)
@@ -925,7 +925,7 @@ async function handleActiveMonth(request, env) {
   const membership = await env.evil_space
     .prepare(`
       SELECT id, name, customer_id FROM memberships
-      WHERE id = ? AND expires_at > ?
+      WHERE id = ? AND cancelled_at IS NULL AND starts_at <= unixepoch() AND expires_at > ?
     `)
     .bind(membershipId, now)
     .first();
@@ -1120,29 +1120,22 @@ async function ensureCustomer(env, data) {
 
   if (phone) {
     customer = await env.evil_space
-      .prepare('SELECT id FROM customers WHERE lower(phone) = lower(?) LIMIT 1')
+      .prepare('SELECT min(id) id FROM customers WHERE lower(phone) = lower(?) AND archived_at IS NULL HAVING count(*)=1')
       .bind(phone)
       .first();
   }
   if (!customer && telegram) {
     customer = await env.evil_space
-      .prepare('SELECT id FROM customers WHERE lower(telegram) = lower(?) LIMIT 1')
+      .prepare('SELECT min(id) id FROM customers WHERE lower(telegram) = lower(?) AND archived_at IS NULL HAVING count(*)=1')
       .bind(telegram)
       .first();
   }
-  if (!customer) {
-    customer = await env.evil_space
-      .prepare('SELECT id FROM customers WHERE lower(name) = lower(?) ORDER BY id LIMIT 1')
-      .bind(name)
-      .first();
-  }
-
   const now = nowSeconds();
   if (customer) {
     await env.evil_space
       .prepare(`
         UPDATE customers
-        SET name = ?,
+        SET name = CASE WHEN trim(name)='' THEN ? ELSE name END,
             phone = CASE WHEN ? <> '' THEN ? ELSE phone END,
             telegram = CASE WHEN ? <> '' THEN ? ELSE telegram END,
             updated_at = ?
@@ -1186,7 +1179,7 @@ async function operationsSnapshot(env) {
       .prepare(`
         SELECT id, name, kind, amount, created_at, customer_id
         FROM visits
-        WHERE created_at >= ? AND created_at < ? AND deleted_at IS NULL
+        WHERE office_sale_only=0 AND deleted_at IS NULL AND created_at >= ? AND created_at < ?
         ORDER BY created_at DESC, id DESC
       `)
       .bind(start, end)
@@ -1195,7 +1188,7 @@ async function operationsSnapshot(env) {
       .prepare(`
         SELECT id, name, starts_at, expires_at, customer_id
         FROM memberships
-        WHERE expires_at > ?
+        WHERE cancelled_at IS NULL AND starts_at <= unixepoch() AND expires_at > ?
         ORDER BY expires_at ASC, name COLLATE NOCASE ASC
       `)
       .bind(now)
@@ -1221,9 +1214,10 @@ AND (status = 'new' OR (status = 'accepted' AND service_day >= ?))
           COALESCE(c.contact_other, '') AS contact_other,
           COALESCE(c.notes, '') AS notes,
           c.created_at,
-          MAX(CASE WHEN m.expires_at > ? THEN m.expires_at ELSE NULL END) AS active_until
+          MAX(CASE WHEN m.cancelled_at IS NULL AND m.starts_at <= unixepoch() AND m.expires_at > ? THEN m.expires_at ELSE NULL END) AS active_until
         FROM customers c
         LEFT JOIN memberships m ON m.customer_id = c.id
+        WHERE c.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM client_links l WHERE l.source=c.id)
         GROUP BY c.id
         ORDER BY c.name COLLATE NOCASE ASC, c.id ASC
       `)
@@ -1324,7 +1318,7 @@ AND (status = 'new' OR (status = 'accepted' AND service_day >= ?))
   };
 }
 
-async function authenticatedAdmin(request, env) {
+export async function authenticatedAdmin(request, env) {
   const token = cookieValue(request, SESSION_COOKIE);
   if (!token) return null;
 
@@ -1332,7 +1326,7 @@ async function authenticatedAdmin(request, env) {
   const now = nowSeconds();
   const session = await env.evil_space
     .prepare(`
-      SELECT a.id, a.email, a.must_change_password, s.expires_at
+      SELECT a.id, a.email, a.must_change_password, a.office_roles, s.id session_id, s.owner_until, s.expires_at
       FROM admin_sessions s
       JOIN admins a ON a.id = s.admin_id
       WHERE s.token_hash = ? AND s.expires_at > ? AND a.status = 'approved'
@@ -1532,7 +1526,7 @@ function fromBase64(value) {
   return bytes;
 }
 
-function timingSafeEqual(left, right) {
+export function timingSafeEqual(left, right) {
   if (typeof left !== 'string' || typeof right !== 'string' || left.length !== right.length) {
     return false;
   }

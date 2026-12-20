@@ -31,6 +31,14 @@ export async function securityGate(request, env) {
       ? 'admin-create-preset'
       : 'admin-password-change';
     identity = session;
+  } else if (url.pathname === '/api/admin/office/unlock') {
+    limiter = env.AUTH_RATE_LIMITER;
+    scope = 'office-unlock';
+    identity = 'owner';
+  } else if (url.pathname === '/api/public/desk-device') {
+    limiter = env.PUBLIC_BOOKING_RATE_LIMITER;
+    scope = 'desk-device';
+    identity = 'handoff';
   } else if (url.pathname === '/api/admin/delete') {
     const session = cookieValue(request, SESSION_COOKIE);
     if (!session) return null;

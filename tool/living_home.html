@@ -148,6 +148,7 @@
 @media(max-width:345px){.footer .right{gap:7px}.footer .contacts{gap:2px}.footer .contact-icon{width:42px;height:44px}}
 @media(prefers-reduced-motion:reduce){.contact-icon{transition:none}}
 </style>
+<script defer src="/client_device.js"></script>
 </head>
 <body>
 <header class="header">
@@ -206,6 +207,10 @@
                 <input id="desk-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="Phone number" aria-label="Phone number" maxlength="32" aria-describedby="desk-message">
                 <button class="cta" type="submit" aria-label="Book by phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
               </form>
+              <label style="display:flex;align-items:center;gap:6px;color:#aaa;font-size:12px;margin-top:12px">
+                <input id="desk-device" type="checkbox" style="accent-color:white;margin:0">
+                <span id="desk-device-copy"></span>
+              </label>
             </div>
             <div class="desk-receipt" hidden>
               <p role="status"></p>
@@ -681,6 +686,11 @@ mount('chair',makeChair(),-.67,.10,3.43,-.09);mount('cup',makeCup(),-.25,.34,4.3
     q('#desk-contact').hidden=!contact;
     q('#desk-social').hidden=contactLoaded&&!bot;
     q('#desk-telegram span').textContent=t.telegram;
+    q('#desk-device-copy').textContent=({en:'Share browser and screen details with Evil Space',ru:'Поделиться данными браузера и экрана с Evil Space',vi:'Chia sẻ thông tin trình duyệt và màn hình với Evil Space'})[lang];
+    const choice=q('#desk-device');
+    choice.disabled=Boolean(navigator.globalPrivacyControl||navigator.doNotTrack==='1');
+    choice.checked=!choice.disabled&&Boolean(window.evilDeviceAllowed?.());
+    choice.onchange=()=>window.evilDeviceChoice?.(choice.checked);
     const canOpen=contact&&bot&&!locked&&readyToBook;
     telegram.setAttribute('aria-disabled',String(!canOpen));
     if(canOpen)telegram.href='https://t.me/'+bot+'?start=book_'+selected.replaceAll('-','')+'_'+lang;

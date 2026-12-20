@@ -339,7 +339,7 @@ export async function markMenuOrderPaidByTelegram(env, orderId, telegramUserId, 
       SELECT a.email, atl.language
       FROM admin_telegram_links atl
       JOIN admins a ON a.id = atl.admin_id
-      WHERE atl.telegram_user_id = ? AND a.status = 'approved'
+      WHERE atl.telegram_user_id = ? AND a.status = 'approved' AND a.must_change_password=0 AND instr(','||a.office_roles||',',',desk,')>0
       LIMIT 1
     `)
     .bind(userId)
@@ -608,7 +608,7 @@ export async function authenticatedAdmin(request, env) {
       FROM admin_sessions s
       JOIN admins a ON a.id = s.admin_id
       WHERE s.token_hash = ? AND s.expires_at > ? AND a.status = 'approved'
-        AND a.must_change_password = 0
+        AND a.must_change_password = 0 AND (s.owner_until>unixepoch() OR instr(','||a.office_roles||',',',desk,')>0)
       LIMIT 1
     `)
     .bind(tokenHash, now)

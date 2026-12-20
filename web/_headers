@@ -51,3 +51,19 @@
 /living-home.html
   Cache-Control: no-store, max-age=0
   X-Robots-Tag: noindex, nofollow, noarchive
+
+/office
+  Cache-Control: private, no-store
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'
+
+/office.js
+  ! Cache-Control
+  Cache-Control: no-store
+
+/office.css
+  Cache-Control: no-store
+
+/client_device.js
+  ! Cache-Control
+  Cache-Control: no-store

@@ -6,7 +6,8 @@ export async function notifyAdminsCartOrder(env, order, telegramApi = telegramRe
       SELECT atl.telegram_chat_id, atl.language
       FROM admin_telegram_links atl
       JOIN admins a ON a.id = atl.admin_id
-      WHERE a.status = 'approved'
+      WHERE a.status = 'approved' AND a.must_change_password=0
+        AND atl.telegram_chat_id=atl.telegram_user_id AND instr(','||a.office_roles||',',',desk,')>0
         AND atl.notifications_enabled = 1
         AND atl.purchase_notifications = 1
     `)
@@ -61,7 +62,8 @@ export async function notifyAdminsMenuOrder(env, order, telegramApi = telegramRe
       SELECT atl.telegram_chat_id, atl.language
       FROM admin_telegram_links atl
       JOIN admins a ON a.id = atl.admin_id
-      WHERE a.status = 'approved'
+      WHERE a.status = 'approved' AND a.must_change_password=0
+        AND atl.telegram_chat_id=atl.telegram_user_id AND instr(','||a.office_roles||',',',desk,')>0
         AND atl.notifications_enabled = 1
         AND atl.purchase_notifications = 1
     `)
@@ -174,7 +176,8 @@ export async function syncTelegramMenuOrderPaid(
         SELECT atl.telegram_chat_id, atl.language
         FROM admin_telegram_links atl
         JOIN admins a ON a.id = atl.admin_id
-        WHERE a.status = 'approved'
+        WHERE a.status = 'approved' AND a.must_change_password=0
+        AND atl.telegram_chat_id=atl.telegram_user_id AND instr(','||a.office_roles||',',',desk,')>0
           AND atl.notifications_enabled = 1
           AND atl.purchase_notifications = 1
       `)

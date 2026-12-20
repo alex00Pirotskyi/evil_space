@@ -2,6 +2,9 @@ name = "evil-space"
 main = "worker/secure_entry.js"
 compatibility_date = "2026-08-29"
 
+[triggers]
+crons = ["*/5 * * * *"]
+
 [assets]
 directory = "./build/web"
 binding = "ASSETS"

@@ -1,3 +1,4 @@
+import {sanitizeDeviceProfile} from './customer_account.js';
 import legacyWorker from './index.js';
 import {
   createCustomerTelegramLink,
@@ -268,7 +269,7 @@ async function handlePublicBooking(request, env, ctx) {
     .prepare(`
       SELECT
         COALESCE((SELECT total_desks FROM site_state WHERE id = 1), 10) AS total,
-        (SELECT COUNT(*) FROM visits WHERE created_at >= ? AND created_at < ?) AS occupied
+        (SELECT COUNT(*) FROM visits WHERE office_sale_only=0 AND deleted_at IS NULL AND created_at >= ? AND created_at < ?) AS occupied
     `)
     .bind(serviceDay, serviceEnd)
     .first();
@@ -293,7 +294,7 @@ async function handlePublicBooking(request, env, ctx) {
   // Preserve an existing customer's name. Neither names nor phone numbers
   // are returned by the public booking API.
   if (phoneOnly) {
-    const customer = await env.evil_space.prepare('SELECT name FROM customers WHERE phone = ? LIMIT 1')
+    const customer = await env.evil_space.prepare('SELECT min(name) name FROM customers WHERE phone = ? AND archived_at IS NULL HAVING count(*)=1')
       .bind(contactValue).first();
     name = cleanText(customer?.name, MAX_NAME_LENGTH) || `Guest · ${contactValue.slice(-4)}`;
   }
@@ -322,6 +323,13 @@ async function handlePublicBooking(request, env, ctx) {
     await acceptBooking(env, created.id);
   } catch (error) {
     return jsonError(error.message || 'Could not reserve a desk.', error.status || 500);
+  }
+
+  const device = sanitizeDeviceProfile(body.device);
+  if (device) {
+    // Never let browser diagnostics prevent an accepted reservation.
+    await env.evil_space.prepare('INSERT INTO booking_devices(booking_id,info_json,at) VALUES(?,?,?)')
+      .bind(created.id, JSON.stringify(device), now).run().catch(() => null);
   }
 
   let telegramLinkUrl = null;

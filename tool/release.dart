@@ -129,6 +129,7 @@ Future<void> main(List<String> args) async {
     _wranglerArgs(['deploy', '--dry-run', '--outdir', deployCheck.path]),
   );
 
+  await _verifyRecoveryPoint();
   await _run(
     'npx',
     _wranglerArgs([
@@ -145,6 +146,30 @@ Future<void> main(List<String> args) async {
 
   stdout.writeln('');
   stdout.writeln('EVIL SPACE DEPLOYED SUCCESSFULLY.');
+}
+
+// Require a retrievable recovery point before changing live schema. Log its
+// time, never customer data or the contents of the database.
+Future<void> _verifyRecoveryPoint() async {
+  final timestamp = DateTime.now().toUtc().subtract(const Duration(seconds: 10))
+      .toIso8601String();
+  final response = await Process.run(
+    'npx',
+    _wranglerArgs([
+      'd1', 'time-travel', 'info', 'evil-space', '--json',
+      '--timestamp', timestamp,
+    ]),
+    runInShell: Platform.isWindows,
+  );
+  if (response.exitCode != 0) {
+    stderr.write(response.stderr);
+    _die('Cannot verify the pre-migration D1 recovery point.');
+  }
+  final data = jsonDecode(response.stdout.toString());
+  if (data is! Map || (data['bookmark'] ?? '').toString().isEmpty) {
+    _die('No recovery bookmark returned by D1.');
+  }
+  stdout.writeln('D1 pre-migration recovery point verified at $timestamp');
 }
 
 Future<void> _verifyFlutterVersion() async {
