@@ -1,15 +1,18 @@
+import { isLegacyRef, legacyContacts, legacyProfile } from './office_legacy.js';
+import { contactCoverage } from './office_coverage.js';
 import { check, id, number, str, oneOf, day, date, sqlDay, DAY, monthEnd, result } from './office_common.js';
 import { benefit } from './office_inventory.js';
 import { resolvePricing } from './pricing.js';
 
 const key = (x) => number(x, -1e10);
 const norm = (v) =>
-  v
+  String(v ?? '')
+    .trim()
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replaceAll('đ', 'd')
-    .replace(/^https?:\/\/(www\.)?(t\.me|telegram\.me)\//, '')
+    .replace(/^(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me)\/([^/?#]+).*$/, '$1')
     .replace(/^@/, '')
     .trim();
 const phone = (v) =>
@@ -18,15 +21,16 @@ const phone = (v) =>
     .replace(/^00/, '')
     .replace(/^0(?=\d{8,10}$)/, '84');
 async function directory(d, b) {
-  const term = norm(str(b.q)),
-    digits = phone(term),
+  const raw = str(b.q, 200),
+    term = norm(raw),
+    digits = /^[+\d\s().-]+$/.test(raw) ? phone(raw) : '',
     filter = b.filter || 'all';
   const cursor = number(b.offset || 0),
     size = b.export ? 500 : 50;
   if (b.export) d.need('owner');
   // Pull observations separately so an unassigned phone or previous username
   // remains visible even when the client has several other contact channels.
-  const [rows, contacts, separate] = await Promise.all([
+  const [rows, contacts, separate, possible] = await Promise.all([
     d.rows(
       `WITH terms AS (SELECT client,max(expires_at) until FROM office_members
       WHERE starts_at<=? AND expires_at>? AND cancelled_at IS NULL GROUP BY client),
@@ -39,15 +43,26 @@ async function directory(d, b) {
     ),
     d.rows('SELECT DISTINCT client,kind,value FROM office_contacts'),
     d.rows('SELECT first_id,second_id FROM office_distinct_clients'),
+    legacyContacts(d),
   ]);
+  const legacy = new Map(
+    possible.filter((c) => isLegacyRef(c.client)).map((c) => [c.client, legacyProfile(c)]),
+  );
+  rows.push(...legacy.values());
   const byId = new Map(rows.map((p) => [p.id, Object.assign(p, { channels: [], duplicates: new Set() })]));
   const seen = new Map(),
     resolved = new Set(separate.map((r) => r.first_id + ':' + r.second_id));
   const distinct = (a, b) => resolved.has(Math.min(a, b) + ':' + Math.max(a, b));
-  for (const c of contacts) {
+  for (const c of [...contacts, ...possible]) {
     const p = byId.get(c.client);
     if (!p) continue;
-    p.channels.push(c.value);
+    if (c.possible && p.channels.some((r) => r.kind === c.kind && norm(r.value) === norm(c.value))) continue;
+    p.channels.push(c);
+    if (c.possible) {
+      p.possible ||= c.value;
+      continue;
+    }
+    if (c.kind === 'telegram_id' && !p.telegramId) p.telegramId = c.value;
     if (c.kind === 'telegram' && !p.telegram) p.telegram = c.value;
     if (c.kind === 'phone' && !p.phone) p.phone = c.value;
     if (!['phone', 'telegram', 'telegram_id', 'email'].includes(c.kind)) continue;
@@ -64,22 +79,30 @@ async function directory(d, b) {
     seen.set(k, others);
   }
   const found = rows.filter((p) => {
-    if (filter === 'archive' ? !p.archived_at : !!p.archived_at) return false;
+    if (filter === 'archive' ? !p.archived_at : p.archived_at && !(term && filter === 'all')) return false;
     if (
       (filter === 'active' && !p.until) ||
-      (filter === 'review' && p.id > 0 && !p.duplicates.size) ||
-      (filter === 'missing' && (p.phone || p.telegram)) ||
+      (filter === 'review' && p.id > 0 && !p.duplicates.size && !p.possible) ||
+      (filter === 'missing' && (p.phone || p.telegram || p.telegramId || p.contact_other)) ||
       (filter === 'new' && p.created_at < d.today - 6 * DAY) ||
       (filter === 'returning' && !(p.times > 1))
     )
       return false;
-    return (
-      !term ||
-      String(p.id) === term.replace(/^#/, '') ||
-      norm(p.name).includes(term) ||
-      p.channels.some((t) => norm(t).includes(term) || (digits.length >= 3 && phone(t).includes(digits)))
+    if (!term) return true;
+    const match = p.channels.find(
+      (c) =>
+        norm(c.value).includes(term) ||
+        (digits.length >= 3 &&
+          ['phone', 'other', 'telegram', 'name'].includes(c.kind) &&
+          phone(c.value).includes(digits)),
     );
+    if (match) {
+      p.match = match.value;
+      p.possibleMatch = !!match.possible;
+    }
+    return !!match || String(p.id) === term.replace(/^#/, '') || norm(p.name).includes(term);
   });
+  if (term) found.sort((a, b) => Number(!!a.archived_at) - Number(!!b.archived_at));
   if (b.export) await d.audit('export.clients', cursor, { rows: found.length }).run();
   return {
     total: found.length,
@@ -88,12 +111,39 @@ async function directory(d, b) {
     rows: found.slice(cursor, cursor + size).map(({ duplicates, channels, ...p }) => ({
       ...p,
       duplicates: [...duplicates],
-      ...(b.export ? { contacts: channels.join(' / ') } : {}),
+      ...(b.export
+        ? {
+            contacts: channels
+              .filter((c) => !c.possible)
+              .map((c) => c.value)
+              .join(' / '),
+            possibleContacts: channels
+              .filter((c) => c.possible)
+              .map((c) => c.value)
+              .join(' / '),
+          }
+        : {}),
     })),
   };
 }
 
 async function profile(d, b) {
+  if (isLegacyRef(b.id)) {
+    const contacts = await legacyContacts(d, b.id);
+    check(contacts.length, 'Record not found', 404);
+    return {
+      p: legacyProfile(contacts[0]),
+      contacts,
+      bookings: [],
+      passes: [],
+      visits: [],
+      sales: [],
+      links: [],
+      devices: [],
+      gifts: [],
+      eligible: null,
+    };
+  }
   const client = key(b.id);
   const p = await d.get('SELECT * FROM office_profiles WHERE id=?', client);
   check(p, 'Client not found', 404);
@@ -104,7 +154,7 @@ async function profile(d, b) {
     );
   const sourceIds = '(SELECT source FROM client_links WHERE target=? UNION SELECT ?)';
   const refs = [client, client];
-  const [contacts, bookings, passes, visits, sales, links, devices, gifts] = await Promise.all([
+  const [contacts, bookings, passes, visits, sales, links, devices, gifts, possible] = await Promise.all([
     d.rows('SELECT * FROM office_contacts WHERE client=? ORDER BY verified DESC,at DESC', client),
     d.rows(
       `SELECT b.id,b.name,b.status,b.service_day,b.contact_type,b.contact_value,b.created_at FROM booking_requests b
@@ -145,7 +195,11 @@ async function profile(d, b) {
       LEFT JOIN gift_tags t ON t.line=u.line WHERE u.free=1 AND coalesce(t.client,u.client) IN ${sourceIds} ORDER BY u.at DESC`,
       ...refs,
     ),
+    legacyContacts(d, client),
   ]);
+  contacts.push(
+    ...possible.filter((c) => !contacts.some((r) => r.kind === c.kind && norm(r.value) === norm(c.value))),
+  );
   const groups = new Map();
   for (const r of devices) {
     const { deviceId, referrer, ...data } = result(r.info_json);
@@ -507,20 +561,7 @@ export async function people(d, action, b) {
   switch (action) {
     case 'coverage': {
       d.need('owner');
-      const counts = await d.get(`SELECT
-        (SELECT count(*) FROM customers) clients,
-        (SELECT count(*) FROM booking_requests WHERE length(trim(contact_value))>0) bookings,
-        (SELECT count(*) FROM office_contacts WHERE origin LIKE 'booking #%') retained,
-        (SELECT count(*) FROM office_profiles p WHERE p.id<0 AND NOT EXISTS(SELECT 1 FROM client_links l WHERE l.source=p.id)) unresolved,
-        (SELECT count(*) FROM customer_telegram_links) telegram,
-        (SELECT count(*) FROM customer_identities) identities,
-        (SELECT count(*) FROM contact_history) former,
-        (SELECT count(*) FROM client_links) linked,
-        (SELECT count(*) FROM memberships WHERE customer_id IS NULL) orphanTerms,
-        (SELECT count(*) FROM office_sales a LEFT JOIN office_sale_links g ON g.source=a.source WHERE a.client IS NULL AND g.client IS NULL) anonymousSales,
-        (SELECT count(*) FROM customer_devices) accountDevices,
-        (SELECT count(*) FROM booking_devices) bookingDevices`);
-      return { counts };
+      return contactCoverage(d);
     }
     case 'clients':
       return directory(d, b);
@@ -565,8 +606,9 @@ export async function people(d, action, b) {
     case 'today': {
       const [bookings, arrivals, pending, space] = await Promise.all([
         d.rows(
-          `SELECT b.id,b.name,b.service_day,b.status,b.contact_value,coalesce(l.target,b.customer_id,-b.id) client FROM booking_requests b
-         LEFT JOIN client_links l ON l.source=coalesce(b.customer_id,-b.id) WHERE service_day BETWEEN ? AND ? AND status IN ('accepted','new') ORDER BY service_day,created_at`,
+          `SELECT b.id,b.name,b.service_day,b.status,b.contact_value,coalesce(l.target,c.id,-b.id) client FROM booking_requests b
+         LEFT JOIN customers c ON c.id=b.customer_id LEFT JOIN client_links l ON l.source=coalesce(c.id,-b.id)
+         WHERE b.service_day BETWEEN ? AND ? AND b.status IN ('accepted','new') ORDER BY b.service_day,b.created_at`,
           d.today,
           d.today + DAY,
         ),
