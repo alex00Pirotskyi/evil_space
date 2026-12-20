@@ -196,6 +196,14 @@ export function inventoryPage({
         async (v, el) => {
           const name = v.name.trim().replace(/\s+/g, ' ');
           if (busy || !name) return;
+          if ([...data.byId.values()].some((i) => text(label(i)) === text(name))) {
+            el.querySelector('.inv-error').textContent = tr(
+              'Такой товар уже есть',
+              'This item already exists',
+            );
+            el.elements.name.focus();
+            return;
+          }
           const version = generation();
           busy = true;
           el.inert = true;
@@ -290,9 +298,9 @@ export function inventoryPage({
     const used = [...changes.values()].filter((c) => c.change < 0);
     const fields = added
       .map(
-        (c) => `<label class="inv-price-row">
+        (c, index) => `<label class="inv-price-row">
       <span>${esc(c.name)} <b>× ${c.change}</b></span>
-      <input name="p${c.item}" type="text" inputmode="numeric" autocomplete="off" placeholder="0 ₫" maxlength="14" required value="${esc(c.price)}">
+      <input name="p${c.item}" type="text" inputmode="numeric" enterkeyhint="${index + 1 < added.length ? 'next' : 'done'}" autocomplete="off" placeholder="0 ₫" maxlength="14" required value="${esc(c.price)}">
     </label>`,
       )
       .join('');
@@ -316,11 +324,16 @@ export function inventoryPage({
       if (warnings) {
         confirm = true;
         const warning = warnings
-          .map((w) =>
-            w
-              .replace('Цена +30%', tr('Цена +30%', 'Price +30%'))
-              .replace('Повтор ·', tr('Повтор ·', 'Possible duplicate ·')),
-          )
+          .map((w) => {
+            const [kind, ...rest] = w.split(' · ');
+            const reason =
+              kind === 'Цена +30%'
+                ? tr('Цена выросла на 30% или больше', 'Price up 30% or more')
+                : kind === 'Повтор'
+                  ? tr('Возможный повтор', 'Possible duplicate')
+                  : kind;
+            return rest.length ? reason + ' · ' + label({ name: rest.join(' · ') }) : reason;
+          })
           .join('\n');
         const message = el.querySelector('.inv-error');
         message.textContent = warning;
@@ -340,6 +353,13 @@ export function inventoryPage({
       ),
     );
     const el = dialog.querySelector('form');
+    el.onkeydown = (ev) => {
+      if (ev.key !== 'Enter' || ev.isComposing || ev.target.tagName !== 'INPUT') return;
+      const next = ev.target.closest('.inv-price-row').nextElementSibling;
+      if (!next) return;
+      ev.preventDefault();
+      next.querySelector('input').focus();
+    };
     el.oninput = () => {
       confirm = false;
       el.querySelector('.inv-error').textContent = '';
@@ -405,6 +425,7 @@ export function inventoryPage({
         ),
       );
     }
+    for (const c of changes.values()) c.name = label(data.byId.get(c.item));
     const list = listing();
     const rows = list ? response.open.map((r) => data.byId.get(r.item)).filter(Boolean) : items;
     const title = top(
