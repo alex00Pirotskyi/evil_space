@@ -503,136 +503,101 @@ function secondStockUser({ db, request }) {
   };
 }
 
-test('evening picks survive midnight and the other shift can pay once without a receipt form', async (t) => {
+const missingIds = async (call) =>
+  (await call('inventory-items')).items.filter((i) => i.onHand === 0).map((i) => i.id);
+
+test('zero stock follows counts, deliveries and use across shifts without a saved list', async (t) => {
   let now = Date.parse('2026-12-21T15:00:00Z');
   t.mock.method(Date, 'now', () => now);
-  const env = fixture(),
-    { call, request, db, unlock } = env,
-    other = secondStockUser(env);
-  await call('counts', { lines: [{ item: 1, qty: 3 }] });
-  const publish = { lines: [{ item: 5 }, { item: 1, qty: 2 }], nonce: 'evening' };
-  await call('shopping-add', publish);
-  await call('shopping-add', publish);
-  await call('shopping-add', { lines: [{ item: 1 }], nonce: 'other-list' });
-  assert.equal(db.prepare('SELECT count(*) n FROM stock_receipts').get().n, 0);
-  assert.equal(db.prepare('SELECT count(*) n FROM stock_counts').get().n, 1);
+  const f = fixture(),
+    { call, db, unlock } = f,
+    other = secondStockUser(f);
+  await call('counts', { lines: [{ item: 1, qty: 1 }] });
+  assert.ok(!(await missingIds(call)).includes(1));
+  await call('inventory-save', { lines: [{ item: 1, before: 1, change: -1 }], nonce: 'evening' });
   now += 10 * 3600000;
-  const before = await other('shopping');
-  assert.deepEqual(
-    before.open.map((i) => [i.item, i.qty]),
-    [
-      [5, 1],
-      [1, 2],
-    ],
-  );
-  assert.equal(before.items[0].price, undefined);
-  const buy = { id: before.open[1].id, amount: 90000, nonce: 'milk-morning' };
-  assert.equal((await other('shopping-buy', buy)).state, 'approved');
-  assert.equal((await other('shopping-buy', buy)).state, 'approved');
-  assert.equal((await request('shopping-buy', { ...buy, nonce: 'stale' })).status, 409);
-  assert.equal((await request('shopping-remove', { id: buy.id, nonce: 'remove' })).status, 409);
-  const after = await call('shopping');
-  assert.deepEqual(
-    after.open.map((i) => i.item),
-    [5],
-  );
-  assert.equal(after.bought[0].amount, null);
-  assert.equal((await other('shopping')).bought[0].amount, 90000);
-  const milk = (await call('stock')).items.find((i) => i.id === 1);
-  assert.equal(milk.remaining, 5);
-  assert.equal(milk.arrived, 2);
-  const r = db.prepare('SELECT * FROM stock_receipts').get();
-  assert.equal(r.origin, 'shopping');
-  assert.equal(r.actor, 'morning');
-  assert.equal(r.day, day());
+  assert.ok((await missingIds(other)).includes(1));
+  const buy = { nonce: 'morning', lines: [{ item: 1, before: 0, change: 2, unitPrice: 45000 }] };
+  await other('inventory-save', buy);
+  assert.ok(!(await missingIds(call)).includes(1));
+  assert.equal(db.prepare('SELECT count(*) n FROM stock_shopping').get().n, 0);
+  const receipt = db.prepare('SELECT * FROM stock_receipts').get();
+  assert.equal(receipt.actor, 'morning');
+  assert.equal(receipt.day, day());
+  assert.equal(receipt.origin, 'inventory');
+  assert.equal((await call('stock')).items.find((i) => i.id === 1).remaining, 2);
   await unlock();
-  assert.equal((await call('shopping')).bought[0].amount, 90000);
-  const finance = await call('finance');
-  assert.equal(finance.purchases, 90000);
-  assert.equal(finance.cashChange, -90000);
-  assert.equal(finance.missingReceipts, 1);
-  await call('shopping-remove', { id: after.open[0].id, nonce: 'no-pineapple' });
-  assert.equal((await call('shopping')).open.length, 0);
   assert.equal((await call('finance')).purchases, 90000);
-  await call('void-stock', { table: 'stock_receipts', id: r.id, reason: 'correction' });
-  assert.deepEqual(
-    (await call('shopping')).open.map((i) => i.item),
-    [1],
-  );
+  assert.equal((await call('finance')).missingReceipts, 1);
+  await call('void-stock', { table: 'stock_receipts', id: receipt.id, reason: 'Correction' });
   assert.equal((await call('finance')).purchases, 0);
-  assert.equal((await call('stock')).items.find((i) => i.id === 1).remaining, 3);
+  assert.ok((await missingIds(other)).includes(1));
 });
 
-test('list validation, access, same-day stock counts and purchase safeguards', async () => {
-  const { call, db, request, unlock } = fixture();
-  db.exec("UPDATE admins SET office_roles='desk'");
-  for (const op of ['shopping', 'shopping-add', 'shopping-remove', 'shopping-buy'])
-    assert.equal((await request(op)).status, 403);
-  db.exec("UPDATE admins SET office_roles='stock'");
-  for (const lines of [[], [{ item: 1, qty: 0 }], [{ item: 1 }, { item: 1 }], [{ item: 1 }, { item: 9000 }]])
-    assert.ok((await request('shopping-add', { lines, nonce: 'bad' })).status >= 400);
-  assert.equal((await call('shopping')).open.length, 0);
-  await call('shopping-add', { lines: [{ item: 1 }, { item: 5 }], nonce: 'list' });
-  const { open } = await call('shopping');
-  for (const amount of [0, -100, 1.2, 'invalid'])
-    assert.equal((await request('shopping-buy', { id: open[0].id, nonce: 'bad', amount })).status, 400);
+test('old requests cannot hide zero stock or force a purchase', async () => {
+  const { db, request, call } = fixture();
+  db.exec("INSERT INTO stock_shopping(item,qty,actor,at) VALUES(1,10,'old',1)");
+  await call('counts', { lines: [{ item: 1, qty: 1 }] });
+  const active = await missingIds(call);
+  assert.ok(!active.includes(1));
+  assert.ok(active.includes(5));
+  for (const op of ['shopping', 'inventory-list']) {
+    const old = await call(op, { nonce: 'stale' });
+    assert.deepEqual(
+      old.open.map((i) => i.item),
+      active,
+    );
+  }
+  for (const op of ['shopping-add', 'shopping-remove', 'shopping-buy'])
+    assert.equal((await request(op, { id: 1, amount: 45000, nonce: 'old' })).status, 410);
+  await call('inventory-save', { nonce: 'new', lines: [{ item: 1, before: 1, change: 1, amount: 45000 }] });
+  assert.equal(db.prepare('SELECT sum(amount) n FROM stock_lines').get().n, 45000);
+  assert.equal(db.prepare('SELECT count(*) n FROM stock_shopping WHERE receipt IS NULL').get().n, 1);
+  assert.ok(!(await missingIds(call)).includes(1));
+});
+
+test('each and total are equivalent and cannot be charged twice', async () => {
+  const { db, request, call, unlock } = fixture();
+  const milk = { item: 1, before: 0, change: 3 };
+  for (const fields of [
+    { unitPrice: 45000, amount: 135000 },
+    { unitPrice: 0 },
+    { unitPrice: -1 },
+    { unitPrice: 1.5 },
+    { unitPrice: '45000' },
+    { unitPrice: true },
+    { unitPrice: 5000000000 },
+    {},
+  ]) {
+    assert.equal(
+      (await request('inventory-save', { nonce: 'bad', lines: [{ ...milk, ...fields }] })).status,
+      400,
+    );
+  }
+  const save = (fields) => call('inventory-save', { nonce: 'milk', lines: [{ ...milk, ...fields }] });
+  await save({ unitPrice: 45000 });
+  assert.equal((await save({ amount: 135000 })).replayed, true);
+  assert.equal(db.prepare('SELECT sum(amount) n FROM stock_lines').get().n, 135000);
   assert.equal(
     (
-      await request('receive', {
-        nonce: 'direct',
-        supplier: 'market',
-        origin: 'shopping',
-        lines: [{ item: 1, qty: 1, amount: 45000 }],
+      await request('inventory-save', {
+        nonce: 'nocharge',
+        lines: [{ item: 1, before: 3, change: -1, unitPrice: 10 }],
       })
     ).status,
     400,
   );
-  await call('counts', { lines: [{ item: 1, qty: 2 }] });
-  const buy = {
-    id: open[0].id,
-    nonce: 'quick',
-    amount: 270000,
-    lines: [{ item: 5, qty: 2, amount: 2 }],
-    day: '2020-01-02',
-  };
-  assert.ok((await call('shopping-buy', buy)).warnings.length);
-  assert.equal((await call('shopping')).open.length, 2);
-  assert.equal((await call('shopping-buy', { ...buy, confirm: true })).state, 'pending');
-  assert.equal((await request('shopping-buy', { ...buy, confirm: true, amount: 100 })).status, 409);
-  const remaining = async () => (await call('stock')).items.find((i) => i.id === 1).remaining;
-  assert.equal(await remaining(), 3);
-  await call('counts', { lines: [{ item: 1, qty: 3 }] });
-  assert.equal(await remaining(), 3);
+  const duplicate = await call('inventory-save', {
+    nonce: 'repeat',
+    lines: [{ item: 1, before: 3, change: 3, amount: 135000 }],
+  });
+  assert.ok(duplicate.warnings.length);
   await unlock();
-  assert.equal((await call('finance')).purchases, 270000);
-  await call('approve', { id: 'quick', state: 'rejected', note: 'Wrong price' });
-  assert.equal((await request('approve', { id: 'quick', state: 'approved' })).status, 409);
-  assert.equal((await call('finance')).purchases, 0);
-  assert.equal((await call('shopping')).open.length, 2);
-  db.exec('UPDATE stock_items SET active=0 WHERE id=5');
-  assert.deepEqual(
-    (await call('shopping')).open.map((i) => i.item),
-    [1],
-  );
+  assert.equal((await call('finance')).purchases, 135000);
 });
 
-test('two staff buying the same line cannot post two receipts, even during a race', async () => {
-  const { db, call, request } = fixture();
-  await call('shopping-add', { nonce: 'evening', lines: [{ item: 5 }] });
-  const {
-    open: [row],
-  } = await call('shopping');
-  const buy = (nonce) => request('shopping-buy', { nonce, id: row.id, amount: 30000, confirm: true });
-  const responses = await Promise.all([buy('race1'), buy('race2')]);
-  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
-  assert.equal(db.prepare('SELECT count(*) n FROM stock_receipts').get().n, 1);
-  assert.equal(db.prepare('SELECT sum(amount) n FROM stock_lines').get().n, 30000);
-  assert.equal((await call('shopping')).open.length, 0);
-  assert.equal((await call('stock')).items.find((i) => i.id === 5).arrived, 1);
-});
-
-test('Telegram shopping shows the same outstanding items as the web', async () => {
-  const { env, call } = fixture();
+test('Telegram shows only active zero balances, irrespective of previous shopping requests', async () => {
+  const { env, call, db } = fixture();
   const admin = { id: 1, email: 'test', office_roles: 'stock', telegram_user_id: 22 };
   let output;
   const show = () =>
@@ -645,22 +610,42 @@ test('Telegram shopping shows the same outstanding items as the web', async () =
         output = msg;
       },
     );
-  await call('shopping-add', { nonce: 'pine', lines: [{ item: 5, qty: 2 }] });
+  db.exec('UPDATE stock_items SET active=0 WHERE id NOT IN (1,5)');
   await show();
-  assert.match(output, /Ананас × 2/);
-  assert.doesNotMatch(output, /Молоко/);
-  await call('shopping-buy', { id: (await call('shopping')).open[0].id, amount: 60000, nonce: 'buy-pine' });
+  assert.equal(output, 'Нет в наличии\n• Молоко Далат\n• Ананас');
+  await call('inventory-save', {
+    nonce: 'milk',
+    lines: [{ item: 1, before: 0, change: 3, unitPrice: 45000 }],
+  });
   await show();
-  assert.match(output, /Список покупок пуст/);
+  assert.equal(output, 'Нет в наличии\n• Ананас');
+  await call('counts', { lines: [{ item: 5, qty: 0.5 }] });
+  await show();
+  assert.equal(output, 'Всё в наличии');
+  await call('inventory-save', { nonce: 'finish', lines: [{ item: 1, before: 3, change: -3 }] });
+  await show();
+  assert.equal(output, 'Нет в наличии\n• Молоко Далат');
+  await call('inventory-new', { nonce: 'new', name: 'Tea & fruit' });
+  await show();
+  assert.equal(output, 'Нет в наличии\n• Молоко Далат\n• Tea & fruit');
 });
 
 test('uncounted items start at zero and staff can add a name without owner settings or a price', async () => {
   const { call, db, request } = fixture();
   db.exec("UPDATE admins SET office_roles='desk'");
-  for (const op of ['inventory-new', 'inventory-list', 'inventory-save'])
+  for (const op of [
+    'inventory-new',
+    'inventory-items',
+    'inventory-list',
+    'inventory-save',
+    'shopping',
+    'shopping-add',
+    'shopping-remove',
+    'shopping-buy',
+  ])
     assert.equal((await request(op)).status, 403);
   db.exec("UPDATE admins SET office_roles='stock'");
-  const start = await call('shopping');
+  const start = await call('inventory-items');
   assert.equal(start.items.length, 22);
   assert.ok(start.items.every((i) => i.onHand === 0));
   const add = {
@@ -678,23 +663,15 @@ test('uncounted items start at zero and staff can add a name without owner setti
   for (const name of ['matcha tea', 'МОЛОКО ДАЛАТ'])
     assert.equal((await request('inventory-new', { nonce: 'copy', name })).status, 409);
   assert.equal((await request('inventory-new', { nonce: 'blank', name: '  ' })).status, 400);
-  await call('inventory-list', { nonce: 'everything', lines: [{ item: 1 }] });
-  const first = await call('shopping');
-  assert.equal(first.open.length, 23);
-  assert.equal(first.items.find((i) => i.id === tea.id).onHand, 0);
+  const first = await missingIds(call);
+  assert.equal(first.length, 23);
+  assert.ok(first.includes(tea.id));
   await call('counts', { lines: [{ item: 1, qty: 0.5 }] });
   db.exec('UPDATE stock_items SET active=0 WHERE id=5');
-  for (const nonce of ['again', 'again', 'refresh']) await call('inventory-list', { nonce });
-  const next = await call('shopping');
-  assert.deepEqual(
-    next.open.map((i) => i.item).sort(),
-    next.items
-      .filter((i) => i.onHand === 0)
-      .map((i) => i.id)
-      .sort(),
-  );
-  assert.equal(next.open.length, 21);
-  assert.equal(next.open.find((i) => i.item === tea.id).id, first.open.find((i) => i.item === tea.id).id);
+  const next = await missingIds(call);
+  assert.equal(next.length, 21);
+  assert.ok(next.includes(tea.id));
+  assert.ok(!next.includes(1) && !next.includes(5));
   assert.equal(db.prepare('SELECT count(*) n FROM stock_lines').get().n, 0);
   assert.equal(db.prepare('SELECT count(*) n FROM stock_counts').get().n, 1);
 });
@@ -703,26 +680,24 @@ test('two shifts share the zero list, add several products once and use packs wi
   const f = fixture(),
     { call, request, db, unlock } = f,
     other = secondStockUser(f);
-  await call('inventory-list', { nonce: 'evening' });
-  const { open } = await other('shopping');
-  const row = (item, change, amount) => ({
-    item,
-    before: 0,
-    change,
-    amount,
-    request: open.find((r) => r.item === item).id,
-  });
-  const lines = [row(1, 3, 135000), row(5, 2, 60000)];
+  assert.equal((await missingIds(other)).length, 22);
+  const lines = [
+    { item: 1, before: 0, change: 3, unitPrice: 45000 },
+    { item: 5, before: 0, change: 2, amount: 60000 },
+  ];
   const purchase = { nonce: 'morning', lines };
   assert.equal((await other('inventory-save', purchase)).state, 'approved');
   assert.equal((await other('inventory-save', purchase)).replayed, true);
   const balance = async () =>
-    (await call('shopping')).items.filter((i) => [1, 5].includes(i.id)).map((i) => i.onHand);
+    (await call('inventory-items')).items.filter((i) => [1, 5].includes(i.id)).map((i) => i.onHand);
   assert.deepEqual(await balance(), [3, 2]);
-  assert.equal((await call('shopping')).open.length, 20);
-  assert.ok((await call('shopping')).bought.every((r) => r.amount === null));
+  assert.equal((await missingIds(call)).length, 20);
+  assert.deepEqual(Object.keys((await call('inventory-items')).items[0]).sort(), ['id', 'name', 'onHand']);
   assert.deepEqual(
-    (await other('shopping')).bought.map((r) => r.amount).sort((a, b) => a - b),
+    db
+      .prepare('SELECT amount FROM stock_lines ORDER BY amount')
+      .all()
+      .map((i) => i.amount),
     [60000, 135000],
   );
   await unlock();
@@ -742,20 +717,18 @@ test('two shifts share the zero list, add several products once and use packs wi
   assert.equal(finance.purchases, 195000);
   assert.equal(finance.cashChange, -195000);
   await call('inventory-save', { nonce: 'finish', lines: [{ item: 5, before: 2, change: -2 }] });
-  await call('inventory-list', { nonce: 'tonight' });
-  const fresh = await call('shopping');
-  assert.equal(fresh.open.length, 21);
-  assert.ok(fresh.open.some((i) => i.item === 5));
-  assert.ok(!fresh.open.some((i) => i.item === 1));
+  const fresh = await missingIds(other);
+  assert.equal(fresh.length, 21);
+  assert.ok(fresh.includes(5));
+  assert.ok(!fresh.includes(1));
   await call('void-stock', { table: 'stock_receipts', id: 'inv:morning:1', reason: 'Wrong milk receipt' });
   assert.deepEqual(await balance(), [0, 0]);
   assert.equal((await call('finance')).purchases, 60000);
-  const reopened = (await call('shopping')).open.find((i) => i.item === 1);
-  await call('inventory-save', { nonce: 'corrected', lines: [{ ...lines[0], request: reopened.id }] });
+  await call('inventory-save', { nonce: 'corrected', lines: [lines[0]] });
   assert.deepEqual(await balance(), [3, 0]);
 });
 
-test('a batch requires one valid price per purchase, current quantities, and a matching list', async () => {
+test('a batch requires one valid price per purchase, current quantities and an atomic commit', async () => {
   const { call, request, db } = fixture();
   const milk = { item: 1, before: 0, change: 3, amount: 135000 };
   const fruit = { item: 5, before: 0, change: 2, amount: 60000 };
@@ -771,10 +744,8 @@ test('a batch requires one valid price per purchase, current quantities, and a m
   assert.equal((await save([{ item: 1, before: 2, change: -0.0001 }])).status, 400);
   assert.equal((await save([{ item: 1, before: 2, change: -1, amount: 10 }])).status, 400);
   assert.equal((await save([milk, { ...fruit, before: 1 }])).status, 409);
-  await call('shopping-add', { nonce: 'list-changed', lines: [{ item: 5 }] });
-  assert.equal((await save([milk, fruit])).status, 409);
   assert.equal(db.prepare('SELECT count(*) n FROM stock_receipts').get().n, 0);
-  const both = [milk, { ...fruit, request: (await call('shopping')).open[0].id }];
+  const both = [milk, fruit];
   db.exec(
     "CREATE TRIGGER interrupt_purchase BEFORE INSERT ON stock_lines WHEN NEW.item=5 BEGIN SELECT RAISE(ABORT,'test constraint'); END",
   );
@@ -785,7 +756,7 @@ test('a batch requires one valid price per purchase, current quantities, and a m
   const responses = await Promise.all([save(both, 'race-a'), save(both, 'race-b')]);
   assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
   assert.equal(db.prepare('SELECT sum(amount) n FROM stock_lines').get().n, 195000);
-  assert.equal((await call('shopping')).open.length, 0);
+  assert.equal((await missingIds(call)).length, 20);
 });
 
 test('same-second counts, waste and mixed pack changes are applied once with no list required', async (t) => {
@@ -793,7 +764,7 @@ test('same-second counts, waste and mixed pack changes are applied once with no 
   t.mock.method(Date, 'now', () => now);
   const { call, unlock } = fixture();
   const balance = async () =>
-    (await call('shopping')).items.filter((i) => [1, 5].includes(i.id)).map((i) => i.onHand);
+    (await call('inventory-items')).items.filter((i) => [1, 5].includes(i.id)).map((i) => i.onHand);
   const save = (nonce, lines) => call('inventory-save', { lines, nonce });
   await save('direct', [{ item: 1, before: 0, change: 3, amount: 135000 }]);
   await save('mix', [
@@ -824,12 +795,12 @@ test('price checks apply to the whole batch before saving any changes', async ()
     ],
   };
   assert.ok((await call('inventory-save', payload)).warnings.length);
-  assert.equal((await call('shopping')).bought.length, 0);
+  assert.equal((await missingIds(call)).length, 22);
   assert.equal((await call('inventory-save', { ...payload, confirm: true })).state, 'pending');
   assert.equal((await request('inventory-save', { ...payload, lines: payload.lines.slice(1) })).status, 409);
   await unlock();
   assert.equal((await call('finance')).purchases, 300000);
   await call('approve', { id: 'inv:costly:1', state: 'rejected', note: 'Error' });
   assert.equal((await call('finance')).purchases, 30000);
-  assert.equal((await call('shopping')).items.find((i) => i.id === 1).onHand, 0);
+  assert.equal((await call('inventory-items')).items.find((i) => i.id === 1).onHand, 0);
 });

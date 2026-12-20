@@ -1,5 +1,5 @@
 import { dbFor, date, DAY, result, config, weekDay, calendarMonth, sqlDay } from './office_common.js';
-import { openShopping } from './office_shopping.js';
+import { inventoryItems, missingItems } from './office_shopping.js';
 import { inventory, menuVariants } from './office_inventory.js';
 import { finance } from './office_reports.js';
 
@@ -8,7 +8,7 @@ const open = (text, tab = 'inventory') => ({ text, url: 'https://evils.space/adm
 const keyboard = {
   inline_keyboard: [
     [catalogButton('Закупка', 'receive'), catalogButton('Остатки', 'counts')],
-    [catalogButton('Списание', 'waste'), catalogButton('Что купить', 'plan')],
+    [catalogButton('Списание', 'waste'), catalogButton('Нет в наличии', 'plan')],
     [catalogButton('Бесплатный напиток', 'gift'), catalogButton('Мои записи', 'mine')],
     [open('Склад в админке')],
   ],
@@ -30,10 +30,11 @@ async function attachment(env, api, photos) {
   for (let n = 0; n < bytes.length; n += 8192) binary += String.fromCharCode(...bytes.subarray(n, n + 8192));
   return 'data:image/jpeg;base64,' + btoa(binary);
 }
-async function shopping(d) {
-  const open = await openShopping(d);
-  if (open.length) return ['Список покупок', ...open.map((i) => '• ' + i.name + ' × ' + i.qty)].join('\n');
-  return 'Список покупок пуст';
+async function outOfStock(d) {
+  const missing = missingItems(await inventoryItems(d));
+  return missing.length
+    ? ['Нет в наличии', ...missing.map((i) => '• ' + i.name)].join('\n')
+    : 'Всё в наличии';
 }
 
 export async function stockChat(env, admin, message, command, send, telegram) {
@@ -67,7 +68,7 @@ export async function stockChat(env, admin, message, command, send, telegram) {
       }
       await clear();
       if (action === 'menu') return say('Склад · выберите действие');
-      if (action === 'plan') return say(await shopping(d));
+      if (action === 'plan') return say(await outOfStock(d));
       if (action === 'mine') {
         const history = await d.rows(
           `SELECT action,entity,at FROM office_audit WHERE actor=? AND at>=? AND
@@ -289,7 +290,7 @@ export async function runOffice(env, clock) {
   if (k.endsWith('-01'))
     await task('monthly', settings.reportTime || '09:00', () => summary('Месяц', calendarMonth(t - 1), t));
   if (weekday === 0 || weekday === 6) return;
-  await task('buy', settings.morning || '08:00', async () => ['Что купить', await shopping(d), 'buyer']);
+  await task('buy', settings.morning || '08:00', async () => ['Склад', await outOfStock(d), 'buyer']);
   await task('close', settings.reminder || '22:45', async () => {
     const row = await d.get(
       'SELECT count(*) n FROM stock_items i WHERE active=1 AND nightly=1 AND NOT EXISTS(SELECT 1 FROM stock_counts c WHERE c.day=? AND c.item=i.id AND void_at IS NULL)',
@@ -299,7 +300,7 @@ export async function runOffice(env, clock) {
   });
   await task('daily', settings.evening || '23:00', async () => {
     const report = await summary('Итоги дня', t, t + DAY);
-    report[1] += '\n\n' + (await shopping(d));
+    report[1] += '\n\n' + (await outOfStock(d));
     return report;
   });
   if (hhmm >= '13:00' && hhmm < '23:00')

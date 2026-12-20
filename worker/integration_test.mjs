@@ -420,7 +420,7 @@ async function runFlow() {
   response = await jsonRequest('/api/admin/office/unlock',{password:testSuperPassword},{Cookie:cookie});
   assert.equal(response.status,200,'Owner can unlock this session');
   for(const [action,params] of [
-    ['today',{}],['clients',{}],['coverage',{}],['passes',{}],['finance',{}],['stock',{}],['shopping',{}],['campaigns',{}],['settings',{}]
+    ['today',{}],['clients',{}],['coverage',{}],['passes',{}],['finance',{}],['stock',{}],['inventory-items',{}],['campaigns',{}],['settings',{}]
   ]){
     const response=await jsonRequest('/api/admin/office/'+action,params,{Cookie:cookie});
     assert.equal(response.status,200,'D1 office endpoint '+action+' · '+(await response.text()).slice(0,80));
@@ -431,41 +431,34 @@ async function runFlow() {
     assert.equal(result.status, 200, 'Inventory · ' + action);
     return result.json();
   };
-  await officePost('shopping-add', {lines: [{item: 5}, {item: 1, qty: 2}], nonce: 'shift-pick'});
-  const shared = await officePost('shopping');
-  assert.deepEqual(shared.open.map(r => r.item), [5, 1]);
-  const milk = {id: shared.open[1].id, amount: 90000, nonce: 'shift-milk'};
-  await officePost('shopping-buy', milk);
-  await officePost('shopping-buy', milk);
-  const afterPurchase = await officePost('shopping');
-  assert.equal(afterPurchase.open.length, 1);
-  assert.equal(afterPurchase.bought.length, 1);
-  assert.equal(afterPurchase.bought[0].amount, 90000);
-  await officePost('void-stock', {table: 'stock_receipts', id: milk.nonce, reason: 'Integration test'});
-  assert.equal((await officePost('shopping')).open.length, 2);
-  console.log('Integration: shopping list handoff, purchase replay and correction passed');
-
   await officePost('inventory-new', {name: 'Matcha', nonce: 'new-matcha'});
-  await officePost('inventory-list', {nonce: 'list-zero'});
-  const shoppingList = await officePost('shopping');
-  assert.ok(shoppingList.items.some(i => i.name === 'Matcha' && i.onHand === 0));
-  assert.equal(shoppingList.open.length, shoppingList.items.length);
+  const inventory = async () => (await officePost('inventory-items')).items;
+  const opening = await inventory();
+  assert.ok(opening.some(i => i.name === 'Matcha' && i.onHand === 0));
+  assert.ok(opening.every(i => i.onHand === 0));
   const purchase = {
     nonce: 'restock',
     lines: [
-      {item: 1, before: 0, change: 3, amount: 135000, request: shoppingList.open.find(r => r.item === 1).id},
-      {item: 5, before: 0, change: 2, amount: 60000, request: shoppingList.open.find(r => r.item === 5).id},
+      {item: 1, before: 0, change: 3, unitPrice: 45000},
+      {item: 5, before: 0, change: 2, amount: 60000},
     ],
   };
   await officePost('inventory-save', purchase);
   assert.equal((await officePost('inventory-save', purchase)).replayed, true);
-  await officePost('inventory-save', {nonce: 'used-one', lines: [{item: 1, before: 3, change: -1}]});
-  const onHand = await officePost('shopping');
-  assert.equal(onHand.items.find(i => i.id === 1).onHand, 2);
-  assert.equal(onHand.items.find(i => i.id === 5).onHand, 2);
-  assert.equal(onHand.bought.reduce((sum, r) => sum + r.amount, 0), 195000);
-  assert.equal(onHand.open.length, shoppingList.open.length - 2);
-  console.log('Integration: zero-stock list, batch purchase, price totals and usage passed');
+  assert.equal((await inventory()).filter(i => i.onHand === 0).length, opening.length - 2);
+  assert.equal((await officePost('finance')).purchases, 195000);
+  await officePost('inventory-save', {
+    nonce: 'used-supplies',
+    lines: [{item: 1, before: 3, change: -1}, {item: 5, before: 2, change: -2}],
+  });
+  const after = await inventory();
+  assert.equal(after.find(i => i.id === 1).onHand, 2);
+  assert.equal(after.filter(i => i.onHand === 0).length, opening.length - 1);
+  assert.equal((await officePost('finance')).purchases, 195000);
+  await officePost('void-stock', {table: 'stock_receipts', id: 'inv:restock:1', reason: 'Integration test'});
+  assert.equal((await officePost('finance')).purchases, 60000);
+  assert.ok((await inventory()).every(i => i.onHand === 0));
+  console.log('Integration: automatic zero balances, unit and total pricing, usage and correction passed');
 
   response = await jsonRequest('/api/admin/admins/preset', {
     email: presetAdminEmail,

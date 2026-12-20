@@ -62,7 +62,6 @@ export function inventoryPage({
   hint,
   cash,
   toast,
-  currentTab,
   go,
   isOpen,
   generation,
@@ -78,7 +77,9 @@ export function inventoryPage({
     created;
   const root = () => (isOpen() ? document.querySelector('.inv') : null);
   const text = (s) => s.toLocaleLowerCase().replaceAll('ё', 'е');
-  const listing = () => currentTab('inventory', 'stock') === 'list';
+  let missingOnly = false;
+  const missing = (items) => items.filter((i) => i.onHand === 0);
+  const inStock = () => tr('Всё в наличии', 'Everything is in stock');
   const round = (n) => Number(n.toFixed(3));
   const bought = () => [...changes.values()].filter((c) => c.change > 0);
   const newKey = () => {
@@ -103,7 +104,7 @@ export function inventoryPage({
     const next =
       by === 1 && delta < 0
         ? Math.min(0, round(delta + 1))
-        : Math.max(listing() ? 0 : -item.onHand, Math.min(9999, round(delta + by)));
+        : Math.max(-item.onHand, Math.min(9999, round(delta + by)));
     if (next === delta) return;
     toast('');
     if (next === 0) changes.delete(item.id);
@@ -111,17 +112,17 @@ export function inventoryPage({
       changes.set(item.id, {
         item: item.id,
         before: item.onHand,
-        request: item.request,
         change: next,
         name: label(item),
-        price: '',
+        price: row?.each && next > 0 ? row.price : '',
+        each: next > 1 && !!row?.each,
       });
     newKey();
     paint();
   }
   function card(i) {
     const name = esc(label(i));
-    const qty = (changes.get(i.id)?.change || 0) + (listing() ? 0 : i.onHand);
+    const qty = (changes.get(i.id)?.change || 0) + i.onHand;
     return `<article class="inv-card" data-id="${i.id}" data-search="${esc(text(i.name + ' ' + label(i)))}">
       <div class="inv-product">${icon(i)}<strong>${name}</strong></div>
       <span class="inv-delta"></span>
@@ -133,7 +134,7 @@ export function inventoryPage({
     </article>`;
   }
   function dockText() {
-    if (!changes.size) return tr('Создать список покупок', 'Create shopping list');
+    if (!changes.size) return tr('Отправить список в Telegram', 'Send missing items to Telegram');
     const n = bought().length;
     if (!n) return tr('Сохранить', 'Save') + ' · ' + changes.size;
     return tr('Добавить', 'Add') + ' · ' + n;
@@ -144,19 +145,50 @@ export function inventoryPage({
     for (const tile of el.querySelectorAll('.inv-card')) {
       const i = data.byId.get(+tile.dataset.id);
       const delta = changes.get(i.id)?.change || 0;
-      const value = round((listing() ? 0 : i.onHand) + delta);
+      const value = round(i.onHand + delta);
       tile.classList.toggle('selected', !!delta);
-      tile.querySelector('.inv-delta').textContent =
-        delta && !listing() ? (delta > 0 ? '+' : '−') + Math.abs(delta) : '';
+      tile.querySelector('.inv-delta').textContent = delta ? (delta > 0 ? '+' : '−') + Math.abs(delta) : '';
       tile.querySelector('output').textContent = String(value);
       tile.querySelector('[data-step="-1"]').disabled = value <= 0;
       tile.querySelector('[data-step="1"]').disabled = delta >= 9999;
     }
     el.querySelector('.inv-reset').hidden = !changes.size;
     el.querySelector('.inv-apply').textContent = dockText();
-    el.querySelector('.inv-dock').hidden = listing() && !changes.size;
-    const generateButton = el.querySelector('.inv-empty .primary');
-    if (generateButton) generateButton.hidden = !!changes.size;
+    el.querySelector('.inv-dock').hidden = !changes.size && !data.missingCount;
+    el.querySelector('.inv-apply').classList.toggle('inv-share', !changes.size);
+    filterCards();
+  }
+
+  // Filter by saved balances so a tap on + never makes the current row disappear.
+  function filterCards() {
+    const el = root();
+    if (!el) return;
+    const term = text(el.querySelector('#inv-search')?.value.trim() || '');
+    let any = false;
+    for (const card of el.querySelectorAll('.inv-card')) {
+      const item = data.byId.get(+card.dataset.id);
+      card.hidden = (missingOnly && item.onHand !== 0) || !card.dataset.search.includes(term);
+      if (!card.hidden) any = true;
+    }
+    const empty = el.querySelector('#inv-none');
+    empty.hidden = any;
+    empty.textContent = !data.byId.size
+      ? tr('Добавьте первый товар', 'Add your first item')
+      : missingOnly && !data.missingCount
+        ? inStock()
+        : tr('Не найдено', 'No matches');
+    el.querySelector('.inv-guide').hidden = !any;
+    for (const [index, btn] of el.querySelectorAll('.inv-switch button').entries()) {
+      const active = missingOnly === (index === 1);
+      btn.classList.toggle('on', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+  }
+  function filter(missing) {
+    missingOnly = missing;
+    const search = root().querySelector('#inv-search');
+    if (search) search.value = '';
+    filterCards();
   }
 
   document.addEventListener('click', (ev) => {
@@ -165,14 +197,7 @@ export function inventoryPage({
     step(data.byId.get(+btn.closest('.inv-card').dataset.id), +btn.dataset.step);
   });
   document.addEventListener('input', (ev) => {
-    if (ev.target.id !== 'inv-search') return;
-    const term = text(ev.target.value.trim());
-    let any = false;
-    for (const card of document.querySelectorAll('.inv-card')) {
-      card.hidden = !card.dataset.search.includes(term);
-      if (!card.hidden) any = true;
-    }
-    document.querySelector('#inv-none').hidden = any;
+    if (ev.target.id === 'inv-search') filterCards();
   });
   function popup(title, body) {
     const el = root().querySelector('dialog');
@@ -211,8 +236,9 @@ export function inventoryPage({
             await api('inventory-new', { name, nonce: v.nonce });
             if (generation() !== version || !root()) return;
             created = name;
+            missingOnly = false;
             dialog.close();
-            await go('inventory', 'stock');
+            await go('inventory');
           } catch (err) {
             el.querySelector('.inv-error').textContent =
               err.status === 409 ? tr('Такой товар уже есть', 'This item already exists') : err.message;
@@ -227,13 +253,36 @@ export function inventoryPage({
     );
   }
 
-  async function generate() {
-    if (busy) return;
+  async function shareMissing() {
+    if (busy || changes.size) return;
     const version = generation();
+    // Open on the user gesture, then fetch the latest saved balances across shifts.
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
     busy = true;
     try {
-      await api('inventory-list', { nonce: crypto.randomUUID() });
-      if (generation() === version && root()) await go('inventory', 'list');
+      const fresh = await api('inventory-items');
+      if (version !== generation() || !root()) {
+        tab?.close();
+        return;
+      }
+      const rows = missing(fresh.items);
+      if (rows.length) {
+        const title = tr('Evil Space · Нет в наличии', 'Evil Space · Out of stock');
+        const message = [title, ...rows.map((i) => '• ' + label(i))].join('\n');
+        const url = new URL('https://t.me/share/url');
+        url.searchParams.set('url', 'https://evils.space/admin#inventory');
+        url.searchParams.set('text', message);
+        if (tab) tab.location.replace(url.href);
+        else location.assign(url.href);
+      } else {
+        tab?.close();
+        toast(inStock());
+      }
+      if (snapshot !== JSON.stringify(fresh)) await go('inventory');
+    } catch (err) {
+      tab?.close();
+      throw err;
     } finally {
       busy = false;
     }
@@ -251,6 +300,7 @@ export function inventoryPage({
       if (generation() !== version || !root()) return;
       if (result.warnings?.length) return result.warnings;
       const pending = result.state === 'pending';
+      missingOnly = false;
       clear();
       dialog.close();
       toast(
@@ -258,13 +308,13 @@ export function inventoryPage({
           ? tr('Сохранено · на проверке у владельца', 'Saved · awaiting owner review')
           : tr('Остатки обновлены', 'Inventory updated'),
       );
-      await go('inventory', 'stock');
+      await go('inventory');
     } catch (err) {
       if (generation() !== version || !root()) return;
       if (err.status === 409) {
         clear();
         dialog.close();
-        await go('inventory', 'stock');
+        await go('inventory');
         toast(
           tr(
             'Остатки изменились. Проверьте количество и повторите.',
@@ -282,28 +332,43 @@ export function inventoryPage({
     }
   }
   function lines() {
-    return [...changes.values()].map(({ item, before, change, request, price }) => ({
+    return [...changes.values()].map(({ item, before, change, price, each }) => ({
       item,
       before,
       change,
-      request,
-      ...(change > 0 ? { amount: amount(price) } : {}),
+      ...(change > 0 ? { [each ? 'unitPrice' : 'amount']: amount(price) } : {}),
     }));
+  }
+  function lineTotal(c) {
+    const total = amount(c.price) * (c.each ? c.change : 1);
+    return total < 1e10 ? total : 0;
+  }
+  function priceField(c, index, count) {
+    const choice = (each, title) =>
+      `<label><input type="radio" name="basis${c.item}" value="${each ? 'each' : 'total'}" ${c.each === each ? 'checked' : ''}><span>${title}</span></label>`;
+    const modes =
+      c.change === 1
+        ? ''
+        : `<div class="inv-pricing">
+        <div class="inv-basis" role="group" aria-label="${esc(c.name)}">
+          ${choice(false, tr('За все', 'Total'))}${choice(true, tr('За штуку', 'Each'))}
+        </div>
+        <output id="sum${c.item}"></output>
+      </div>`;
+    return `<div class="inv-price-row">
+      <label class="inv-amount">
+        <span>${esc(c.name)} <b>× ${c.change}</b></span>
+        <input name="p${c.item}" type="text" inputmode="numeric" enterkeyhint="${index + 1 < count ? 'next' : 'done'}" autocomplete="off" placeholder="0 ₫" maxlength="14" required value="${esc(c.price)}">
+      </label>${modes}
+    </div>`;
   }
   function apply() {
     if (busy) return;
-    if (!changes.size) return generate();
+    if (!changes.size) return shareMissing();
     const added = bought();
     if (!added.length) return save(lines());
     const used = [...changes.values()].filter((c) => c.change < 0);
-    const fields = added
-      .map(
-        (c, index) => `<label class="inv-price-row">
-      <span>${esc(c.name)} <b>× ${c.change}</b></span>
-      <input name="p${c.item}" type="text" inputmode="numeric" enterkeyhint="${index + 1 < added.length ? 'next' : 'done'}" autocomplete="off" placeholder="0 ₫" maxlength="14" required value="${esc(c.price)}">
-    </label>`,
-      )
-      .join('');
+    const fields = added.map((c, index) => priceField(c, index, added.length)).join('');
     const also = used.length
       ? hint(tr('Расход · ', 'Used · ') + used.map((c) => c.name + ' × ' + Math.abs(c.change)).join(', '))
       : '';
@@ -311,10 +376,11 @@ export function inventoryPage({
     const submit = async (v, el) => {
       for (const c of added) {
         c.price = v['p' + c.item];
-        if (!amount(c.price)) {
+        c.each = v['basis' + c.item] === 'each';
+        if (!lineTotal(c)) {
           el.querySelector('.inv-error').textContent = tr(
-            'Введите сумму в донгах для каждого товара.',
-            'Enter a total in VND for every item.',
+            'Введите цену в донгах для каждого товара.',
+            'Enter a price in VND for every item.',
           );
           el.elements['p' + c.item].focus();
           return;
@@ -342,11 +408,9 @@ export function inventoryPage({
       }
     };
     const dialog = popup(
-      tr('Стоимость покупки', 'Purchase prices'),
+      tr('Цены в донгах', 'Prices in VND'),
       form(
-        hint(
-          tr('Введите общую сумму за каждый товар в донгах.', 'Enter the total paid for each row in VND.'),
-        ) + `<div class="inv-prices">${fields}</div>${also}${errorField}`,
+        `<div class="inv-prices">${fields}</div>${also}${errorField}`,
         submit,
         tr('Сохранить', 'Save'),
         cancel(),
@@ -354,7 +418,7 @@ export function inventoryPage({
     );
     const el = dialog.querySelector('form');
     el.onkeydown = (ev) => {
-      if (ev.key !== 'Enter' || ev.isComposing || ev.target.tagName !== 'INPUT') return;
+      if (ev.key !== 'Enter' || ev.isComposing || ev.target.type !== 'text') return;
       const next = ev.target.closest('.inv-price-row').nextElementSibling;
       if (!next) return;
       ev.preventDefault();
@@ -366,7 +430,11 @@ export function inventoryPage({
       let total = 0;
       for (const c of added) {
         c.price = el.elements['p' + c.item].value;
-        total += amount(c.price);
+        c.each = el.elements['basis' + c.item]?.value === 'each';
+        const sum = lineTotal(c);
+        const preview = el.querySelector('#sum' + c.item);
+        if (preview) preview.textContent = c.each && sum ? '= ' + cash(sum) : '';
+        total += sum;
       }
       el.querySelector('button.primary').textContent =
         tr('Сохранить', 'Save') + (total ? ' · ' + cash(total) : '');
@@ -386,9 +454,8 @@ export function inventoryPage({
     refreshing = true;
     const version = generation();
     try {
-      const next = await api('shopping');
-      if (version === generation() && idle() && snapshot !== JSON.stringify(next))
-        await go('inventory', listing() ? 'list' : 'stock');
+      const next = await api('inventory-items');
+      if (version === generation() && idle() && snapshot !== JSON.stringify(next)) await go('inventory');
     } catch {
       /* Keep the last saved view until the next refresh. */
     } finally {
@@ -402,19 +469,19 @@ export function inventoryPage({
     const version = generation();
     if (owner !== actor()) {
       owner = actor();
+      missingOnly = false;
       clear();
       created = null;
     }
-    const response = await api('shopping');
+    const response = await api('inventory-items');
     if (version !== generation()) return '';
     snapshot = JSON.stringify(response);
-    const pending = new Map(response.open.map((r) => [r.item, r.id]));
-    const items = response.items.map((i) => ({ ...i, request: pending.get(i.id) || null }));
-    data = { byId: new Map(items.map((i) => [i.id, i])) };
+    const { items } = response;
+    data = { byId: new Map(items.map((i) => [i.id, i])), missingCount: missing(items).length };
     if (
       [...changes.values()].some((c) => {
         const i = data.byId.get(c.item);
-        return !i || i.onHand !== c.before || i.request !== c.request;
+        return !i || i.onHand !== c.before;
       })
     ) {
       clear();
@@ -426,41 +493,21 @@ export function inventoryPage({
       );
     }
     for (const c of changes.values()) c.name = label(data.byId.get(c.item));
-    const list = listing();
-    const rows = list ? response.open.map((r) => data.byId.get(r.item)).filter(Boolean) : items;
     const title = top(
       tr('Склад', 'Inventory'),
       button(tr('+ Новый товар', '+ New item'), addItem, 'inv-new'),
     );
-    const tab = (k, name, on) =>
-      button(name, () => go('inventory', k), on ? 'on' : '', on ? 'aria-current="page"' : '');
     const switcher = `<div class="inv-switch">
-      ${tab('stock', tr('В наличии', 'On hand'), !list)}
-      ${tab('list', tr('Список покупок', 'Shopping list') + (pending.size ? ' · ' + pending.size : ''), list)}
+      ${button(tr('Все', 'All'), () => filter(false))}
+      ${button(tr('Нет в наличии', 'Out of stock') + ' · ' + data.missingCount, () => filter(true))}
     </div>`;
-    const search = rows.length
+    const search = items.length
       ? `<input id="inv-search" type="search" autocomplete="off" placeholder="${tr('Поиск', 'Find an item')}" aria-label="${tr('Найти товар', 'Find an item')}">`
       : '';
-    const guide = list
-      ? tr('Нажмите + для каждого купленного товара.', 'Tap + for each item you bought.')
-      : tr('Плюс для покупки, минус для расхода.', 'Tap + to buy or − to use.');
-    const needList = items.some((i) => i.onHand === 0);
-    const empty = !items.length
-      ? tr('Добавьте первый товар', 'Add your first item')
-      : needList
-        ? tr('Список пуст', 'Your list is empty')
-        : tr('Всё в наличии', 'Everything is in stock');
-    const generateButton = () =>
-      button(tr('Создать список покупок', 'Create shopping list'), generate, 'primary');
-    const grid = rows.length
-      ? `${hint(guide)}<div class="inv-grid">${rows.map(card).join('')}</div>
-       <p id="inv-none" class="hint" hidden>${tr('Не найдено', 'No matches')}</p>`
-      : `<div class="inv-empty">${hint(empty)}${list && needList ? generateButton() : ''}</div>`;
-    const done =
-      list && response.bought.length
-        ? `<h3>${tr('Куплено сегодня', 'Bought today')}</h3>${response.bought.map((i) => `<div class="inv-done"><span>✓ &nbsp;${esc(label(i))} × ${i.qty}</span><small>${i.amount ? cash(i.amount) : ''}${i.state === 'pending' ? ' · ' + tr('На проверке', 'In review') : ''}</small></div>`).join('')}`
-        : '';
-    const dock = `<div class="inv-dock" ${list && !changes.size ? 'hidden' : ''}>
+    const grid = `<p class="hint inv-guide">${tr('Плюс для покупки, минус для расхода.', 'Tap + to buy or − to use.')}</p>
+       <div class="inv-grid">${items.map(card).join('')}</div>
+       <p id="inv-none" class="hint" hidden></p>`;
+    const dock = `<div class="inv-dock">
       ${button(
         tr('Сбросить', 'Reset'),
         () => {
@@ -486,6 +533,6 @@ export function inventoryPage({
       }
     });
     return `<div class="inv">${title}<div class="inv-bar">${switcher}${search}</div>
-      ${grid}${done}${dock}<dialog aria-labelledby="inv-dialog-title"></dialog></div>`;
+      ${grid}${dock}<dialog aria-labelledby="inv-dialog-title"></dialog></div>`;
   };
 }

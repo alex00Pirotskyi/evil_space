@@ -1307,7 +1307,6 @@ const inventory = inventoryPage({
   hint,
   cash,
   toast,
-  currentTab,
   go,
   isOpen: () => me && view === 'inventory',
   generation: () => rev,
