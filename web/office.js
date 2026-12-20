@@ -1192,7 +1192,7 @@ function receipts(data) {
       block(
         dt(r.day) +
           ' · ' +
-          (r.origin === 'shopping' ? name(r.lines[0]?.item) : r.supplier) +
+          (['shopping', 'inventory'].includes(r.origin) ? name(r.lines[0]?.item) : r.supplier) +
           '   ' +
           cash(r.lines.reduce((a, l) => a + l.amount, r.delivery)) +
           '   ' +
@@ -1436,8 +1436,8 @@ async function stock() {
     ) +
     hint(
       tr(
-        'Остаток рассчитывается от последнего пересчёта. Прочерк означает, что данных нет.',
-        'Remaining stock starts from the last count. A dash indicates missing data.',
+        'Остаток учитывает закупки, расход и списания после последнего пересчёта. До первого пересчёта начальный остаток равен нулю.',
+        'Stock starts at zero or the latest count, plus purchases and less usage and waste.',
       ),
     )
   );

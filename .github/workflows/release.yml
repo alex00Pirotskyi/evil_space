@@ -19,6 +19,7 @@ on:
       - 'worker/secure_entry.js'
       - 'migrations/0031_office.sql'
       - 'migrations/0032_shopping_list.sql'
+      - 'migrations/0033_on_hand.sql'
       - 'tool/build_seo.mjs'
       - 'worker/seo_pages.js'
       - 'worker/casso_webhook.js'
@@ -162,7 +163,8 @@ jobs:
           grep -Fq 'Contact check' /tmp/evil-office.js
           grep -Fq 'office_inventory.js' /tmp/evil-office.js
           curl -fsS --max-time 20 https://evils.space/office_inventory.js -o /tmp/evil-inventory.js
-          grep -Fq 'shopping-buy' /tmp/evil-inventory.js
+          grep -Fq 'inventory-save' /tmp/evil-inventory.js
+          grep -Fq 'inventory-list' /tmp/evil-inventory.js
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/shopping)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/coverage)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/finance)" = 401

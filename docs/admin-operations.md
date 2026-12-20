@@ -5,18 +5,21 @@ Open `/admin` with an approved username. A preset login must change its password
 ## Main sections
 
 - **Today** shows bookings, arrivals and orders waiting for payment.
-- **Inventory** opens the shared shopping list or the item picker when the list is empty.
+- **Inventory** shows the saved quantity of each item and the shopping list shared across shifts.
 - **Clients** finds guests by name, phone or Telegram. Open a client to check in, sell or renew a pass, issue a drink or view history.
 - **Passes** shows current monthly passes, expiry dates and renewals.
 - **More** has the till, stock records, menu editor, owner reports and contact check. Staff only see tools their role permits.
 
-## Evening and morning shopping
+## Inventory
 
-1. Open **Inventory** and tap each item you need. Tap the quantity buttons if you need more than one. Choose **Get shopping list**. The list stays open across shifts and devices, including over the weekend. Picking an item has no effect on spending or physical counts.
-2. In the morning, open **Inventory**. Tap **+** next to the item you bought, enter the total paid in VND for all packs and tap **Bought**. Adjust the quantity if needed. This records the purchase and completes that line. Use **Edit list** to remove an item you no longer need.
-3. Check **Bought today** for completed lines. For a mistake, open **More → Stock records and tools → Records** and void the purchase. The latest request reopens. Never enter the same purchase twice.
+- **Bought supplies?** Tap **+** once per pack on each product, then tap **Add**. Enter the total paid in VND for each product and tap **Save** once. For three bottles at 45,000 ₫ each, enter 135,000 ₫ on the milk row. The saved quantity increases by three and spending increases by 135,000 ₫. You can do this from On hand or Shopping list.
+- **Finished a bottle?** Tap **−** on milk, then **Save**. Three becomes two. Usage adds no expense. To undo a tap before saving, use the opposite button or **Reset**.
+- **New product?** Tap **+ New item**, enter its name and save it. The product starts at zero. No icon or price is required.
+- **Planning tomorrow’s shopping?** Save any changes, then tap **Create shopping list**. The shared list includes every active product at zero, including products with no count or recorded purchases. Building it creates no purchases. The next shift opens **Inventory → Shopping list**. Buying an item removes it from the list. Any unpurchased items stay there.
 
-The quick entry uses the item's default supplier and records a purchase without a receipt photo. It appears in the owner's missing-receipt count. Price warnings, duplicate checks and owner review still apply. Stock received is recorded even before the first physical count. An exact balance requires a count. Once staff start using the shared list, the existing Telegram shopping reminder follows that list. The separate purchase plan stays under More.
+**Bought today** shows completed purchases in Shopping list. To correct a purchase, open **More → Stock records and tools → Records** and void just that product. To correct a quantity without charging for it, save a physical count in Stock records and tools. A new count replaces the previous balance. Later purchases increase it and later usage or waste decreases it. Record each loss once. Recipe estimates affect costing and variance reports. Only saved stock movements affect the on-hand quantity.
+
+Quick purchases use the default supplier when available and have no receipt photo. The owner sees them in the missing-receipt count. Price warnings, duplicate checks and owner review still apply. The Telegram shopping reminder uses the same saved list. The separate purchase plan stays under More.
 
 ## Start a shift
 
@@ -24,7 +27,7 @@ The quick entry uses the item's default supplier and records a purchase without 
 - Search Clients by phone, @handle, name or ID. An administrator can also add a walk-in without payment. Review shared contact information with the guest. A matching name or browser is insufficient evidence to link people.
 - Enter an ordinary order in the existing menu cart. Make free still works without a reason. For the daily benefit, first check in the guest, then issue the drink once from the profile. Avoid recording that same drink in the cart. The daily allowance covers the day pass and Monthly + drink. Four hours, standard monthly and unclassified old terms receive no automatic allowance. The proposed premium-drink top-up is a simulation only.
 - Assign a paid cart pass from the unassigned list. Each paid line and quantity index can be fulfilled once. For a direct sale confirm actual receipt by cash or QR. Never sell a second pass to match an already-paid line.
-- In More → Stock records and tools enter a receipt, supplier, quantities in packs and whole VND line totals. Add delivery once. Attach a compressed JPEG or explain the missing receipt. For a mistake, void with a reason and enter the correction. Staff have a 24-hour window for their own records. Enter waste separately. Count stock at close, including partial packs. Zero is a count, a blank is missing.
+- For a detailed purchase, use More → Stock records and tools to enter a receipt, supplier, quantities in packs and whole VND line totals. Skip this step for purchases already saved in Inventory. Add delivery once. Attach a compressed JPEG or explain the missing receipt. For a mistake, void with a reason and enter the correction. Staff have a 24-hour window for their own records. Enter waste separately. Physical counts can include partial packs. A blank field leaves the existing balance unchanged.
 - Linked staff can open `/stock` in a private Telegram chat. Enter the displayed item numbers. Review the summary and confirm. Pending drafts expire after 30 minutes. The web desk is available if Telegram is unavailable.
 
 ## Owner
@@ -51,7 +54,7 @@ Cash movement subtracts entered purchases and expenses marked paid. The purchase
 
 ### Stock and imports
 
-The migration seeds 22 provisional stock items with reference prices where available. It creates no historic receipts, consumption, recipe quantities or customer activity. Before using estimates, check pack sizes and supplier names. Enter actual recipes by product and variant in base units. A new recipe applies from save time. Actual approved purchase prices take priority over estimates. Rejected purchases do not affect totals. The optional rolling average uses the previous 30 days. Counts are closing quantities. The order proposal subtracts expected remaining stock and open deliveries from the target and rounds up. Missing counts and unknown ingredient usage affect reliability.
+The migration seeds 22 provisional stock items with reference prices where available. It creates no historic receipts, consumption, recipe quantities or customer activity. Before using estimates, check pack sizes and supplier names. Enter actual recipes by product and variant in base units. A new recipe applies from save time. Actual approved purchase prices take priority over estimates. Rejected purchases do not affect totals. The optional rolling average uses the previous 30 days. Uncounted items open at zero. Existing counts and recorded stock purchases carry forward. Historical workbook imports alone do not establish opening stock. The order proposal subtracts expected remaining stock and open deliveries from the target and rounds up. Missing counts and unknown ingredient usage affect reliability.
 
 The owner can paste tab-separated purchase lines into More → Stock records and tools → Records → Import purchases. Each row represents one purchase line with a permanent reference. Use these columns in order, without a header.
 

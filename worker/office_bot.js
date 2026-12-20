@@ -1,6 +1,6 @@
 import { dbFor, date, DAY, result, config, weekDay, calendarMonth, sqlDay } from './office_common.js';
 import { openShopping } from './office_shopping.js';
-import { inventory, menuVariants, stock } from './office_inventory.js';
+import { inventory, menuVariants } from './office_inventory.js';
 import { finance } from './office_reports.js';
 
 const catalogButton = (text, key) => ({ text, callback_data: 'stock:' + key });
@@ -30,32 +30,10 @@ async function attachment(env, api, photos) {
   for (let n = 0; n < bytes.length; n += 8192) binary += String.fromCharCode(...bytes.subarray(n, n + 8192));
   return 'data:image/jpeg;base64,' + btoa(binary);
 }
-async function shopping(d, when = d.today) {
+async function shopping(d) {
   const open = await openShopping(d);
   if (open.length) return ['Список покупок', ...open.map((i) => '• ' + i.name + ' × ' + i.qty)].join('\n');
-  // Keep existing automatic proposals available until staff adopt the shared list.
-  if (await d.get('SELECT id FROM stock_shopping LIMIT 1')) return 'Список покупок пуст';
-  const data = await stock(d, when);
-  const approved = data.plan?.approved;
-  const orders = approved
-    ? data.plan.list
-    : data.items.filter((i) => i.buy > 0).map((i) => ({ item: i.id, qty: i.buy }));
-  const lines = orders.map((l) => ({ ...l, i: data.items.find((i) => i.id === l.item) })).filter((l) => l.i);
-  const bySupplier = new Map();
-  for (const l of lines) {
-    const supplier = l.i.supplier || 'Прочее';
-    if (!bySupplier.has(supplier)) bySupplier.set(supplier, []);
-    bySupplier
-      .get(supplier)
-      .push('• ' + l.i.name + ' × ' + l.qty + (l.i.arrived ? '  (получено ' + l.i.arrived + ')' : ''));
-  }
-  return (
-    (approved ? 'План утверждён' : 'Черновик · не утверждён') +
-    ' · ' +
-    date(data.when) +
-    '\n' +
-    ([...bySupplier].map(([k, v]) => k + '\n' + v.join('\n')).join('\n\n') || 'Нет позиций')
-  );
+  return 'Список покупок пуст';
 }
 
 export async function stockChat(env, admin, message, command, send, telegram) {
@@ -321,8 +299,7 @@ export async function runOffice(env, clock) {
   });
   await task('daily', settings.evening || '23:00', async () => {
     const report = await summary('Итоги дня', t, t + DAY);
-    const next = weekday === 5 ? t + 3 * DAY : t + DAY;
-    report[1] += '\n\n' + (await shopping(d, next));
+    report[1] += '\n\n' + (await shopping(d));
     return report;
   });
   if (hhmm >= '13:00' && hhmm < '23:00')
