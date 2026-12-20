@@ -33,6 +33,7 @@ on:
       - 'migrations/0028_income_dashboard.sql'
       - 'migrations/0029_admin_preset_accounts.sql'
       - 'worker/menu_telegram_notifications.js'
+      - 'worker/telegram_request.js'
       - 'worker/menu_cart.js'
       - 'worker/menu_telegram.js'
       - 'worker/index.js'
@@ -165,7 +166,14 @@ jobs:
           curl -fsS --max-time 20 https://evils.space/office_inventory.js -o /tmp/evil-inventory.js
           grep -Fq 'inventory-save' /tmp/evil-inventory.js
           grep -Fq 'inventory-items' /tmp/evil-inventory.js
-          grep -Fq 't.me/share/url' /tmp/evil-inventory.js
+          grep -Fq 'inventory-recipients' /tmp/evil-inventory.js
+          grep -Fq 'inventory-send' /tmp/evil-inventory.js
+          if grep -Fq 't.me/share/url' /tmp/evil-inventory.js; then exit 1; fi
+          curl -fsS --max-time 20 https://evils.space/office_products.js -o /tmp/evil-products.js
+          grep -Fq 'stockLabel' /tmp/evil-products.js
+          for action in inventory-recipients inventory-send; do
+            test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "https://evils.space/api/admin/office/$action")" = 401
+          done
           grep -Fq 'unitPrice' /tmp/evil-inventory.js
           if grep -Fq 'Create shopping list' /tmp/evil-inventory.js; then exit 1; fi
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/inventory-items)" = 401

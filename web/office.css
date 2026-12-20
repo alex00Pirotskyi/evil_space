@@ -1100,6 +1100,42 @@ body:has(.inv dialog[open]) {
 .inv dialog .plain {
   padding-inline: 9px;
 }
+.inv-recipient {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.inv-recipient > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inv-recipient strong {
+  font-size: 17px;
+  font-weight: 500;
+}
+.inv-recipient small {
+  margin-top: 3px;
+  display: block;
+}
+.inv dialog .inv-recipient .primary {
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 88px;
+  font-size: 15px;
+}
+.inv-feedback:not(:empty) {
+  padding: 8px 0;
+  line-height: 1.45;
+}
+.inv dialog .inv-close {
+  display: flex;
+  width: 100%;
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
 .inv-prices {
   display: grid;
   gap: 0;

@@ -1,3 +1,5 @@
+import { telegramRequest } from './telegram_request.js';
+
 export async function notifyAdminsCartOrder(env, order, telegramApi = telegramRequest) {
   if (!env.TELEGRAM_BOT_TOKEN) return;
 
@@ -316,23 +318,6 @@ function paidOrderCopy(language, order) {
     return `✅ <b>ĐÃ XÁC NHẬN THANH TOÁN</b>\n\nĐơn: <b>${code}</b>\n${item}\n<b>${amount}</b>\n\nNội dung CK: <code>${reference}</code>\nNgười xác nhận: ${confirmedBy}`;
   }
   return `✅ <b>PAYMENT CONFIRMED</b>\n\nOrder: <b>${code}</b>\n${item}\n<b>${amount}</b>\n\nTransfer reference: <code>${reference}</code>\nConfirmed by: ${confirmedBy}`;
-}
-
-async function telegramRequest(env, method, payload) {
-  const response = await fetch(
-    `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(5000),
-    },
-  );
-  const data = await response.json().catch(() => null);
-  if (!response.ok || data?.ok !== true) {
-    throw new Error(`Telegram ${method} failed (${response.status}).`);
-  }
-  return data;
 }
 
 function normalizeLanguage(value) {

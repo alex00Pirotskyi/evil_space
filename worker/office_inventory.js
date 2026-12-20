@@ -16,6 +16,7 @@ import {
   safeParseKey,
 } from './office_common.js';
 
+import { stockTelegram } from './office_stock_telegram.js';
 import { onHand } from './office_on_hand.js';
 import { inventoryItems, legacyStockView } from './office_shopping.js';
 import { isDrinkGroup, canonicalMenuGroupForItem } from './menu_catalog_policy.js';
@@ -339,6 +340,9 @@ export async function inventory(d, action, b) {
   )
     d.need('stock');
   switch (action) {
+    case 'inventory-recipients':
+    case 'inventory-send':
+      return stockTelegram(d, action, b);
     case 'inventory-items':
       return { items: await inventoryItems(d) };
     case 'inventory-new':

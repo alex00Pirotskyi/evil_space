@@ -1,28 +1,5 @@
-// Exact catalogue names keep renamed and newly added products under staff control.
-const products = new Map([
-  ['Молоко Далат', ['Dalat milk', 'milk']],
-  ['Сливки Браво', ['Bravo cream', 'cream']],
-  ['Гранатовый сок', ['Pomegranate juice', 'juice']],
-  ['Апельсин', ['Orange', 'orange']],
-  ['Ананас', ['Pineapple', 'pineapple']],
-  ['Лайм', ['Lime', 'lime']],
-  ['Банан', ['Banana', 'banana']],
-  ['Мята', ['Mint', 'leaf']],
-  ['Базилик', ['Basil', 'herb']],
-  ['Лёд Moonmilk', ['Moonmilk ice', 'ice']],
-  ['Кофе в зёрнах', ['Coffee beans', 'beans']],
-  ['Малиновый джем', ['Raspberry jam', 'jar']],
-  ['Клубничный джем', ['Strawberry jam', 'jar']],
-  ['Персиковый джем', ['Peach jam', 'jar']],
-  ['Арахисовая паста', ['Peanut butter', 'jar']],
-  ['Тхина', ['Tahini', 'jar']],
-  ['Крем-чиз', ['Cream cheese', 'cream']],
-  ['Мёд', ['Honey', 'honey']],
-  ['Кокосовое молоко', ['Coconut milk', 'coconut']],
-  ['Стаканчик', ['Cups', 'cup']],
-  ['Сироп Monin', ['Monin syrup', 'bottle']],
-  ['Тоник Schweppes', ['Schweppes tonic', 'can']],
-]);
+import { stockLabel, stockIcon } from './office_products.js';
+
 const drawings = {
   milk: 'M10 16l6-8V4h16v4l6 8v27H10z M16 8h16M10 16h28M26 16l6-8M26 16v27M18 23c-2 3-4 5-4 7a4 4 0 008 0c0-2-2-4-4-7zM31 33h3M31 37h3',
   cream: 'M7 14h34v6H7zM10 20l3 21h22l3-21M14 8c4 0 8-2 9-5 6 9 11 4 13 11M12 26h24M13 35h22',
@@ -47,9 +24,9 @@ const drawings = {
   can: 'M14 5h20M15 5v4l-3 4v26l3 4h18l3-4V13l-3-4V5M12 14h24M12 37h24M18 23l11-4-10 12 11-4',
 };
 const icon = (i) =>
-  !products.has(i.name)
+  !stockIcon(i.name)
     ? ''
-    : `<svg class="inv-icon" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${drawings[products.get(i.name)[1]]}"/></svg>`;
+    : `<svg class="inv-icon" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${drawings[stockIcon(i.name)]}"/></svg>`;
 
 export function inventoryPage({
   api,
@@ -66,7 +43,7 @@ export function inventoryPage({
   isOpen,
   generation,
 }) {
-  const label = (i) => tr(i.name, products.get(i.name)?.[0] || i.name);
+  const label = (i) => tr(i.name, stockLabel(i.name, 'en'));
   const changes = new Map();
   let data,
     snapshot = '',
@@ -256,36 +233,87 @@ export function inventoryPage({
   async function shareMissing() {
     if (busy || changes.size) return;
     const version = generation();
-    // Open on the user gesture, then fetch the latest saved balances across shifts.
-    const tab = window.open('about:blank', '_blank');
-    if (tab) tab.opener = null;
     busy = true;
     try {
-      const fresh = await api('inventory-items');
-      if (version !== generation() || !root()) {
-        tab?.close();
-        return;
-      }
-      const rows = missing(fresh.items);
-      if (rows.length) {
-        const title = tr('Evil Space · Нет в наличии', 'Evil Space · Out of stock');
-        const message = [title, ...rows.map((i) => '• ' + label(i))].join('\n');
-        const url = new URL('https://t.me/share/url');
-        url.searchParams.set('url', 'https://evils.space/admin#inventory');
-        url.searchParams.set('text', message);
-        if (tab) tab.location.replace(url.href);
-        else location.assign(url.href);
-      } else {
-        tab?.close();
-        toast(inStock());
-      }
-      if (snapshot !== JSON.stringify(fresh)) await go('inventory');
-    } catch (err) {
-      tab?.close();
-      throw err;
+      const { recipients, state } = await api('inventory-recipients');
+      if (version !== generation() || !root()) return;
+
+      const rows = recipients
+        .map((r) => {
+          const who = r.name + (r.self ? tr(' (вы)', ' (you)') : '');
+          const send = button(
+            tr('Отправить', 'Send'),
+            () => sendMissing(r),
+            'primary',
+            `aria-label="${esc(tr('Отправить · ', 'Send to ') + who)}"`,
+          );
+          return `<div class="inv-recipient"><div><strong>${esc(who)}</strong>
+          ${r.handle ? `<small>${esc(r.handle)}</small>` : ''}</div>${send}</div>`;
+        })
+        .join('');
+      const empty =
+        state === 'unavailable'
+          ? tr('Бот Telegram не подключён.', 'The Telegram bot is unavailable.')
+          : tr(
+              'Нет получателей. Сотруднику с доступом к складу или закупкам нужно подключить Telegram и включить «Покупки» в разделе «Ещё».',
+              'No recipients yet. Staff with inventory or buyer access can link Telegram and enable Purchases under More.',
+            );
+      const dialog = popup(
+        tr('Кому отправить?', 'Send via Telegram'),
+        `<div class="inv-recipients">${rows || hint(empty)}</div>
+         <div class="inv-feedback" role="status"></div>
+         ${button(tr('Закрыть', 'Close'), () => dialog.close(), 'plain inv-close', 'autofocus')}`,
+      );
+      dialog.scrollTop = 0;
     } finally {
       busy = false;
     }
+  }
+
+  async function sendMissing(recipient) {
+    if (busy || changes.size) return;
+    const dialog = root()?.querySelector('dialog[open]');
+    if (!dialog) return;
+    const version = generation();
+    const status = dialog.querySelector('.inv-feedback');
+    const name = recipient.handle || recipient.name;
+    busy = true;
+    dialog.inert = true;
+    status.textContent = tr('Отправка…', 'Sending…');
+    status.scrollIntoView({ block: 'nearest' });
+    let state;
+    try {
+      ({ state } = await api('inventory-send', { recipient: recipient.key, nonce: crypto.randomUUID() }));
+    } catch (error) {
+      state = error.status === 409 ? 'changed' : error.status === 403 ? 'unavailable' : 'uncertain';
+    } finally {
+      busy = false;
+      dialog.inert = false;
+    }
+    if (version !== generation() || !dialog.isConnected) return;
+    if (state === 'sent' || state === 'empty') {
+      dialog.close();
+      toast(state === 'sent' ? tr('Отправлено · ', 'Sent to ') + name : inStock());
+      await go('inventory');
+      return;
+    }
+    // Do not retry an unconfirmed delivery. Only the person using the desk can send again.
+    dialog.querySelector('.inv-recipients').hidden = true;
+    status.textContent =
+      {
+        changed: tr('Получатель изменился. Откройте список заново.', 'Recipient changed. Reopen the list.'),
+        failed:
+          tr(
+            'Не отправлено. Проверьте подключение к боту · ',
+            'Telegram declined the message. Check the bot connection for ',
+          ) + name,
+        unavailable: tr('Бот Telegram недоступен.', 'Telegram is unavailable.'),
+      }[state] ||
+      tr(
+        `Нет подтверждения. Уточните у ${name} перед повторной отправкой.`,
+        `Delivery unconfirmed. Check with ${name} before sending again.`,
+      );
+    dialog.querySelector('.inv-close').focus();
   }
   async function save(lines, confirm = false) {
     if (busy) return;
