@@ -217,15 +217,13 @@ class _MenuScreenState extends State<MenuScreen>
   MenuOrderPayment? _checkoutOrder;
   String? _checkoutRemoveKey;
   String? _checkoutToken;
-  _StaffAction? _staffAction;
   bool _staff = false;
-  int _sessionCheck = 0;
+  Future<bool>? _staffLookup;
 
   Future<void> _checkMenuStaff() async {
-    final check = ++_sessionCheck;
-    var allowed = false;
-    try { allowed = await _api.canConfirmCheckout(); } catch (_) {}
-    if (!mounted || _sessionCheck != check || allowed == _staff) return;
+    final check = _staffLookup = _api.canConfirmCheckout().catchError((_) => false);
+    final allowed = await check;
+    if (!mounted || _staffLookup != check || allowed == _staff) return;
     setState(() {
       _staff = allowed;
       if (!allowed) {
@@ -245,31 +243,6 @@ class _MenuScreenState extends State<MenuScreen>
 
   bool _isDrink(MenuItem item) => _menu?.groups.any((group) =>
       group.isDrink && group.items.any((i) => i.id == item.id)) ?? false;
-
-  Widget _cartFreeButtons(int index, bool enabled) {
-    final line = _cart[index];
-    return _freeButtons(line, _copy, !enabled ? null : (count) {
-      setState(() => _cart[index] = line.copyWith(freeQuantity: count));
-      // Invalidate an already displayed QR immediately on a staff edit.
-      if (_pendingOrder != null) unawaited(_checkout());
-    });
-  }
-
-  Widget _cartStaffActions(bool enabled) {
-    final allFree = _cart.every((line) => line.freeQuantity == line.quantity);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (!allFree)
-        TextButton.icon(
-          key: const ValueKey('menu-pay'),
-          onPressed: enabled ? () => _checkout() : null,
-          icon: const Icon(Icons.qr_code_2, size: 18),
-          label: Text(_copy('show_qr')),
-          style: TextButton.styleFrom(foregroundColor: PublicPalette.ink),
-        ),
-      _staffButtons(_copy, allFree, !enabled ? null :
-          (action) => unawaited(_checkout(staffAction: action))),
-    ]);
-  }
 
   final List<_CartLine> _cart = [];
   MenuCatalog? _menu;
@@ -495,7 +468,7 @@ class _MenuScreenState extends State<MenuScreen>
       ? _pendingOrder!.amountVnd
       : _cartTotal;
 
-  Future<void> _checkout({String? removeKey, _StaffAction? staffAction}) async {
+  Future<void> _checkout({String? removeKey}) async {
     if (_checkingOut || _cart.isEmpty) return;
     _paymentToken ??= _newPaymentToken();
     final completion = Completer<_LiveCheckoutResult?>();
@@ -506,7 +479,6 @@ class _MenuScreenState extends State<MenuScreen>
       _checkoutLines = _cartLines;
       _checkoutOrder = _pendingOrder;
       _checkoutRemoveKey = removeKey;
-      _staffAction = staffAction;
       _checkoutToken = _paymentToken;
       _readyQr = null;
       _preparationError = null;
@@ -576,8 +548,7 @@ class _MenuScreenState extends State<MenuScreen>
       languageCode: widget.localization.language.code,
       initialOrder: _checkoutOrder,
       initialRemoveKey: _checkoutRemoveKey,
-      initialAction: _staffAction,
-      expectedAmount: _payTotal,
+      initialStaffLookup: _staffLookup,
       paymentToken: _checkoutToken!,
       isActive: widget.isActive,
       qrSlotKey: _qrSlotKey,
@@ -779,7 +750,6 @@ class _MenuScreenState extends State<MenuScreen>
                 Expanded(child:Text(_money(line.total),maxLines:1,overflow:TextOverflow.ellipsis,
                   textAlign:TextAlign.right,style:_serif(12).copyWith(fontWeight:FontWeight.w500))),
               ]),
-              if (_staff && line.drink) _cartFreeButtons(index, enabled),
             ]);
           })),
       const Divider(height:1,color:PublicPalette.rule),
@@ -789,7 +759,6 @@ class _MenuScreenState extends State<MenuScreen>
         Text(_money(_payTotal),style:_serif(18).copyWith(fontWeight:FontWeight.w600)),
       ]),
       const SizedBox(height:12),
-      if (_staff && active) _cartStaffActions(enabled) else
       SizedBox(height:56,child:TextButton(key:const ValueKey('menu-pay'),
         onPressed:active&&enabled?()=>_checkout():null,
         style:TextButton.styleFrom(backgroundColor:active?PublicPalette.ink:PublicPalette.paper,
@@ -797,7 +766,7 @@ class _MenuScreenState extends State<MenuScreen>
           side:BorderSide(color:active?PublicPalette.ink:PublicPalette.rule),
           shape:const RoundedRectangleBorder(),padding:const EdgeInsets.symmetric(horizontal:16)),
         child:Row(children:[
-          Expanded(child:Text(_v12Copy('Pay','Оплатить','Thanh toán'),style:_serif(16,color:color)
+          Expanded(child:Text(_staff ? _copy('go_to_cart') : _v12Copy('Pay','Оплатить','Thanh toán'),style:_serif(16,color:color)
             .copyWith(fontWeight:FontWeight.w600))),
           Icon(Icons.arrow_forward,size:18,color:color),
         ]))),
@@ -819,7 +788,7 @@ class _MenuScreenState extends State<MenuScreen>
       child:Row(children:[
         Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,
           crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(_v12Copy('Your order','Ваш заказ','Đơn hàng'),maxLines:1,overflow:TextOverflow.ellipsis,
+            Text(_staff ? _copy('go_to_cart') : _v12Copy('Your order','Ваш заказ','Đơn hàng'),maxLines:1,overflow:TextOverflow.ellipsis,
               style:_serif(15,color:color).copyWith(fontWeight:FontWeight.w600)),
             if(count>0)Text('$count '+_v12Copy('items','поз.','món'),
               maxLines:1,overflow:TextOverflow.ellipsis,style:_serif(11,color:color)),
@@ -1037,7 +1006,7 @@ class _MenuScreenState extends State<MenuScreen>
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             AnimatedSwitcher(duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero : const Duration(milliseconds: 350),
-              child: Text('${_copy('pay')}: ${_money(_payTotal)}', key: ValueKey(_payTotal),
+              child: Text(_staff ? '${_copy('go_to_cart')} · ${_money(_payTotal)}' : '${_copy('pay')}: ${_money(_payTotal)}', key: ValueKey(_payTotal),
                 style: _mono(14, color: _cart.isNotEmpty
                   ? PublicPalette.paperLift : PublicPalette.inkMuted))),
             if (_checkingOut && !_paymentRevealed && _preparationError == null) ...[
@@ -1708,6 +1677,7 @@ const _menuCopy = <String, Map<String, String>>{
     'undo_free': 'Undo',
     'record_free': 'Record free drinks',
     'free_saved': 'Free drinks recorded',
+    'go_to_cart': 'Go to cart',
     'show_qr': 'Show QR',
     'admin_required': 'Sign in as an admin to record free drinks.',
     'pay_cash': 'Pay cash',
@@ -1773,6 +1743,7 @@ const _menuCopy = <String, Map<String, String>>{
     'undo_free': 'Отменить',
     'record_free': 'Записать бесплатные напитки',
     'free_saved': 'Бесплатные напитки записаны',
+    'go_to_cart': 'В корзину',
     'show_qr': 'Показать QR',
     'admin_required': 'Войдите как администратор для записи бесплатных напитков.',
     'pay_cash': 'Оплатить наличными',
@@ -1838,6 +1809,7 @@ const _menuCopy = <String, Map<String, String>>{
     'undo_free': 'Hoàn tác',
     'record_free': 'Ghi nhận đồ uống miễn phí',
     'free_saved': 'Đã ghi nhận đồ uống miễn phí',
+    'go_to_cart': 'Xem giỏ hàng',
     'show_qr': 'Hiện mã QR',
     'admin_required': 'Đăng nhập quản trị để ghi nhận đồ uống miễn phí.',
     'pay_cash': 'Thanh toán tiền mặt',

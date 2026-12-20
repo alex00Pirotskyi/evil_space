@@ -37,8 +37,7 @@ class _LiveCheckoutSheet extends StatefulWidget {
     this.isActive = true,
     this.initialOrder,
     this.initialRemoveKey,
-    this.initialAction,
-    required this.expectedAmount,
+    this.initialStaffLookup,
   });
   final MenuApi api;
   final List<_CartLine> lines;
@@ -52,8 +51,7 @@ class _LiveCheckoutSheet extends StatefulWidget {
   final bool isActive;
   final MenuOrderPayment? initialOrder;
   final String? initialRemoveKey;
-  final _StaffAction? initialAction;
-  final int expectedAmount;
+  final Future<bool>? initialStaffLookup;
   @override
   State<_LiveCheckoutSheet> createState() => _LiveCheckoutSheetState();
 }
@@ -96,6 +94,8 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
   bool get _inactive => _status == 'expired' || _status == 'cancelled';
   bool get _busy => _initializing || _syncing || _cancelling || _confirming;
   bool get _editable => !_closing && !_busy && !_paid && !_inactive;
+  bool get _staffDraft => _staffCanConfirm && _editable && _lines.isNotEmpty &&
+      _order == null && !_allFree && _selectedGrantId == null && _error == null;
   bool get _paymentReady =>
       !_dirty &&
       !_busy &&
@@ -125,7 +125,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     _status = _order?.status ?? 'pending';
     _updatePolling();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_startCheckout());
+      if (mounted) unawaited(_initialize());
     });
   }
 
@@ -151,27 +151,18 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     }
   }
 
-  Future<void> _startCheckout() async {
-    await Future.wait([_checkStaff(), _initialize()]);
-    final action = widget.initialAction;
-    if (!mounted || action == null || _closing || _revision != 0 ||
-        !_resumed || !widget.isActive || !_staffCanConfirm || !_editable ||
-        _dirty || _error != null) {
-      return;
-    }
-    // A stale menu or a changed promo must never confirm a different amount.
-    if (_total != widget.expectedAmount) {
-      setState(() => _staffError = _copy('payment_changed'));
-      return;
-    }
-    await _staffSubmit(action);
-  }
-
-  Future<void> _checkStaff() async {
+  Future<void> _checkStaff([Future<bool>? lookup]) async {
     var allowed = false;
-    try { allowed = await widget.api.canConfirmCheckout(); } catch (_) {}
-    if (mounted && _staffCanConfirm != allowed) {
-      setState(() => _staffCanConfirm = allowed);
+    try { allowed = await (lookup ?? widget.api.canConfirmCheckout()); } catch (_) {}
+    if (!mounted || _staffCanConfirm == allowed) return;
+    final lostDraft = _staffDraft && !allowed;
+    setState(() => _staffCanConfirm = allowed);
+    if (lostDraft) {
+      // A session change must not silently turn a draft into a payment.
+      for (var i = 0; i < _lines.length; i++) {
+        _lines[i] = _lines[i].copyWith(freeQuantity: 0);
+      }
+      _close();
     }
   }
 
@@ -195,6 +186,20 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
         });
       }
       return;
+    }
+    if (_staffDraft) {
+      final expectedAmount = _total;
+      final revision = _revision;
+      await _syncPayment();
+      if (!mounted || !_resumed || !widget.isActive || _closing ||
+          revision != _revision || !_paymentReady) {
+        return;
+      }
+      // A price change must be reviewed before staff confirm the new amount.
+      if (_total != expectedAmount) {
+        setState(() => _staffError = _copy('payment_changed'));
+        return;
+      }
     }
     if (!_staffCanConfirm || !_paymentReady || _confirming ||
         _order == null || _order!.checkoutRevision < 0) {
@@ -238,11 +243,20 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
   Widget _staffConfirmation() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const SizedBox(height: 14),
+      if (_staffDraft)
+        TextButton.icon(
+          key: const ValueKey('staff-show-qr'),
+          onPressed: () => _syncPayment(),
+          icon: const Icon(Icons.qr_code_2, size: 18),
+          label: Text(_copy('show_qr')),
+          style: TextButton.styleFrom(foregroundColor: PublicPalette.ink),
+        ),
+      const SizedBox(height: 8),
       Text(_copy('staff_only'), style: _mono(9, color: PublicPalette.inkMuted)),
       const SizedBox(height: 6),
-      _staffButtons(_copy, false, _paymentReady && (_order?.checkoutRevision ?? -1) >= 0
-          ? _staffSubmit : null),
+      _staffButtons(_copy, false,
+          _staffDraft || (_paymentReady && (_order?.checkoutRevision ?? -1) >= 0)
+              ? _staffSubmit : null),
       if (_staffError != null) ...[
         const SizedBox(height: 8),
         Text(_staffError!, style: _serif(13)),
@@ -270,7 +284,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
     _presentation = snapshot;
     final qr = payload == null ? null : _encodedQr;
     final error = _error;
-    final reveal = _allFree || _paymentReady || _paid || _inactive || _cancelling ||
+    final reveal = _staffDraft || _allFree || _paymentReady || _paid || _inactive || _cancelling ||
       widget.initialRemoveKey != null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_closing && _presentation == snapshot) {
@@ -288,6 +302,8 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
   }
 
   Future<void> _initialize() async {
+    // Reuse the lookup already started while the menu was loading.
+    await _checkStaff(widget.initialStaffLookup);
     if (!mounted) return;
     if (_order != null) {
       try {
@@ -322,13 +338,22 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       }
       if (_lines.isEmpty) { await _cancelEmptyCart(); }
       else {
-        await _syncPayment();
+        await _prepareCart();
         if (mounted && !_paid && !_busy && _error == null && !_dirty) _close();
       }
       return;
     }
-    // Promo lookup never delays the first QR.
-    unawaited(_refreshPromos());
+    await _prepareCart(opening: true);
+  }
+
+  Future<void> _prepareCart({bool opening = false}) async {
+    // Staff can edit a new cart before it generates an order or a notification.
+    // Once a QR exists, keep its amount and revision synchronized as usual.
+    if (opening || _staffDraft) unawaited(_refreshPromos());
+    if (_staffDraft) {
+      setState(() => _dirty = false);
+      return;
+    }
     await _syncPayment();
   }
 
@@ -369,7 +394,7 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
       _promos = const [];
       _loadingPromos = false;
     });
-    unawaited(_syncPayment());
+    unawaited(_prepareCart());
   }
 
   Future<void> _syncPayment({bool recoverMissing = true}) async {
@@ -594,6 +619,10 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
   }
 
   Future<void> _cancelEmptyCart() async {
+    if (_staffCanConfirm && _order == null && !_dirty) {
+      _close();
+      return;
+    }
     setState(() {
       _cancelling = true;
       _dirty = true;
@@ -782,7 +811,8 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
           Text(evilFrameless ? _copy('your_cart') : _copy('your_cart').toUpperCase(), style: evilFrameless ? GoldInlay.engraved(context, _serif(26)) : _mono(12)),
           const SizedBox(height: 12),
           for (var i = 0; i < _lines.length; i++) _cartLine(i),
-          if (!_paid && !_inactive && !_allFree && _lines.isNotEmpty) ...[
+          if (!_paid && !_inactive && !_allFree && _lines.isNotEmpty &&
+              (!_staffCanConfirm || _promos.isNotEmpty || _selectedGrantId != null)) ...[
             const Divider(color: evilFrameless ? PublicPalette.rule : PublicPalette.ink, height: 28),
             Text(_copy('your_promos').toUpperCase(), style: _mono(10)),
             _promoTile(null, _copy('without_promo')),
@@ -845,6 +875,8 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
             else
               Text(_copy('admin_required'), style: _serif(15)),
             if (_staffError != null) Text(_staffError!, style: _serif(14)),
+          ] else if (_staffDraft || (_paymentReady && _staffCanConfirm)) ...[
+            _staffConfirmation(),
           ] else if (!_paymentReady && _error == null) ...[
             const SizedBox(height: 26),
             const Center(child: Icon(Icons.more_horiz, color: PublicPalette.inkMuted)),
@@ -1031,7 +1063,6 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
           icon: Icons.payments_outlined,
         ),
       ],
-      if (_staffCanConfirm) _staffConfirmation(),
     ],
   );
   Widget _cashView() => Column(
@@ -1051,7 +1082,6 @@ class _LiveCheckoutSheetState extends State<_LiveCheckoutSheet>
         () => setState(() => _cashSelected = false),
         icon: Icons.qr_code_2,
       ),
-      if (_staffCanConfirm) _staffConfirmation(),
     ],
   );
 }
