@@ -290,6 +290,7 @@ class AdminApi {
     Map<String, dynamic> body,
   ) async {
     final data = await _request(method, path, body: body);
+    if (path.startsWith('/api/admin/customers/')) return operations();
     return OperationsSnapshot.fromJson(_snapshotMap(data));
   }
 

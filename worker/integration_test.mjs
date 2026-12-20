@@ -39,6 +39,9 @@ try {
     path.join(testAssetsDir, 'index.html'),
     readFileSync(path.join(repoRoot, 'web', 'index.html'), 'utf8'),
   );
+  for (const asset of ['office.html', 'office.js', 'office.css', 'office-logo.svg', 'client_device.js']) {
+    writeFileSync(path.join(testAssetsDir, asset), readFileSync(path.join(repoRoot, 'web', asset)));
+  }
   await buildSeo(testAssetsDir);
 
   console.log('Integration: applying clean local D1 migrations');
@@ -60,6 +63,11 @@ try {
   await waitForServer();
 
   console.log('Integration: running API flow');
+  const office = await fetch(baseUrl + '/admin');
+  assert.equal(office.status, 200);
+  assert.match(office.headers.get('cache-control') || '', /no-store/);
+  assert.match(await office.text(), /office\.js/);
+  assert.match(await (await fetch(baseUrl + '/admin?classic=1')).text(), /flutter_bootstrap/);
   await runFlow();
   console.log('Integration: checking root-only search routes');
   await runSeoFlow();
@@ -407,6 +415,16 @@ async function runFlow() {
   assert.equal(payload.authenticated, true);
   assert.equal(payload.email, adminEmail);
   assert.equal(payload.mustChangePassword, false);
+  response = await http('/api/admin/income', {headers:{Cookie:cookie}});
+  assert.equal(response.status,403,'Staff must explicitly unlock financial reports');
+  response = await jsonRequest('/api/admin/office/unlock',{password:testSuperPassword},{Cookie:cookie});
+  assert.equal(response.status,200,'Owner can unlock this session');
+  for(const [action,params] of [
+    ['today',{}],['clients',{}],['coverage',{}],['passes',{}],['finance',{}],['stock',{}],['campaigns',{}],['settings',{}]
+  ]){
+    const response=await jsonRequest('/api/admin/office/'+action,params,{Cookie:cookie});
+    assert.equal(response.status,200,'D1 office endpoint '+action+' · '+(await response.text()).slice(0,80));
+  }
 
   response = await jsonRequest('/api/admin/admins/preset', {
     email: presetAdminEmail,

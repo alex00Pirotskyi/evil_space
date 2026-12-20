@@ -19,6 +19,14 @@ export default {
       if (request.method === 'GET' && url.pathname === '/api/public/account') {
         return handleAccountSnapshot(request, env);
       }
+      if (request.method === 'POST' && url.pathname === '/api/public/account/device') {
+        if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
+        const customer = await authenticatedCustomer(request, env);
+        if (!customer) return jsonError('Sign in required.', 401);
+        const info = sanitizeDeviceProfile((await readJson(request, 8192))?.device);
+        if (info) await upsertDevice(env, customer.id, info);
+        return json({ok:true});
+      }
       if (request.method === 'POST' && url.pathname === '/api/public/account/logout') {
         if (!isSameOrigin(request, url)) return jsonError('Invalid origin.', 403);
         return handleLogout(request, env);
@@ -440,7 +448,7 @@ async function getOrCreateCustomerForIdentity(env, identity) {
   let customerId = null;
   if (identity.provider === 'phone' && identity.phone) {
     const existing = await env.evil_space
-      .prepare('SELECT id FROM customers WHERE phone = ? ORDER BY id LIMIT 1')
+      .prepare('SELECT min(id) id FROM customers WHERE phone = ? AND archived_at IS NULL HAVING count(*)=1')
       .bind(identity.phone)
       .first();
     if (existing?.id) customerId = Number(existing.id);
@@ -648,6 +656,14 @@ export function normalizeVietnamPhone(value) {
   return /^\+[1-9]\d{7,14}$/.test(text) ? text : '';
 }
 
+function originOnly(value) {
+  try {
+    const u = new URL(value);
+    if (['http:', 'https:'].includes(u.protocol)) return u.origin.slice(0, 256);
+  } catch {}
+  return '';
+}
+
 export function sanitizeDeviceProfile(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const deviceId = cleanShortText(value.deviceId, 100);
@@ -666,7 +682,17 @@ export function sanitizeDeviceProfile(value) {
     touchPoints: toBoundedInt(value.touchPoints, 0, 100),
     hardwareConcurrency: toBoundedInt(value.hardwareConcurrency, 0, 1024),
     vendor: cleanShortText(value.vendor, 120),
-    referrer: cleanShortText(value.referrer, 512),
+    referrer: originOnly(value.referrer),
+    timezone: cleanShortText(value.timezone, 80),
+    os: cleanShortText(value.os, 80),
+    browser: cleanShortText(value.browser, 90),
+    deviceType: cleanShortText(value.deviceType, 32),
+    mode: cleanShortText(value.mode, 30),
+    colorDepth: toBoundedInt(value.colorDepth, 0, 128),
+    memoryGB: toBoundedNumber(value.memoryGB, 0, 1024),
+    network: cleanShortText(value.network, 16),
+    orientation: cleanShortText(value.orientation, 40),
+    colorScheme: cleanShortText(value.colorScheme, 12),
   };
   if (new TextEncoder().encode(JSON.stringify(result)).length > MAX_DEVICE_JSON_BYTES) return null;
   return result;

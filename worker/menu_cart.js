@@ -64,6 +64,7 @@ function splitCart(trusted) {
       value += line.unitPriceVnd * count;
       free.push({
         item_key: line.itemKey, item_name: line.baseItemName,
+        variant: line.selection.size || line.selection.brand || line.selection.drink || 'std',
         selection_summary: line.selectionSummary, quantity: count,
         unit_price_vnd: line.unitPriceVnd,
       });

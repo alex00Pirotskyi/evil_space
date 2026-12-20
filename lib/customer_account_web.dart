@@ -1,11 +1,12 @@
 // ignore_for_file: depend_on_referenced_packages
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
-import 'dart:math';
 
 import 'package:web/web.dart' as web;
 
+import 'browser_info_web.dart';
 import 'customer_account_models.dart';
 
 @JS('evilGoogleSignIn')
@@ -15,12 +16,26 @@ external JSPromise<JSString> _evilGoogleSignIn(JSString clientId);
 external void _evilGoogleDisableAutoSelect();
 
 class CustomerAccountApi {
-  static const _deviceStorageKey = 'evil_space_device_id_v1';
+  static bool _reported = false;
 
-  Future<WifiDetails> wifi() async => WifiDetails.fromJson(await _request('GET', '/api/public/account/wifi'));
+  Future<WifiDetails> wifi() async =>
+      WifiDetails.fromJson(await _request('GET', '/api/public/account/wifi'));
 
   Future<CustomerAccountSnapshot> snapshot() async {
     final data = await _request('GET', '/api/public/account');
+    if (data['authenticated'] == true && !_reported) {
+      _reported = true;
+      final device = browserInfo();
+      if (device != null) {
+        unawaited(
+          _request(
+            'POST',
+            '/api/public/account/device',
+            body: {'device': device},
+          ).then<void>((_) {}, onError: (Object _) {}),
+        );
+      }
+    }
     return CustomerAccountSnapshot.fromJson(data);
   }
 
@@ -28,11 +43,7 @@ class CustomerAccountApi {
     final data = await _request(
       'POST',
       '/api/public/account/phone/start',
-      body: {
-        'name': name,
-        'phone': phone,
-        'device': _deviceProfile(),
-      },
+      body: {'name': name, 'phone': phone, 'device': browserInfo()},
     );
     return PhoneChallenge.fromJson(data);
   }
@@ -53,7 +64,7 @@ class CustomerAccountApi {
     final data = await _request(
       'POST',
       '/api/public/account/telegram/start',
-      body: {'device': _deviceProfile()},
+      body: {'device': browserInfo()},
     );
     return TelegramSignup.fromJson(data);
   }
@@ -77,8 +88,9 @@ class CustomerAccountApi {
       throw const CustomerAccountException('Google Sign-In is not configured.');
     }
     try {
-      final credential =
-          (await _evilGoogleSignIn(clientId.trim().toJS).toDart).toDart.trim();
+      final credential = (await _evilGoogleSignIn(
+        clientId.trim().toJS,
+      ).toDart).toDart.trim();
       if (credential.isEmpty) return null;
       final account = await signInGoogle(credential);
       web.window.location.reload();
@@ -87,7 +99,9 @@ class CustomerAccountApi {
       web.window.alert(error.message);
       return null;
     } catch (_) {
-      web.window.alert('Google Sign-In could not be completed. Please try again.');
+      web.window.alert(
+        'Google Sign-In could not be completed. Please try again.',
+      );
       return null;
     }
   }
@@ -96,7 +110,7 @@ class CustomerAccountApi {
     final data = await _request(
       'POST',
       '/api/public/account/google',
-      body: {'idToken': idToken, 'device': _deviceProfile()},
+      body: {'idToken': idToken, 'device': browserInfo()},
     );
     return CustomerAccountSnapshot.fromJson(data);
   }
@@ -106,43 +120,6 @@ class CustomerAccountApi {
     try {
       _evilGoogleDisableAutoSelect();
     } catch (_) {}
-  }
-
-  Map<String, dynamic> _deviceProfile() {
-    final navigator = web.window.navigator;
-    return {
-      'deviceId': _deviceId(),
-      'platform': navigator.platform,
-      'userAgent': navigator.userAgent,
-      'language': navigator.language,
-      'timezoneOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
-      'screenWidth': web.window.screen.width,
-      'screenHeight': web.window.screen.height,
-      'viewportWidth': web.window.innerWidth,
-      'viewportHeight': web.window.innerHeight,
-      'pixelRatio': web.window.devicePixelRatio,
-      'touchPoints': navigator.maxTouchPoints,
-      'hardwareConcurrency': navigator.hardwareConcurrency,
-      'vendor': navigator.vendor,
-      'referrer': web.document.referrer,
-    };
-  }
-
-  String _deviceId() {
-    final existing = web.window.localStorage.getItem(_deviceStorageKey);
-    if (existing != null &&
-        RegExp(r'^[A-Za-z0-9_-]{16,100}$').hasMatch(existing)) {
-      return existing;
-    }
-    final value = 'dev_${_randomToken(24)}';
-    web.window.localStorage.setItem(_deviceStorageKey, value);
-    return value;
-  }
-
-  String _randomToken(int byteCount) {
-    final random = Random.secure();
-    final bytes = List<int>.generate(byteCount, (_) => random.nextInt(256));
-    return base64UrlEncode(bytes).replaceAll('=', '');
   }
 
   Future<Map<String, dynamic>> _request(
@@ -170,8 +147,8 @@ class CustomerAccountApi {
     final data = decoded is Map<String, dynamic>
         ? decoded
         : decoded is Map
-            ? Map<String, dynamic>.from(decoded)
-            : <String, dynamic>{};
+        ? Map<String, dynamic>.from(decoded)
+        : <String, dynamic>{};
     if (!response.ok) {
       throw CustomerAccountException(
         data['error']?.toString() ?? 'Account request failed.',

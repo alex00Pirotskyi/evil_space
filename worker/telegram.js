@@ -10,7 +10,7 @@ import {
   visitTimestampForServiceDay,
 } from './booking_rules.js';
 import { resolvePricing } from './pricing.js';
-import { incomeBetween, incomeTotals } from './income.js';
+import { stockChat } from './office_bot.js';
 const SESSION_COOKIE = '__Host-evil_admin_session';
 const BOT_USERNAME = 'CoworkingEvilAdminBot';
 const ADMIN_LINK_TTL = 10 * 60;
@@ -555,7 +555,8 @@ export async function notifyAdminsNewBooking(env, bookingId) {
       SELECT l.telegram_chat_id, l.language
       FROM admin_telegram_links l
       JOIN admins a ON a.id = l.admin_id
-      WHERE a.status = 'approved'
+      WHERE a.status = 'approved' AND a.must_change_password=0
+        AND l.telegram_chat_id=l.telegram_user_id AND instr(','||a.office_roles||',',',desk,')>0
         AND l.notifications_enabled = 1
         AND l.booking_notifications = 1
     `)
@@ -582,7 +583,8 @@ export async function notifyAdminsPurchase(env, title) {
       SELECT l.telegram_chat_id, l.language
       FROM admin_telegram_links l
       JOIN admins a ON a.id = l.admin_id
-      WHERE a.status = 'approved'
+      WHERE a.status = 'approved' AND a.must_change_password=0
+        AND l.telegram_chat_id=l.telegram_user_id AND instr(','||a.office_roles||',',',stock,')>0
         AND l.notifications_enabled = 1
         AND l.purchase_notifications = 1
     `)
@@ -618,7 +620,7 @@ export async function handleTelegramWebhook(request, env) {
   try {
     if (update.callback_query) {
       await handleCallback(env, update.callback_query);
-    } else if (update.message?.text) {
+    } else if (update.message?.text || update.message?.photo) {
       await handleMessage(env, update.message);
     }
   } catch (error) {
@@ -631,7 +633,7 @@ async function handleMessage(env, message) {
   const user = message.from;
   const chatId = message.chat?.id;
   const text = typeof message.text === 'string' ? message.text.trim() : '';
-  if (!user?.id || !chatId || !text) return;
+  if (!user?.id || !chatId || (!text && !message.photo) || Number(user.id)!==Number(chatId)) return;
 
   const command = parseCommand(text);
   if (command?.name === 'start') {
@@ -652,6 +654,9 @@ async function handleMessage(env, message) {
 
   const admin = await linkedAdmin(env, user.id);
   if (admin) {
+    if (await stockChat(env,admin,message,command,sendText,telegramApi)) return;
+    if (!text)return;
+    if(!admin.office_roles.split(',').includes('desk')&&!['start','menu','settings','language','lang','cancel'].includes(command?.name))return;
     if (command) {
       await handleAdminCommand(env, admin, chatId, command);
       return;
@@ -777,6 +782,12 @@ async function handleCallback(env, callback) {
     }
     const lang = normalizeLanguage(admin.language);
 
+    if (Number(userId)!==Number(chatId))return;
+    if (data.startsWith('stock:')) {
+      await answerCallback(env,callback.id);
+      return stockChat(env,admin,{text:'/stock',chat:{id:chatId}},{name:'stock',args:data.slice(6)},sendText,telegramApi);
+    }
+    if (!admin.office_roles.split(',').includes('desk')&&!['m:settings','m:language','m:menu'].includes(data))return answerCallback(env,callback.id,'Нет доступа');
     if (data.startsWith('ba:')) {
       const id = toPositiveInt(data.slice(3));
       if (!id) return answerCallback(env, callback.id, tr(lang, 'invalidBooking'), true);
@@ -1081,7 +1092,7 @@ async function bookViaTelegram(env, user, chatId, rawPayload) {
   const now = nowSeconds();
   let language = 'en';
   let serviceDay = null;
-  const match = /^(\d{8})_(en|ru|vi)$/.exec(String(rawPayload ?? ''));
+  const match = /^(\d{8})_(en|ru|vi)(?:_([a-f0-9]{32}))?$/.exec(String(rawPayload ?? ''));
   if (match) {
     serviceDay = serviceDayFromCompactDate(match[1]);
     language = normalizeLanguage(match[2]);
@@ -1148,6 +1159,13 @@ async function bookViaTelegram(env, user, chatId, rawPayload) {
   } catch (error) {
     return sendText(env, chatId, userMessage(error));
   }
+  if (match?.[3]) {
+    await env.evil_space.batch([
+      env.evil_space.prepare('INSERT OR IGNORE INTO booking_devices(booking_id,info_json,at) SELECT ?,info,? FROM desk_handoffs WHERE ticket=? AND expires>?')
+        .bind(created.id,now,match[3],now),
+      env.evil_space.prepare('DELETE FROM desk_handoffs WHERE ticket=?').bind(match[3]),
+    ]).catch(() => null);
+  }
   await Promise.all([
     notifyAdminsNewBooking(env, created.id),
     sendCustomerAccepted(env, chatId, created.id, language),
@@ -1178,20 +1196,6 @@ async function ensureTelegramCustomer(env, user, identity) {
       .bind(identity.name, identity.contact, identity.contact, nowSeconds(), linked.customer_id)
       .run();
     return { id: Number(linked.customer_id), name: identity.name };
-  }
-
-  if (identity.contact.startsWith('@')) {
-    const existing = await env.evil_space
-      .prepare('SELECT id FROM customers WHERE lower(telegram) = lower(?) LIMIT 1')
-      .bind(identity.contact)
-      .first();
-    if (existing?.id) {
-      await env.evil_space
-        .prepare('UPDATE customers SET name = ?, telegram = ?, updated_at = ? WHERE id = ?')
-        .bind(identity.name, identity.contact, nowSeconds(), existing.id)
-        .run();
-      return { id: Number(existing.id), name: identity.name };
-    }
   }
 
   const now = nowSeconds();
@@ -1227,7 +1231,7 @@ async function sendAdminMenu(env, admin, chatId) {
   const summary = await todaySummary(env);
   await telegramApi(env, 'sendMessage', {
     chat_id: chatId,
-    text: `🗞 <b>EVIL SPACE ADMIN</b>\n\n${tr(lang, 'today')}: <b>${summary.occupied}/${summary.total}</b>\n${tr(lang, 'pendingBookings')}: <b>${summary.bookings}</b>\n${tr(lang, 'income')}: <b>${formatMoney(summary.income)}</b>`,
+    text: `🗞 <b>EVIL SPACE ADMIN</b>\n\n${tr(lang, 'today')}: <b>${summary.occupied}/${summary.total}</b>\n${tr(lang, 'pendingBookings')}: <b>${summary.bookings}</b>`,
     parse_mode: 'HTML',
     reply_markup: adminMenuKeyboard(lang),
   });
@@ -1253,7 +1257,7 @@ function adminMenuKeyboard(language) {
         { text: tr(lang, 'buy'), callback_data: 'm:buy' },
         { text: tr(lang, 'settings'), callback_data: 'm:settings' },
       ],
-      [{ text: `🌐 ${tr(lang, 'language')}`, callback_data: 'm:language' }],
+      [{text:'Склад',callback_data:'stock:menu'}, { text: `🌐 ${tr(lang, 'language')}`, callback_data: 'm:language' }],
     ],
   };
 }
@@ -1268,7 +1272,7 @@ async function sendToday(env, admin, chatId) {
       .prepare(`
         SELECT name, kind, amount, created_at
         FROM visits
-        WHERE created_at >= ? AND created_at < ?
+        WHERE office_sale_only=0 AND deleted_at IS NULL AND created_at >= ? AND created_at < ?
         ORDER BY created_at DESC, id DESC
         LIMIT 25
       `)
@@ -1282,7 +1286,6 @@ async function sendToday(env, admin, chatId) {
     `📋 <b>${tr(lang, 'today')}</b>`,
     '',
     `${tr(lang, 'occupied')}: <b>${summary.occupied}/${summary.total}</b>`,
-    `${tr(lang, 'income')}: <b>${formatMoney(summary.income)}</b>`,
     `${tr(lang, 'pendingBookings')}: <b>${summary.bookings}</b>`,
     '',
     ...(lines.length ? lines : [tr(lang, 'nobody')]),
@@ -1392,7 +1395,7 @@ async function sendActiveMemberships(env, admin, chatId) {
     .prepare(`
       SELECT id, name, expires_at
       FROM memberships
-      WHERE expires_at > ?
+      WHERE cancelled_at IS NULL AND starts_at <= unixepoch() AND expires_at > ?
       ORDER BY name COLLATE NOCASE ASC
       LIMIT 30
     `)
@@ -1475,7 +1478,7 @@ async function sendCustomerSearch(env, admin, chatId, raw) {
   const result = await env.evil_space
     .prepare(`
       SELECT c.id, c.name, c.phone, c.email, c.telegram,
-             MAX(CASE WHEN m.expires_at > ? THEN m.expires_at ELSE NULL END) AS active_until
+             MAX(CASE WHEN m.cancelled_at IS NULL AND m.starts_at <= unixepoch() AND m.expires_at > ? THEN m.expires_at ELSE NULL END) AS active_until
       FROM customers c
       LEFT JOIN memberships m ON m.customer_id = c.id
       WHERE lower(c.name) LIKE ?
@@ -1520,24 +1523,9 @@ async function sendCustomer(env, admin, chatId, customerId) {
 }
 
 async function sendIncome(env, admin, chatId) {
-  const lang = normalizeLanguage(admin.language);
-  const now = nowSeconds();
-  const { start, end } = nhaTrangDayBounds(now);
-  const seven = start - 6 * 86400;
-  const thirty = start - 29 * 86400;
-  const row = await incomeTotals(env, {
-    start,
-    end,
-    sevenDaysStart: seven,
-    thirtyDaysStart: thirty,
+  return sendText(env, chatId, 'Отчёты доступны по суперпаролю в админке.', {
+    inline_keyboard: [[{text:'Открыть таблицы',url:'https://evils.space/admin#sheet'}]]
   });
-  return sendText(
-    env,
-    chatId,
-    `💰 <b>${tr(lang, 'income')}</b>\n\n${tr(lang, 'today')}: <b>${formatMoney(row.today)}</b>\n7: <b>${formatMoney(row.seven)}</b>\n30: <b>${formatMoney(row.thirty)}</b>\nALL: <b>${formatMoney(row.all)}</b>`,
-    adminMenuKeyboard(lang),
-    true,
-  );
 }
 
 async function sendBuy(env, admin, chatId) {
@@ -1567,7 +1555,7 @@ async function sendSettings(env, admin, chatId) {
     inline_keyboard: [
       [{ text: `${tr(lang, 'bookings')} ${book ? tr(lang, 'on') : tr(lang, 'off')}`, callback_data: 'set:book' }],
       [{ text: `${tr(lang, 'purchases')} ${buy ? tr(lang, 'on') : tr(lang, 'off')}`, callback_data: 'set:buy' }],
-      [{ text: `🌐 ${tr(lang, 'language')}`, callback_data: 'm:language' }],
+      [{text:'Склад',callback_data:'stock:menu'}, { text: `🌐 ${tr(lang, 'language')}`, callback_data: 'm:language' }],
       [{ text: tr(lang, 'back'), callback_data: 'm:today' }],
     ],
   });
@@ -1642,9 +1630,9 @@ export async function acceptBooking(env, bookingId, admin = {email: 'automatic'}
         created_by_email, customer_id, booking_request_id)
       SELECT name, 'day', NULL, 0, ?, ?, customer_id, id
       FROM booking_requests b WHERE id = ? AND status = 'processing'
-        AND NOT EXISTS (SELECT 1 FROM visits WHERE customer_id = b.customer_id
+        AND NOT EXISTS (SELECT 1 FROM visits WHERE office_sale_only=0 AND deleted_at IS NULL AND customer_id = b.customer_id
           AND created_at >= ? AND created_at < ?)
-        AND (SELECT COUNT(*) FROM visits WHERE created_at >= ? AND created_at < ?)
+        AND (SELECT COUNT(*) FROM visits WHERE office_sale_only=0 AND deleted_at IS NULL AND created_at >= ? AND created_at < ?)
           < COALESCE((SELECT total_desks FROM site_state WHERE id = 1), 10)
     `).bind(visitTime, admin.email, bookingId, serviceDay, serviceDay + 86400,
       serviceDay, serviceDay + 86400),
@@ -1652,7 +1640,7 @@ export async function acceptBooking(env, bookingId, admin = {email: 'automatic'}
       UPDATE booking_requests SET status = 'accepted', accepted_visit_id =
         (SELECT id FROM visits WHERE booking_request_id = booking_requests.id)
       WHERE id = ? AND status = 'processing' AND EXISTS (
-        SELECT 1 FROM visits WHERE customer_id = booking_requests.customer_id
+        SELECT 1 FROM visits WHERE office_sale_only=0 AND deleted_at IS NULL AND customer_id = booking_requests.customer_id
           AND created_at >= ? AND created_at < ?)
     `).bind(bookingId, serviceDay, serviceDay + 86400),
     env.evil_space.prepare(`
@@ -1698,7 +1686,7 @@ async function cancelBookingRecord(env, booking, source) {
   const visitId = toPositiveInt(booking.accepted_visit_id);
   const statements = [];
   if (visitId) statements.push(env.evil_space.prepare(`
-    DELETE FROM visits WHERE id = ? AND EXISTS (
+    DELETE FROM visits WHERE id = ? AND amount=0 AND NOT EXISTS (SELECT 1 FROM attendance a WHERE a.client=visits.customer_id AND a.day=((visits.created_at+25200)/86400)*86400-25200) AND EXISTS (
       SELECT 1 FROM booking_requests WHERE id = ? AND status = 'accepted'
         AND accepted_visit_id = visits.id)
   `).bind(visitId, booking.id));
@@ -1739,7 +1727,7 @@ async function addMonthPass(env, rawName, admin) {
   const now = nowSeconds();
   const customer = await ensureCustomer(env, { name });
   const existing = await env.evil_space
-    .prepare('SELECT id FROM memberships WHERE customer_id = ? AND expires_at > ? LIMIT 1')
+    .prepare('SELECT id FROM memberships WHERE customer_id = ? AND cancelled_at IS NULL AND expires_at > ? LIMIT 1')
     .bind(customer.id, now)
     .first();
   if (existing) throw new OperationError('This customer already has an active month pass.', 409);
@@ -1768,13 +1756,13 @@ async function addMonthPass(env, rawName, admin) {
 async function checkInMembership(env, membershipId, admin) {
   const now = nowSeconds();
   const membership = await env.evil_space
-    .prepare('SELECT id, name, customer_id FROM memberships WHERE id = ? AND expires_at > ?')
+    .prepare('SELECT id, name, customer_id FROM memberships WHERE id = ? AND cancelled_at IS NULL AND starts_at <= unixepoch() AND expires_at > ?')
     .bind(membershipId, now)
     .first();
   if (!membership) throw new OperationError('This membership is expired or missing.', 404);
   const { start, end } = nhaTrangDayBounds(now);
   const already = await env.evil_space
-    .prepare('SELECT id FROM visits WHERE membership_id = ? AND created_at >= ? AND created_at < ? LIMIT 1')
+    .prepare('SELECT id FROM visits WHERE office_sale_only=0 AND membership_id = ? AND created_at >= ? AND created_at < ? LIMIT 1')
     .bind(membership.id, start, end)
     .first();
   if (already) throw new OperationError('This customer is already checked in today.', 409);
@@ -1995,18 +1983,17 @@ async function customerTelegramForBooking(env, bookingId) {
 async function todaySummary(env) {
   const now = nowSeconds();
   const { today, tomorrow, end } = bookingWindow(now);
-  const [row, income] = await Promise.all([
+  const [row] = await Promise.all([
     env.evil_space
       .prepare(`
         SELECT
           COALESCE((SELECT total_desks FROM site_state WHERE id = 1), 10) AS total,
-          (SELECT COUNT(*) FROM visits WHERE created_at >= ? AND created_at < ?) AS occupied,
+          (SELECT COUNT(*) FROM visits WHERE office_sale_only=0 AND deleted_at IS NULL AND created_at >= ? AND created_at < ?) AS occupied,
           (SELECT COUNT(*) FROM booking_requests WHERE status IN ('new', 'accepted') AND service_day = ?) AS bookings_today,
           (SELECT COUNT(*) FROM booking_requests WHERE status IN ('new', 'accepted') AND service_day = ?) AS bookings_tomorrow
       `)
       .bind(today, tomorrow, today, tomorrow)
       .first(),
-    incomeBetween(env, today, tomorrow),
   ]);
   const bookingsToday = Math.max(0, Number(row?.bookings_today ?? 0));
   const bookingsTomorrow = Math.max(0, Number(row?.bookings_tomorrow ?? 0));
@@ -2016,7 +2003,6 @@ async function todaySummary(env) {
     bookings: bookingsToday + bookingsTomorrow,
     bookingsToday,
     bookingsTomorrow,
-    income: Math.max(0, Number(income ?? 0)),
     tomorrowFree: Math.max(0, Number(row?.total ?? 10) - Number((await serviceDayCapacity(env, tomorrow)).occupied ?? 0)),
     end,
   };
@@ -2025,12 +2011,12 @@ async function todaySummary(env) {
 async function linkedAdmin(env, telegramUserId) {
   return env.evil_space
     .prepare(`
-      SELECT a.id, a.email, l.telegram_user_id, l.telegram_chat_id,
+      SELECT a.id, a.email, a.office_roles, l.telegram_user_id, l.telegram_chat_id,
              l.telegram_username, l.booking_notifications, l.purchase_notifications,
              l.language
       FROM admin_telegram_links l
       JOIN admins a ON a.id = l.admin_id
-      WHERE l.telegram_user_id = ? AND a.status = 'approved'
+      WHERE l.telegram_user_id = ? AND a.status = 'approved' AND a.must_change_password=0
       LIMIT 1
     `)
     .bind(telegramUserId)
@@ -2074,20 +2060,17 @@ async function ensureCustomer(env, data) {
   const telegram = cleanOptionalText(data.telegram, MAX_TEXT_LENGTH);
   let customer = null;
   if (phone) {
-    customer = await env.evil_space.prepare('SELECT id FROM customers WHERE lower(phone) = lower(?) LIMIT 1').bind(phone).first();
+    customer = await env.evil_space.prepare('SELECT min(id) id FROM customers WHERE lower(phone) = lower(?) AND archived_at IS NULL HAVING count(*)=1').bind(phone).first();
   }
   if (!customer && telegram) {
-    customer = await env.evil_space.prepare('SELECT id FROM customers WHERE lower(telegram) = lower(?) LIMIT 1').bind(telegram).first();
-  }
-  if (!customer && !phone && !telegram) {
-    customer = await env.evil_space.prepare('SELECT id FROM customers WHERE lower(name) = lower(?) ORDER BY id LIMIT 1').bind(name).first();
+    customer = await env.evil_space.prepare('SELECT min(id) id FROM customers WHERE lower(telegram) = lower(?) AND archived_at IS NULL HAVING count(*)=1').bind(telegram).first();
   }
   const now = nowSeconds();
   if (customer) {
     await env.evil_space
       .prepare(`
         UPDATE customers
-        SET name = ?,
+        SET name = CASE WHEN trim(name)='' THEN ? ELSE name END,
             phone = CASE WHEN ? <> '' THEN ? ELSE phone END,
             telegram = CASE WHEN ? <> '' THEN ? ELSE telegram END,
             updated_at = ?
@@ -2128,7 +2111,7 @@ async function serviceDayCapacity(env, serviceDay) {
     .prepare(`
       SELECT
         COALESCE((SELECT total_desks FROM site_state WHERE id = 1), 10) AS total,
-        (SELECT COUNT(*) FROM visits WHERE created_at >= ? AND created_at < ?) AS occupied
+        (SELECT COUNT(*) FROM visits WHERE office_sale_only=0 AND deleted_at IS NULL AND created_at >= ? AND created_at < ?) AS occupied
     `)
     .bind(serviceDay, serviceDay + 86400)
     .first();
@@ -2152,7 +2135,7 @@ async function customerById(env, id) {
       SELECT c.id, c.name, COALESCE(c.phone, '') AS phone,
              COALESCE(c.email, '') AS email,
              COALESCE(c.telegram, '') AS telegram,
-             MAX(CASE WHEN m.expires_at > ? THEN m.expires_at ELSE NULL END) AS active_until
+             MAX(CASE WHEN m.cancelled_at IS NULL AND m.starts_at <= unixepoch() AND m.expires_at > ? THEN m.expires_at ELSE NULL END) AS active_until
       FROM customers c
       LEFT JOIN memberships m ON m.customer_id = c.id
       WHERE c.id = ?

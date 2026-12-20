@@ -25,6 +25,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Verify admin workflows
+        run: |
+          node --check web/client_device.js
+          node --check web/office.js
+          node --test test/office_test.mjs
+
       - name: Verify legacy coworking database migration
         run: python3 tool/coworking_catalog_migration_test.py
 

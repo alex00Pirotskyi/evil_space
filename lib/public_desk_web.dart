@@ -5,6 +5,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import 'package:evil_space/browser_info_web.dart';
 import 'package:evil_space/coworking_model.dart';
 import 'package:evil_space/public_booking_signal.dart';
 import 'package:evil_space/public_desk_models.dart';
@@ -39,7 +40,7 @@ class PublicDeskApi {
     final data = await _jsonRequest(
       'POST',
       '/api/public/book',
-      body: profile.toJson(),
+      body: {...profile.toJson(), 'device': browserInfo()},
     );
     final booking = DeskBookingState.fromJson(data);
     if (!booking.valid) {
