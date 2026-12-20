@@ -1,4 +1,5 @@
 'use strict';
+import { inventoryPage } from './office_inventory.js';
 const app = document.querySelector('#app');
 let ru = localStorage.getItem('evil_office_lang') !== 'en',
   me,
@@ -91,7 +92,8 @@ async function api(action, body = {}, raw = false) {
     me.owner = false;
     go('sheet');
   }
-  if (!res.ok || !data.ok) throw Error(data.error || String(res.status));
+  if (!res.ok || !data.ok)
+    throw Object.assign(Error(data.error || String(res.status)), { status: res.status });
   return data;
 }
 const legacy = (action, b) => api(action, b, true);
@@ -172,9 +174,10 @@ const deskAccess = () => me.owner || me.roles.includes('desk');
 const stockAccess = () => me.owner || me.roles.includes('stock');
 function navItems() {
   return {
+    ...(deskAccess() ? { today: tr('Сегодня', 'Today') } : {}),
+    ...(stockAccess() ? { inventory: tr('Склад', 'Inventory') } : {}),
     ...(deskAccess()
       ? {
-          today: tr('Сегодня', 'Today'),
           clients: tr('Клиенты', 'Clients'),
           passes: tr('Абонементы', 'Passes'),
         }
@@ -259,12 +262,12 @@ async function render() {
       : deskAccess()
         ? 'today'
         : stockAccess()
-          ? 'stock'
+          ? 'inventory'
           : 'more';
   app.innerHTML = shell();
   show(hint(tr('Загрузка…', 'Loading…')));
   try {
-    const html = await { today, clients, passes, till, stock, sheet, more }[view]();
+    const html = await { today, inventory, clients, passes, till, stock, sheet, more }[view]();
     if (version === rev) {
       show((advanced ? link(tr('← Ещё', '← More'), () => go('more')) : '') + html);
       window.scrollTo(0, 0);
@@ -1189,7 +1192,7 @@ function receipts(data) {
       block(
         dt(r.day) +
           ' · ' +
-          r.supplier +
+          (r.origin === 'shopping' ? name(r.lines[0]?.item) : r.supplier) +
           '   ' +
           cash(r.lines.reduce((a, l) => a + l.amount, r.delivery)) +
           '   ' +
@@ -1293,6 +1296,22 @@ function plan(data) {
     )
   );
 }
+const inventory = inventoryPage({
+  api,
+  tr,
+  esc,
+  button,
+  actor: () => me?.email,
+  form,
+  top,
+  hint,
+  cash,
+  toast,
+  currentTab,
+  go,
+  isOpen: () => me && view === 'inventory',
+  generation: () => rev,
+});
 let receiptPage = 0;
 async function stock() {
   const tab = currentTab('stock', 'items');
@@ -1301,12 +1320,12 @@ async function stock() {
   const labels = {
     items: tr('Остатки', 'Stock'),
     receipts: tr('Журнал', 'Records'),
-    plan: tr('Что купить', 'Shopping list'),
+    plan: tr('План закупок', 'Purchase plan'),
   };
   if (me.owner) labels.recipes = tr('Техкарты', 'Recipes');
   const heading =
     top(
-      tr('Склад', 'Inventory'),
+      tr('Учёт', 'Stock records'),
       button(tr('Пересчёт', 'Count'), () => countStock(data)) +
         button(tr('Списать', 'Waste'), () => wasteForm(data)) +
         button(tr('+ Закупка', '+ Purchase'), () => purchase(data), 'primary'),
@@ -1403,7 +1422,9 @@ async function stock() {
         me.owner ? link(i.name, () => stockItem(i)) : esc(i.name),
         esc(i.supplier),
         dt(i.last),
-        count(i.remaining) + (i.low ? ' ↓' : ''),
+        (i.remaining === null && i.arrived
+          ? tr('Приход +', 'Received +') + count(i.arrived)
+          : count(i.remaining)) + (i.low ? ' ↓' : ''),
         i.buy || '—',
         ...(me.owner
           ? [
@@ -1872,7 +1893,7 @@ async function more() {
     top(tr('Ещё', 'More'), button(tr('Выйти', 'Sign out'), logout)) +
     '<div class="tools">' +
     (deskAccess() ? item(tr('Касса', 'Till'), () => go('till')) : '') +
-    (stockAccess() ? item(tr('Склад', 'Stock'), () => go('stock')) : '') +
+    (stockAccess() ? item(tr('Учёт и закупки', 'Stock records and tools'), () => go('stock')) : '') +
     href(
       '/admin?classic=1',
       tr('Меню, промокоды, Telegram', 'Menu editor, promos, Telegram'),
