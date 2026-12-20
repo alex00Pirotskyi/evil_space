@@ -124,8 +124,26 @@ const lang = () =>
     document.documentElement.lang = ru ? 'ru' : 'en';
     return start();
   });
+const sessionEvents = 'BroadcastChannel' in window ? new BroadcastChannel('evil-office-session') : null;
+if (sessionEvents)
+  sessionEvents.onmessage = ({ data }) => {
+    if (data === 'logout' || data === 'locked') {
+      clearTimeout(lockTimer);
+      rev++;
+      actions.clear();
+      app.replaceChildren();
+      if (data === 'logout') {
+        me = null;
+        auth();
+      } else if (me) {
+        me.owner = false;
+        go('sheet');
+      }
+    }
+  };
 const logout = async () => {
   await legacy('logout', {});
+  sessionEvents?.postMessage('logout');
   location.replace('/admin');
 };
 function auth(change = false) {
@@ -179,6 +197,10 @@ function shell() {
   <section id="pane" aria-live="polite"></section></main></div>`;
 }
 async function lock() {
+  if (!me) return;
+  rev++;
+  actions.clear();
+  sessionEvents?.postMessage('locked');
   me.owner = false;
   app.innerHTML = '';
   clearTimeout(lockTimer);
@@ -193,7 +215,10 @@ async function start() {
   if (!login.authenticated || login.mustChangePassword) return auth(login.mustChangePassword);
   me = await api('session');
   clearTimeout(lockTimer);
-  if (me.owner) lockTimer = setTimeout(lock, Math.max(0, me.until - me.now) * 1000);
+  if (me.owner) {
+    me.lockAt = Date.now() + Math.max(0, me.until - me.now) * 1000;
+    lockTimer = setTimeout(() => run(lock), me.lockAt - Date.now());
+  }
   from ||= iso(me.today);
   to ||= iso(me.today);
   stockDate ||= from;
@@ -208,6 +233,9 @@ function go(k, tab = '') {
   if (location.hash === '#' + k) return render();
   location.hash = k;
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && me?.owner && Date.now() >= me.lockAt) run(lock);
+});
 window.onhashchange = () => {
   if (me) render();
 };
@@ -1185,9 +1213,11 @@ function plan(data) {
     )
   );
 }
+let receiptPage = 0;
 async function stock() {
   const tab = activeTab || 'items';
-  const data = await api('stock', { day: tab === 'plan' ? stockDate : iso(me.today) });
+  if (tab !== 'receipts') receiptPage = 0;
+  const data = await api('stock', { day: tab === 'plan' ? stockDate : iso(me.today), page: receiptPage });
   const labels = {
     items: tr('Остатки', 'Stock'),
     receipts: tr('Журнал', 'Records'),
@@ -1214,7 +1244,21 @@ async function stock() {
     return (
       heading +
       (me.owner ? button(tr('Импорт закупок', 'Import purchases'), () => importPurchases(data)) : '') +
-      receipts(data)
+      receipts(data) +
+      group(
+        (receiptPage > 0
+          ? button('←', () => {
+              receiptPage--;
+              return render();
+            })
+          : '') +
+          (data.nextPage
+            ? button('→', () => {
+                receiptPage++;
+                return render();
+              })
+            : ''),
+      )
     );
   if (tab === 'plan') return heading + plan(data);
   if (tab === 'recipes' && me.owner)
@@ -1240,6 +1284,27 @@ async function stock() {
     );
   return (
     heading +
+    link(tr('Бесплатный напиток · без кассы', 'Free drink outside the till'), () =>
+      panel(
+        tr('Бесплатный напиток', 'Free drink'),
+        form(
+          hint(
+            tr(
+              'Только для напитков, которые ещё не внесены через корзину или абонемент.',
+              'Only for drinks that have not been recorded through the cart or membership.',
+            ),
+          ) +
+            select(
+              'product',
+              tr('Напиток', 'Drink'),
+              data.variants.filter((v) => v.drink).map((v) => [v.product, v.label]),
+            ) +
+            num('qty', tr('Количество', 'Quantity'), 1, 1),
+          (v) => save('manual-gift', v),
+          tr('Выдать · 0 ₫', 'Issue · 0 ₫'),
+        ),
+      ),
+    ) +
     (me.owner
       ? group(
           link(tr('+ Позиция', '+ Item'), () => stockItem()) + link('CSV ↓', () => csv('stock', data.items)),

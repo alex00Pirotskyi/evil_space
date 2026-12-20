@@ -297,3 +297,93 @@ test('browser capability reporting respects privacy preferences and strips URL p
   ctx.location.pathname = '/admin';
   assert.equal(win.evilDevice(), null);
 });
+
+import { backup, DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('populated 0030 backup, restore and migration preserve sales, pending gifts, sign-ins and customer IDs', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'office-restore-'));
+  const source = new DatabaseSync(':memory:');
+  const copy = join(dir, 'pre-migration.db');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const name of readdirSync('migrations')
+    .filter((n) => n.endsWith('.sql') && n < '0031')
+    .sort()) {
+    source.exec(readFileSync('migrations/' + name, 'utf8'));
+  }
+  source.exec(`
+    INSERT INTO customers(id,name,phone) VALUES(801,'Guest','0901234567');
+    INSERT INTO customer_identities(customer_id,provider,provider_subject,verified_at,created_at,updated_at)
+      VALUES(801,'phone','+84901234567',1,1,1);
+    INSERT INTO booking_requests(id,name,contact_type,contact_value,customer_id,status) VALUES(888,'Guest','phone','0901234567',801,'accepted');
+    INSERT INTO visits(name,customer_id,kind,amount,booking_request_id) VALUES('Guest',801,'day',150000,888);
+    INSERT INTO memberships(id,name,starts_at,expires_at,customer_id) VALUES(41,'Guest',1,4100000000,801);
+    INSERT INTO visits(name,customer_id,kind,membership_id,amount,payment_method) VALUES('Guest',801,'month',41,2500000,'qr');
+    INSERT INTO menu_catalogs(id,version,source_json,active,created_at,created_by_email) VALUES(4,1,'{}',1,1,'test');
+    INSERT INTO menu_items(id,catalog_id,group_key,group_name,group_order,item_key,name,price_vnd,item_order)
+      VALUES(4,4,'classic-coffee','Coffee',1,'latte','Latte',55000,1);
+    INSERT INTO menu_orders(id,public_token_hash,order_code,catalog_id,item_id,item_key,item_name,amount_vnd,payment_message,status,created_at,expires_at)
+      VALUES(17,'fake-1','ORDER1',4,4,'latte','Latte',55000,'example','pending',1,2);
+    INSERT INTO free_drink_batches(token_hash,menu_order_id,recorded_by,recorded_at,items_json,quantity,menu_value_vnd)
+      VALUES('sample',17,'test',1,'[{"item_key":"latte","item_name":"Latte","quantity":1,"unit_price_vnd":55000,"selection_summary":"M"}]',1,55000);
+  `);
+  const grants = source.prepare('SELECT count(*) n FROM customer_promo_grants').get().n;
+  await backup(source, copy);
+  source.close();
+  const restored = new DatabaseSync(copy);
+  t.after(() => restored.close());
+  restored.exec(readFileSync('migrations/0031_office.sql', 'utf8'));
+  const scalar = (q) => Object.values(restored.prepare(q).get())[0];
+  assert.equal(scalar('PRAGMA integrity_check'), 'ok');
+  assert.equal(restored.prepare('PRAGMA foreign_key_check').all().length, 0);
+  assert.equal(scalar('SELECT count(*) FROM customer_promo_grants'), grants);
+  assert.equal(scalar('SELECT customer_id FROM customer_identities'), 801);
+  assert.equal(scalar('SELECT client FROM office_members WHERE id=41'), 801);
+  assert.equal(scalar("SELECT count(*) FROM office_contacts WHERE origin='booking #888'"), 1);
+  assert.equal(scalar('SELECT count(*) FROM office_units'), 0);
+  assert.equal(scalar('SELECT sum(amount) FROM office_sales'), 2500000);
+  restored.exec("UPDATE menu_orders SET status='paid',paid_at=4 WHERE id=17");
+  assert.equal(scalar('SELECT sum(amount) FROM office_sales'), 2555000);
+  assert.equal(scalar('SELECT variant FROM office_units WHERE free=1'), 'm');
+  restored.exec('UPDATE menu_orders SET deleted_at=9 WHERE id=17');
+  assert.equal(scalar('SELECT count(*) FROM office_units'), 0);
+  assert.equal(scalar('SELECT sum(amount) FROM office_sales'), 2500000);
+});
+
+test('each unit of a paid cart line can be assigned once and never collected again', async () => {
+  const { call, request, db, unlock } = fixture();
+  const first = (await call('client-save', { name: 'One' })).id;
+  const second = (await call('client-save', { name: 'Two' })).id;
+  const { id: item } = db.prepare("SELECT id FROM menu_items WHERE item_key='coworking-month'").get();
+  const now = Math.floor(Date.now() / 1000);
+  db.prepare(
+    `INSERT INTO menu_orders(id,public_token_hash,order_code,catalog_id,item_id,item_key,item_name,
+    amount_vnd,original_amount_vnd,payment_message,status,created_at,expires_at,paid_at,payment_method)
+    VALUES(91,'fake','sample',1,?,'coworking-month','Monthly ×2',4500000,5000000,'sample','paid',?,?,?,'qr')`,
+  ).run(item, now, now + 900, now);
+  db.prepare(
+    `INSERT INTO menu_order_items(id,order_id,item_id,item_key,item_name,unit_price_vnd,quantity,line_total_vnd,created_at)
+    VALUES(42,91,?,'coworking-month','Monthly',2500000,2,5000000,?)`,
+  ).run(item, now);
+  assert.equal((await call('passes')).open.length, 2);
+  const purchase = { client: first, plan: 'coworking-month', item: 42, unit: 1, nonce: 'assign1' };
+  const original = await call('pass', purchase);
+  assert.deepEqual(await call('pass', purchase), original);
+  assert.equal((await request('pass', { ...purchase, client: second, nonce: 'conflict' })).status, 409);
+  await call('pass', { ...purchase, unit: 2, client: second, nonce: 'assign2' });
+  assert.equal((await call('passes')).open.length, 0);
+  assert.equal((await call('client', { id: second })).sales.length, 1);
+  await unlock();
+  const f = await call('finance');
+  assert.equal(f.cash, 4500000);
+  assert.equal(f.sales.length, 1);
+  assert.equal(f.deferred + f.earned, 4500000);
+  await call('refund', { source: 'o91', amount: 4500000, reason: 'reversed', nonce: 'reverse' });
+  assert.ok((await call('passes')).rows.every((m) => m.cancelled_at));
+  const after = await call('finance');
+  assert.equal(after.cash, 0);
+  assert.equal(after.earned, 0);
+  assert.equal(after.deferred, 0);
+});

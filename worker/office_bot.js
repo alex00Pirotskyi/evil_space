@@ -313,7 +313,12 @@ export async function runOffice(env, clock) {
     );
     return row.n ? ['Остатки', 'Осталось пересчитать · ' + row.n, 'stock'] : null;
   });
-  await task('daily', settings.evening || '23:00', () => summary('Итоги дня', t, t + DAY));
+  await task('daily', settings.evening || '23:00', async () => {
+    const report = await summary('Итоги дня', t, t + DAY);
+    const next = weekday === 5 ? t + 3 * DAY : t + DAY;
+    report[1] += '\n\n' + shopping(await stock(d, next));
+    return report;
+  });
   if (hhmm >= '13:00' && hhmm < '23:00')
     await task('quiet', '13:00', async () => {
       const row = await d.get('SELECT max(at) t FROM office_sales WHERE at>=?', t);

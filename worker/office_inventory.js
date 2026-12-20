@@ -106,7 +106,7 @@ export async function units(d, start, end) {
   );
 }
 
-export async function stock(d, when = d.today) {
+export async function stock(d, when = d.today, page = 0) {
   const settings = await config(d),
     end = when + DAY;
   const [data, counts, waste, received, planned, open, variants, orders, requests] = await Promise.all([
@@ -115,10 +115,11 @@ export async function stock(d, when = d.today) {
     d.rows('SELECT * FROM stock_waste WHERE day<=? AND void_at IS NULL ORDER BY day DESC,at DESC', when),
     d.rows(
       `SELECT id,day,at,actor,origin,supplier,image IS NOT NULL photo,note,state,delivery,reason FROM stock_receipts
-       WHERE void_at IS NULL AND day<=? AND (? OR actor=?) ORDER BY state='pending' DESC,day DESC,at DESC LIMIT 100`,
+       WHERE void_at IS NULL AND day<=? AND (? OR actor=?) ORDER BY state='pending' DESC,day DESC,at DESC,id DESC LIMIT 101 OFFSET ?`,
       when,
       +d.owner,
       d.actor,
+      page * 100,
     ),
     d.get('SELECT * FROM stock_plans WHERE day=?', when),
     d.rows('SELECT * FROM office_incoming WHERE closed_at IS NULL'),
@@ -203,13 +204,16 @@ export async function stock(d, when = d.today) {
         : {}),
     };
   });
-  const receipts = received.map((r) => ({ ...r, lines: data.buys.filter((l) => l.receipt === r.id) }));
+  const receipts = received
+    .slice(0, 100)
+    .map((r) => ({ ...r, lines: data.buys.filter((l) => l.receipt === r.id) }));
   const plan = planned ? { ...planned, list: result(planned.list, []) } : null;
   return {
     items,
     plan,
     orders: open,
     receipts,
+    nextPage: received.length > 100,
     requests,
     when,
     waste: waste.filter((r) => d.owner || r.actor === d.actor).slice(0, 60),
@@ -321,7 +325,7 @@ export async function inventory(d, action, b) {
     d.need('stock');
   switch (action) {
     case 'stock':
-      return stock(d, sqlDay(b.day));
+      return stock(d, sqlDay(b.day), number(b.page || 0, 0, 100000));
     case 'import-preview':
     case 'import-receipts':
       return historicalReceipts(d, b, action === 'import-receipts');

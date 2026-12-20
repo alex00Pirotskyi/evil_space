@@ -122,8 +122,10 @@ async function profile(d, b) {
        (SELECT group_concat(item_name||' × '||quantity,' · ') FROM menu_order_items WHERE 'o'||order_id=a.source) items
        FROM office_sales a LEFT JOIN office_sale_links g ON g.source=a.source
        WHERE coalesce(g.client,a.client) IN ${sourceIds}
+       OR EXISTS(SELECT 1 FROM desk_allocations a2 JOIN menu_order_items i ON i.id=a2.item WHERE 'o'||i.order_id=a.source AND a2.client IN ${sourceIds})
        OR EXISTS(SELECT 1 FROM memberships m JOIN menu_order_items i ON i.id=m.order_item WHERE 'o'||i.order_id=a.source AND m.customer_id IN ${sourceIds})
        ORDER BY a.at DESC`,
+      ...refs,
       ...refs,
       ...refs,
     ),
@@ -421,7 +423,8 @@ async function issue(d, b) {
         ),
       );
     await d.commit(ops, 'pass.issue', client, info, nonce);
-    return { start, end };
+    const existing = await d.get('SELECT starts_at,expires_at FROM memberships WHERE sale_key=?', nonce);
+    return { start: existing.starts_at, end: existing.expires_at };
   }
   const member = plan === 'checkin' ? id(b.member) : null;
   if (member)
