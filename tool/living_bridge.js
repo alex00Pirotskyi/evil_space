@@ -34,6 +34,7 @@
     }
     if(!frame)return;
     const show=route==='/'&&loaded&&!modal;
+    document.body.classList.toggle('evil-home-visible',show);
     frame.style.display=show?'block':'none';
     frame.inert=!show;
     frame.setAttribute('aria-hidden',String(!show));

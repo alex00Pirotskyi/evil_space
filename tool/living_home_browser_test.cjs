@@ -132,6 +132,14 @@ async function changed(locator,initial){
    console.log('Reserve replaces rates inline and Back restores the same layout without navigation');
    await page.close();
    const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'no-preference'});
+   // Reproduce a visitor opening Reserve while the app is still downloading.
+   // The background Flutter view must not interrupt typing on its first frame.
+   let startFlutter;
+   const readyForBoot=new Promise(resolve=>{startFlutter=resolve;});
+   await mobile.route('**/flutter_bootstrap.js*',async route=>{
+     await readyForBoot;
+     await route.continue();
+   });
    await mobile.goto(target,{waitUntil:'domcontentloaded'});
    const mob=mobile.frameLocator('iframe[title="Evil Space coworking and café"]');
    const cup=await sculpture(mob,'chair');
@@ -145,7 +153,14 @@ async function changed(locator,initial){
    await mobileReserve.tap();
    await mob.locator('#desk-form').waitFor({state:'visible'});
    await mob.locator('#rate-details').waitFor({state:'hidden'});
-   await mob.locator('#desk-title').press('Escape');
+   const phone=mob.locator('#desk-phone');
+   const focused=await phone.isVisible()?phone:mob.locator('#desk-title');
+   await focused.focus();
+   startFlutter();
+   await mobile.waitForFunction(()=>performance.getEntriesByName('evil-first-frame').length>0);
+   assert.ok(await focused.evaluate(el=>el===document.activeElement&&document.hasFocus()),
+     'Flutter startup must preserve reservation focus');
+   await mobile.keyboard.press('Escape');
    await mob.locator('#desk-form').waitFor({state:'hidden'});
    await mobileReserve.waitFor({state:'visible'});
    assert.equal(mobile.url(),mobileUrl);
