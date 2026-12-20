@@ -164,8 +164,11 @@ jobs:
           grep -Fq 'office_inventory.js' /tmp/evil-office.js
           curl -fsS --max-time 20 https://evils.space/office_inventory.js -o /tmp/evil-inventory.js
           grep -Fq 'inventory-save' /tmp/evil-inventory.js
-          grep -Fq 'inventory-list' /tmp/evil-inventory.js
-          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/shopping)" = 401
+          grep -Fq 'inventory-items' /tmp/evil-inventory.js
+          grep -Fq 't.me/share/url' /tmp/evil-inventory.js
+          grep -Fq 'unitPrice' /tmp/evil-inventory.js
+          if grep -Fq 'Create shopping list' /tmp/evil-inventory.js; then exit 1; fi
+          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/inventory-items)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/coverage)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/finance)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' https://evils.space/seo-route-check-404)" = 404

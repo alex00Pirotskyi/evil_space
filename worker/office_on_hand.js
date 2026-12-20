@@ -34,31 +34,16 @@ async function newItem(d, b, nonce) {
   return {};
 }
 
-async function createList(d, nonce) {
-  // Re-read balances in the write transaction. Never accept the browser's list of zeros.
-  await d.commit(
-    [
-      d.s(
-        `UPDATE stock_shopping SET removed_at=? WHERE receipt IS NULL AND removed_at IS NULL AND
-      NOT EXISTS(SELECT 1 FROM stock_on_hand h JOIN stock_items i ON i.id=h.item
-      WHERE h.item=stock_shopping.item AND i.active=1 AND h.on_hand=0)`,
-        d.at,
-      ),
-      d.s(
-        `INSERT INTO stock_shopping(item,qty,actor,at)
-      SELECT i.id,1,?,? FROM stock_items i JOIN stock_on_hand h ON h.item=i.id
-      WHERE i.active=1 AND h.on_hand=0 ORDER BY i.nightly DESC,i.id
-      ON CONFLICT(item) WHERE receipt IS NULL AND removed_at IS NULL DO NOTHING`,
-        d.actor,
-        d.at,
-      ),
-    ],
-    'inventory.list',
-    nonce,
-    {},
-    nonce,
-  );
-  return {};
+function purchaseTotal(line, change) {
+  const { amount, unitPrice } = line;
+  if (change < 0) {
+    check(amount == null && unitPrice == null, 'Usage has no price');
+    return null;
+  }
+  check((amount == null) !== (unitPrice == null), 'Enter one price per item');
+  const price = unitPrice ?? amount;
+  check(Number.isSafeInteger(price), 'Check purchase price');
+  return id(unitPrice == null ? price : id(price) * change);
 }
 
 function changeLines(values) {
@@ -69,22 +54,14 @@ function changeLines(values) {
         typeof line === 'object' &&
         Number.isSafeInteger(line.item) &&
         typeof line.before === 'number' &&
-        typeof line.change === 'number' &&
-        (line.request == null || Number.isSafeInteger(line.request)),
+        typeof line.change === 'number',
     );
     const item = id(line.item);
     const before = number(line.before, 0, 1e10, false);
     const change = number(line.change, -9999, 9999, false);
     check(change !== 0 && before + change >= 0 && (change < 0 || Number.isInteger(change)), 'Check quantity');
     check(Number(change.toFixed(3)) === change, 'Check quantity');
-    check(change > 0 ? Number.isSafeInteger(line.amount) : line.amount == null, 'Check purchase total');
-    return {
-      item,
-      before,
-      change,
-      request: line.request == null ? 0 : id(line.request),
-      amount: change > 0 ? id(line.amount) : null,
-    };
+    return { item, before, change, amount: purchaseTotal(line, change) };
   });
   check(new Set(lines.map((l) => l.item)).size === lines.length, 'Choose each item once');
   return lines;
@@ -94,7 +71,6 @@ export async function onHand(d, action, b, reviewPurchase) {
   d.need('stock');
   const nonce = str(b.nonce, 64, true);
   if (action === 'inventory-new') return newItem(d, b, nonce);
-  if (action === 'inventory-list') return createList(d, nonce);
 
   const lines = changeLines(b.lines);
   const prior = await d.get('SELECT payload FROM office_actions WHERE actor=? AND nonce=?', d.actor, nonce);
@@ -132,9 +108,7 @@ export async function onHand(d, action, b, reviewPurchase) {
       `(SELECT count(*) FROM json_each(?) j
     JOIN stock_items i ON i.id=json_extract(j.value,'$.item') AND i.active=1
     JOIN stock_on_hand h ON h.item=i.id
-    LEFT JOIN stock_shopping s ON s.item=i.id AND s.receipt IS NULL AND s.removed_at IS NULL
     WHERE h.on_hand=json_extract(j.value,'$.before')
-      AND coalesce(s.id,0)=json_extract(j.value,'$.request')
       AND (json_extract(j.value,'$.change')<0 OR
         (i.pack=json_extract(j.value,'$.pack') AND i.category=json_extract(j.value,'$.category'))))=?`,
       details,
@@ -159,14 +133,6 @@ export async function onHand(d, action, b, reviewPurchase) {
         SELECT json_extract(value,'$.ref'),json_extract(value,'$.item'),json_extract(value,'$.change'),
           json_extract(value,'$.pack'),json_extract(value,'$.amount'),json_extract(value,'$.category')
         FROM json_each(?) WHERE json_extract(value,'$.change')>0`,
-        details,
-      ),
-      d.s(
-        `UPDATE stock_shopping SET receipt='inv:'||?||':'||item,
-        after_count=(SELECT c.id FROM stock_counts c WHERE c.item=stock_shopping.item AND c.day=? AND c.void_at IS NULL)
-        WHERE id IN(SELECT json_extract(value,'$.request') FROM json_each(?) WHERE json_extract(value,'$.change')>0)`,
-        nonce,
-        d.today,
         details,
       ),
     );

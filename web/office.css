@@ -874,8 +874,7 @@ body:has(.inv) #notice {
   padding: 10px 16px;
 }
 .inv-card,
-.inv-price-row,
-.inv-done {
+.inv-price-row {
   overflow-wrap: anywhere;
 }
 .inv dialog {
@@ -893,14 +892,12 @@ body:has(.inv) #notice {
 }
 .inv-switch,
 .inv-bar,
-.inv-dock,
-.inv-done {
+.inv-dock {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.inv-bar,
-.inv-done {
+.inv-bar {
   justify-content: space-between;
 }
 .inv-switch {
@@ -908,6 +905,10 @@ body:has(.inv) #notice {
   min-width: 0;
   padding: 3px;
   gap: 3px;
+}
+.inv-switch button,
+.inv-step button {
+  transition: none;
 }
 .inv-switch button {
   border: 0;
@@ -1051,23 +1052,6 @@ body:has(.inv) #notice {
 .inv-dock .inv-reset {
   padding: 10px 15px;
 }
-.inv-empty {
-  text-align: center;
-  padding: 38px 0;
-}
-.inv-empty .hint {
-  font-size: 22px;
-  max-width: none;
-  letter-spacing: -0.5px;
-}
-.inv-done {
-  border-top: 1px solid var(--border);
-  padding: 15px 2px;
-  color: #ccc;
-}
-.inv-done small {
-  text-align: right;
-}
 .inv dialog {
   width: min(490px, calc(100% - 28px));
   max-height: 90dvh;
@@ -1121,22 +1105,87 @@ body:has(.inv dialog[open]) {
   gap: 0;
 }
 .inv-price-row {
-  display: grid;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.inv-amount {
   grid-template-columns: minmax(0, 1fr) minmax(108px, 42%);
   align-items: center;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--border);
   color: var(--ink);
   font-size: 16px;
   gap: 14px;
+}
+.inv-pricing,
+.inv-basis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.inv-pricing {
+  gap: 7px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.inv-pricing output {
+  font-size: 14px;
+  font-weight: 600;
+}
+.inv-basis {
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid #505050;
+}
+.inv-basis label {
+  position: relative;
+  cursor: pointer;
+  font-size: 14px;
+  color: #ccc;
+}
+.inv dialog .inv-basis input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.inv-basis span {
+  display: grid;
+  place-items: center;
+  min-width: 71px;
+  padding: 0 10px;
+  min-height: 38px;
+}
+.inv-basis input:checked + span {
+  color: #080808;
+  font-weight: 600;
+  background: var(--ink);
+}
+.inv-basis input:focus-visible + span {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+.inv-amount input {
+  text-align: right;
+}
+#inv-none {
+  padding: 32px 0;
+  text-align: center;
+  font-size: 19px;
+}
+.inv-share:before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  clip-path: polygon(0 44%, 100% 0, 80% 97%, 47% 71%, 35% 86%, 35% 61%, 80% 19%, 26% 55%);
 }
 .inv-price-row b {
   white-space: nowrap;
   font-weight: 500;
   color: #bbb;
-}
-.inv-price-row input {
-  text-align: right;
 }
 .inv-error {
   white-space: pre-line;
@@ -1257,14 +1306,15 @@ body:has(.inv dialog[open]) {
   .inv-product strong {
     font-size: 13px;
   }
-  .inv-price-row {
+  .inv-amount {
     font-size: 14px;
   }
-  .inv-price-row input {
+  .inv-amount input {
     padding: 8px;
     font-size: 16px;
   }
   .inv-dock .inv-apply {
+    padding-inline: 8px;
     font-size: 14px;
   }
 }

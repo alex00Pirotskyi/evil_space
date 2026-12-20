@@ -1,5 +1,6 @@
 import {
   check,
+  fail,
   id,
   number,
   str,
@@ -16,7 +17,7 @@ import {
 } from './office_common.js';
 
 import { onHand } from './office_on_hand.js';
-import { shopping } from './office_shopping.js';
+import { inventoryItems, legacyStockView } from './office_shopping.js';
 import { isDrinkGroup, canonicalMenuGroupForItem } from './menu_catalog_policy.js';
 const categories = [
   'bar',
@@ -273,17 +274,17 @@ async function reviewPurchase(d, input, t, ref, quick, note = '') {
   const state = !d.owner && (urgent || unplanned > (settings.threshold ?? 200000)) ? 'pending' : 'approved';
   return { state, warnings, lines };
 }
-export async function receive(d, b, shoppingRow = null) {
+export async function receive(d, b) {
   const t = entryDate(d, b),
     ref = str(b.nonce, 100, true),
-    title = str(b.supplier, 120, !shoppingRow);
+    title = str(b.supplier, 120, true);
   const imported = b.origin === 'import';
   if (imported) d.need('owner');
   const photo = str(b.image, 460000),
-    note = str(b.note, 500, !photo && !imported && !shoppingRow);
+    note = str(b.note, 500, !photo && !imported);
   check(!photo || /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(photo), 'Use a JPEG receipt');
   check(Array.isArray(b.lines) && b.lines.length > 0 && b.lines.length <= 30, 'Choose 1–30 items');
-  const { state, warnings, lines } = await reviewPurchase(d, b.lines, t, ref, !!shoppingRow, note);
+  const { state, warnings, lines } = await reviewPurchase(d, b.lines, t, ref, false, note);
   if (b.preview || (!imported && warnings.length && !b.confirm)) return { warnings };
   const delivery = number(b.delivery || 0);
   const campaign = b.campaign ? id(b.campaign) : null;
@@ -301,7 +302,7 @@ export async function receive(d, b, shoppingRow = null) {
       state,
       campaign,
       delivery,
-      shoppingRow ? 'shopping' : imported ? 'import' : b.bot ? 'bot' : 'web',
+      imported ? 'import' : b.bot ? 'bot' : 'web',
     ),
     ...lines.map((l) =>
       d.s(
@@ -315,30 +316,6 @@ export async function receive(d, b, shoppingRow = null) {
       ),
     ),
   ];
-  if (shoppingRow) {
-    const { id: key, item } = shoppingRow;
-    ops.unshift(
-      d.guard(
-        `EXISTS(SELECT 1 FROM stock_shopping s JOIN stock_items i ON i.id=s.item
-      WHERE s.id=? AND s.item=? AND s.receipt IS NULL AND s.removed_at IS NULL AND i.active=1 AND i.pack=? AND i.category=?)`,
-        key,
-        item,
-        lines[0].pack,
-        lines[0].category,
-      ),
-    );
-    ops.push(
-      d.s(
-        `UPDATE stock_shopping SET receipt=?,
-        after_count=(SELECT id FROM stock_counts WHERE item=? AND day=? AND void_at IS NULL)
-      WHERE id=?`,
-        ref,
-        item,
-        t,
-        key,
-      ),
-    );
-  }
   if (b.incoming) ops.push(d.s('UPDATE office_incoming SET closed_at=? WHERE id=?', d.at, id(b.incoming)));
   if (b.request)
     ops.push(
@@ -349,13 +326,7 @@ export async function receive(d, b, shoppingRow = null) {
         id(b.request),
       ),
     );
-  await d.commit(
-    ops,
-    'stock.receive',
-    ref,
-    { t, title, lines, delivery, state, note, campaign, shoppingId: shoppingRow?.id },
-    ref,
-  );
+  await d.commit(ops, 'stock.receive', ref, { t, title, lines, delivery, state, note, campaign }, ref);
   return { state };
 }
 
@@ -368,15 +339,19 @@ export async function inventory(d, action, b) {
   )
     d.need('stock');
   switch (action) {
+    case 'inventory-items':
+      return { items: await inventoryItems(d) };
     case 'inventory-new':
-    case 'inventory-list':
     case 'inventory-save':
       return onHand(d, action, b, reviewPurchase);
+    case 'inventory-list':
     case 'shopping':
+      return legacyStockView(d);
     case 'shopping-add':
     case 'shopping-remove':
     case 'shopping-buy':
-      return shopping(d, action, b, receive);
+      d.need('stock');
+      return fail('Refresh Inventory to use + and −.', 410);
     case 'stock':
       return stock(d, sqlDay(b.day), number(b.page || 0, 0, 100000));
     case 'import-preview':

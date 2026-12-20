@@ -5,21 +5,21 @@ Open `/admin` with an approved username. A preset login must change its password
 ## Main sections
 
 - **Today** shows bookings, arrivals and orders waiting for payment.
-- **Inventory** shows the saved quantity of each item and the shopping list shared across shifts.
+- **Inventory** shows current quantities. **Out of stock** filters the same screen to items at zero.
 - **Clients** finds guests by name, phone or Telegram. Open a client to check in, sell or renew a pass, issue a drink or view history.
 - **Passes** shows current monthly passes, expiry dates and renewals.
 - **More** has the till, stock records, menu editor, owner reports and contact check. Staff only see tools their role permits.
 
 ## Inventory
 
-- **Bought supplies?** Tap **+** once per pack on each product, then tap **Add**. Enter the total paid in VND for each product and tap **Save** once. For three bottles at 45,000 ₫ each, enter 135,000 ₫ on the milk row. The saved quantity increases by three and spending increases by 135,000 ₫. You can do this from On hand or Shopping list.
-- **Finished a bottle?** Tap **−** on milk, then **Save**. Three becomes two. Usage adds no expense. To undo a tap before saving, use the opposite button or **Reset**.
-- **New product?** Tap **+ New item**, enter its name and save it. The product starts at zero. No icon or price is required.
-- **Planning tomorrow’s shopping?** Save any changes, then tap **Create shopping list**. The shared list includes every active product at zero, including products with no count or recorded purchases. Building it creates no purchases. The next shift opens **Inventory → Shopping list**. Buying an item removes it from the list. Any unpurchased items stay there.
+- **Bought supplies?** Tap **+** once per pack for everything you bought. Tap **Add**, enter prices and tap **Save**. For three bottles of milk, choose **Each** and enter 45,000 ₫ or choose **Total** and enter 135,000 ₫. Either way, you add three bottles and record 135,000 ₫ in spending.
+- **Finished a bottle?** Tap **−** on milk and **Save**. Three becomes two without another expense. Use the opposite button or **Reset** to undo a tap before saving.
+- **New product?** Tap **+ New item** and enter its name. It starts at zero.
+- **What’s missing?** **Out of stock** shows every active product at zero, including uncounted products. It updates after each save. Tap **Send missing items to Telegram** to share all missing names and the Inventory link. Choose your admin in Telegram and send. The button appears when at least one item is missing and all changes are saved.
 
-**Bought today** shows completed purchases in Shopping list. To correct a purchase, open **More → Stock records and tools → Records** and void just that product. To correct a quantity without charging for it, save a physical count in Stock records and tools. A new count replaces the previous balance. Later purchases increase it and later usage or waste decreases it. Record each loss once. Recipe estimates affect costing and variance reports. Only saved stock movements affect the on-hand quantity.
+Purchases appear under **More → Stock records and tools → Records**. Void an incorrect purchase there. To correct a quantity without charging for it, save a physical count in Stock records and tools. Later purchases, usage and waste adjust the count. Recipe estimates affect costing and variance reports only.
 
-Quick purchases use the default supplier when available and have no receipt photo. The owner sees them in the missing-receipt count. Price warnings, duplicate checks and owner review still apply. The Telegram shopping reminder uses the same saved list. The separate purchase plan stays under More.
+Quick purchases use the default supplier when available and have no receipt photo. The owner sees them in the missing-receipt count. Price warnings, duplicate checks and owner review still apply. The existing Telegram reminder also reads zero balances. The separate purchase plan stays under More.
 
 ## Start a shift
 
