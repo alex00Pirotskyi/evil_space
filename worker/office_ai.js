@@ -345,7 +345,7 @@ export async function manager(d,action,b) {
   if(action==='manager-message'){
     const turn=await enqueue(d,b,'web');
     await runTurn(d,turn);
-    return history(d);
+    return {...await history(d),submittedTurn:turn.id};
   }
   if(action==='manager-decision') {
     check(typeof b.accept==='boolean');

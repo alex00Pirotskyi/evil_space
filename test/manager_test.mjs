@@ -1078,6 +1078,8 @@ test('Telegram and web open the same invitation with no account writes or model 
   responses.push(adminForm('Helper'));
   const result=await call('manager-message',{text:'Please invite admin Helper',language:'en',request:'form'});
   assert.equal(result.turns.at(-1).invite,'helper');
+  assert.equal(result.submittedTurn,result.turns.at(-1).id);
+  assert.equal((await call('manager')).submittedTurn,undefined);
   assert.equal(result.turns.at(-1).action,null);
   responses.push(adminForm('other'));
   const blank=await call('manager-message',{text:'Add an admin',request:'empty'});

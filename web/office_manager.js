@@ -342,7 +342,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
         request||=crypto.randomUUID();
         // A local preview, never a persisted turn. Preserve the draft and its
         // request id on failure so a retry cannot duplicate a business action.
-        const draft=input.value,requestId=request;
+        const draft=input.value;
         status.textContent='';
         input.value='';input.style.height='auto';
         attachment.hidden=true;
@@ -359,7 +359,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
           if(!active())return;
           input.oninput();setPhoto('');
           draw(updated,true);
-          const completed=updated.turns.find(t=>t.request===requestId&&t.channel==='web');
+          const completed=updated.turns.find(t=>t.id===updated.submittedTurn&&t.channel==='web');
           if(completed?.invite!==undefined)inviteForm(completed.invite);
         }catch(e){
           if(active()){
