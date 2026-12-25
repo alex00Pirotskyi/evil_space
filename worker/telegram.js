@@ -10,7 +10,7 @@ import {
   visitTimestampForServiceDay,
 } from './booking_rules.js';
 import { resolvePricing } from './pricing.js';
-import { telegramManager, telegramDecision } from './office_ai_telegram.js';
+import { telegramManager, telegramDecision, personalTelegram, privateCallback } from './office_ai_telegram.js';
 import { stockChat } from './office_bot.js';
 const SESSION_COOKIE = '__Host-evil_admin_session';
 const BOT_USERNAME = 'CoworkingEvilAdminBot';
@@ -654,6 +654,13 @@ async function handleMessage(env, message, ctx) {
 
   const admin = await linkedAdmin(env, user.id);
   if (admin) {
+    if (await personalTelegram(env,admin,message,command,ctx)) {
+      if(command?.name==='work'||command?.name==='personal'){
+        await clearAdminState(env,user.id);
+        await env.evil_space.prepare('DELETE FROM stock_drafts WHERE admin=?').bind(admin.id).run();
+      }
+      return;
+    }
     if (await stockChat(env,admin,message,command,sendText,telegramApi)) return;
     if (['ai','history','memory'].includes(command?.name) || (!command && !await adminState(env,user.id))) {
       if(command?.name==='ai')await clearAdminState(env,user.id);
@@ -787,6 +794,11 @@ async function handleCallback(env, callback) {
     const lang = normalizeLanguage(admin.language);
 
     if (Number(userId)!==Number(chatId))return;
+    if(data.startsWith('pv:')){
+      await answerCallback(env,callback.id);
+      if(callback.message.chat.type==='private'&&admin.telegram_chat_id===chatId)return privateCallback(env,admin,data);
+      return;
+    }
     if (data.startsWith('ai:')) {
       await answerCallback(env,callback.id);
       if (callback.message.chat.type==='private' && admin.telegram_chat_id===chatId) return telegramDecision(env,admin,data);

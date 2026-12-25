@@ -1,5 +1,5 @@
 'use strict';
-import { mountManager } from './office_manager.js?v=chat2';
+import { mountManager } from './office_manager.js?v=chat3';
 const app = document.querySelector('#app');
 const esc = (v) =>
   String(v ?? '').replace(
@@ -124,7 +124,7 @@ async function lock() {
   sessions?.postMessage('locked');
   await start();
 }
-async function start(){
+async function start(personal=false){
   const rev = reset();
   const active = () => rev === revision;
   document.documentElement.lang = tr('ru','en');
@@ -133,17 +133,21 @@ async function start(){
     const session = await api('session',null,true);
     if (!active()) return;
     if (!session.authenticated || session.mustChangePassword) return auth(session.mustChangePassword?'password/change':'login');
-    const [account, state] = await Promise.all([api('session'),api('manager')]);
+    // The selected conversation has its own endpoints and still needs server authorization.
+    const chatApi=(action,body,raw)=>api(personal && action.startsWith('manager')
+      ?action.replace(/^manager/,'manager-personal'):action,body,raw);
+    const [account, state] = await Promise.all([api('session'),chatApi('manager')]);
     if (!active()) return;
     me = account;
     if (me.owner) lockTimer = setTimeout(lock,Math.max(0,me.until-me.now)*1000);
-    mountManager(app,state,{tr,esc,me,api,jpeg,cash,time,active,logout,lock,start});
+    mountManager(app,state,{tr,esc,me,api:chatApi,jpeg,cash,time,active,logout,lock,start});
   } catch(e) {
     if (!active()) return;
     if (e.status === 401) return auth();
+    if (personal && e.status === 403) return lock();
     app.innerHTML = `<main class="loading"><p>${tr('Не удалось загрузить чат.','Could not load chat.')}</p>
       <button class="accept">${tr('Повторить','Retry')}</button></main>`;
-    app.querySelector('button').onclick = start;
+    app.querySelector('button').onclick = () => start(personal);
   }
 }
 window.addEventListener('pageshow',ev => { if(ev.persisted) start(); });

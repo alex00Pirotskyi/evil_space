@@ -11,6 +11,20 @@ Sign in at [/admin](https://evils.space/admin) or message the linked Telegram bo
 
 Use **Sources** to check the period and records. Ask a follow-up to break down a result by date, payment method or item. Money collected, cash movement and earned revenue can differ. Check any warnings before using a profit estimate.
 
+## General questions and live information
+
+Ask for weather, current events, trip planning, translations or research. Local weather defaults to Nha Trang. Name a different city if needed. Open the source links to check the date and details. Public web lookups use the shared monthly budget. Use public keywords and keep passwords, customer information and account numbers out of searches.
+
+## Personal chat
+
+1. Sign in on the website with your own account and send `/personal` by itself. Enter the owner password only in the separate password field. Check for the Personal heading before writing a private message.
+2. To connect your own Telegram, send `/telegram` inside Personal on the website and confirm the linked identity. If the bot is new, follow its pairing link first and send `/telegram` again to authorize the account.
+3. In the private bot chat, send `/personal`. Wait for the lock indicator. Each channel switches separately. Send `/work` to return to work on that channel. Send `/telegram` on the website in Personal again to revoke Telegram access.
+4. In Personal, you can ask for a translation of a screenshot, save a private note or schedule a reminder. Confirm changes inside chat. Reminders use Vietnam time, with checks every five minutes. A linked Telegram in work mode receives a prompt only. Open Personal to read the reminder.
+5. Send `/clear` in the web conversation to clear finished turns for that mode. Notes and reminders persist separately. Ask to forget or cancel one to remove it. Ordinary chat history expires after 30 days.
+
+Personal messages stay separate from work reports and business memory. Personal uses the same hosting and OpenAI account as the workplace assistant. It is unsuitable for credentials and other secrets. It cannot sign in to personal accounts, send email, book travel or pay bills.
+
 ## Record a purchase
 
 Take a picture, paste a screenshot or attach a photo. Crop unrelated personal and bank details. Include how you paid and anything the image leaves out. If you paid personally, mention it.

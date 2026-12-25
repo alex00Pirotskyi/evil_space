@@ -6,6 +6,7 @@ import { check, date, now, oneOf, str } from './office_common.js';
 export const MODEL = 'gpt-5.4-mini-2026-03-17';
 export const LIMIT = 100_000_000_000;
 const INPUT = 750, CACHED = 75, OUTPUT = 4500, CONTEXT = 400000;
+const SEARCH = 10_000_000; // $10 per 1,000 hosted searches, in addition to model tokens.
 // Dashboard pastes can include spaces in the binding name. An explicit binding
 // (even blank) always wins. Only read a unique, case-sensitive match.
 function openAIKey(env) {
@@ -42,14 +43,18 @@ export async function digest(s) {
 export async function infer(d, turn, purpose, instructions, data, schema, photo = null) {
   check(mode(d.env,d.admin) !== 'off','Manager offline. Please try again later.',503);
   const at = now(), month=date(at).slice(0,7), key=crypto.randomUUID();
-  const max = photo ? 5200 : 3000;
-  const reserved = CONTEXT * INPUT + max * OUTPUT;
+  const research=purpose==='public_search';
+  const max = research ? 1800 : photo ? 5200 : 3000;
+  const reserved = CONTEXT * INPUT + max * OUTPUT + (research ? SEARCH : 0);
   const content=[{type:'input_text',text:JSON.stringify(data)}];
   if(photo) content.push({type:'input_image',image_url:photo,detail:'high'});
   const body=JSON.stringify({
-    model:MODEL,store:false,service_tier:'default',max_output_tokens:max,reasoning:{effort:'none'},
+    model:MODEL,store:false,service_tier:'default',max_output_tokens:max,reasoning:{effort:research?'low':'none'},
     instructions,input:[{role:'user', content}],
-    text:{format:{type:'json_schema',name:purpose,strict:true,schema}},
+    ...(research ? {
+      tools:[{type:'web_search',external_web_access:true,search_context_size:'low'}],
+      max_tool_calls:1,tool_choice:'required',
+    } : {text:{format:{type:'json_schema',name:purpose,strict:true,schema}}}),
   });
   const claim=await d.s(`INSERT INTO manager_usage(id,turn,admin,month,at,purpose,model,nanos,status)
     SELECT ?,?,?,?,?,?,?,?,'reserved'
@@ -62,7 +67,7 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
   try {
     response=await fetch('https://api.openai.com/v1/responses',{
       method:'POST',headers:{Authorization:'Bearer '+openAIKey(d.env),'Content-Type':'application/json'},
-      body,signal:AbortSignal.timeout(24500),
+      body,redirect:'error',signal:AbortSignal.timeout(24500),
     });
     packet=await response.json();
   } catch {
@@ -74,7 +79,10 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
   const rejected=[400,401,403,404,422,429].includes(response?.status)&&!!packet?.error;
   const cached=usage?.input_tokens_details?.cached_tokens;
   const cacheHits=measured&&Number.isSafeInteger(cached)&&cached>=0&&cached<=usage.input_tokens?cached:0;
+  const searches=research&&Array.isArray(packet?.output)
+    ?packet.output.filter(x=>x.type==='web_search_call'):[];
   const cost=measured ? (usage.input_tokens-cacheHits)*INPUT + cacheHits*CACHED + usage.output_tokens*OUTPUT
+    + SEARCH*searches.length
     : rejected ? 0 : reserved;
   await d.s(`UPDATE manager_usage SET nanos=?,input=?,output=?,cached=?,elapsed=?,status=? WHERE id=?`,
     cost,measured?usage.input_tokens:null,measured?usage.output_tokens:null,
@@ -82,18 +90,29 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
     measured?'metered':rejected?'rejected':'unknown',key).run();
   check(response?.ok && packet?.status==='completed' && measured,
     'OpenAI unavailable or incomplete ('+(response?.status || 'timeout')+'). Check Manager history before retrying.',503);
-  const text=packet.output?.flatMap(item=>item.content||[]).find(i=>i.type==='output_text')?.text;
+  const message=packet.output?.flatMap(item=>item.content||[]).find(i=>i.type==='output_text');
+  if(research){
+    check(searches.some(s=>s.status==='completed')&&message?.text,'No live results. Please try again.',503);
+    return message;
+  }
+  const text=message?.text;
   try { return JSON.parse(text); }
   catch { check(false,'Could not interpret the response. Please clarify.',422); }
 }
 
-export async function attachment(d, value) {
+export function validateImage(value) {
   if(!value) return null;
   const content=str(value,900000,true);
   check(/^data:image\/(jpeg|png);base64,[a-zA-Z0-9+/]+=*$/.test(content),'Use JPEG or PNG');
   const bytes=atob(content.split(',')[1]);
   check(bytes.length>8 && (content.startsWith('data:image/jpeg;') ? bytes.startsWith('\xff\xd8\xff') :
     bytes.startsWith('\x89PNG\r\n\x1a\n')),'Invalid receipt image');
+  return content;
+}
+
+export async function attachment(d, value) {
+  const content=validateImage(value);
+  if(!content)return null;
   const hash=await digest(content);
   if(!await d.get('SELECT 1 FROM manager_files WHERE hash=?',hash)){
     const bucket=d.env.MANAGER_RECEIPTS, key=bucket?'private/manager/'+hash:null;

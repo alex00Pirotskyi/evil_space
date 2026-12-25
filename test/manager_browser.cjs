@@ -19,7 +19,12 @@ const {chromium}=require('playwright-core');
       globalThis.fetch=async(url,{body})=>{
         assert.equal(url,'https://api.openai.com/v1/responses');
         const r=JSON.parse(body);
-        const text=r.text.format.name==='receipt'?{kind:'other',clear:false,issues:['unclear']}:
+        if(r.tools)return Response.json({status:'completed',usage:{input_tokens:990,output_tokens:90},
+          output:[{type:'web_search_call',status:'completed'}, {content:[{type:'output_text',text:'Forecast',annotations:[
+            {type:'url_citation',url:'https://example.com/weather'}]}]}]});
+        const text=r.text.format.name==='personal'?{reply:'',action:'nha_trang_weather',search:''}:
+          r.text.format.name==='personal_answer'?{reply:'Personal forecast [1]'}:
+          r.text.format.name==='receipt'?{kind:'other',clear:false,issues:['unclear']}:
           {reply:'Example <b>response</b>',proposal:{kind:'remember',name:'Style',scope:'me',value:'Short'},queries:[],sourceTurn:0};
         return Response.json({status:'completed',usage:{input_tokens:100,output_tokens:10},
           output:[{content:[{type:'output_text',text:JSON.stringify(text)}]}]});
@@ -69,6 +74,19 @@ const {chromium}=require('playwright-core');
       await page.locator('[data-do=lock]').waitFor({state:'detached'});
       assert.equal(db.prepare('SELECT count(*) n FROM manager_turns').get().n,1);
       assert.equal(checked.filter(x=>x.endsWith('manager-message')).length,1);
+      await send('/personal');
+      await page.locator('dialog input[type=password]').fill(env.SUPER_ADMIN_PASSWORD);
+      await page.click('dialog .accept');
+      await page.locator('.mgr.private .mgr-empty').waitFor();
+      assert.equal(await page.locator('.mgr-thread article').count(),0);
+      await send('What is the weather today?');
+      await page.locator('.mgr-thread a.mgr-source[href="https://example.com/weather"]').waitFor();
+      assert.equal(await page.locator('body').evaluate(el=>el.scrollWidth<=innerWidth),true);
+      assert.equal(db.prepare('SELECT count(*) n FROM personal_turns').get().n,1);
+      await send('/work');
+      await page.locator('.mgr-thread .mgr-card').filter({hasText:'saved'}).waitFor();
+      assert.doesNotMatch(await page.locator('body').innerText(),/Personal forecast/);
+      assert.equal(checked.filter(x=>x.endsWith('manager-message')).length,1);
       delete env.OPENAI_API_KEY;
       await page.reload();
       await page.locator('.mgr-status').filter({hasText:/недоступен|unavailable/}).waitFor();
@@ -84,7 +102,7 @@ const {chromium}=require('playwright-core');
       await page.click('[data-do=logout]');
       await page.locator('input[autocomplete=username]').waitFor();
       assert.deepEqual(errors,[]);
-      console.log('Chat-only admin, approvals, pairing, photos and offline recovery OK',width,lang);
+      console.log('Chat-only admin, private mode, web citations, approvals and offline recovery OK',width,lang);
       await page.close();
     }
   }finally{await browser.close();}
