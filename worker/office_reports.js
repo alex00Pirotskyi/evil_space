@@ -74,7 +74,7 @@ export async function finance(d, start, end) {
     ),
     d.rows('SELECT * FROM office_shifts WHERE day>=? AND day<?', start, end),
     d.rows(
-      "SELECT state,delivery,image IS NULL missing,origin,campaign FROM stock_receipts WHERE void_at IS NULL AND state!='rejected' AND day>=? AND day<?",
+      "SELECT state,delivery,(image IS NULL AND NOT EXISTS(SELECT 1 FROM manager_bills b WHERE 'ai:'||b.id=stock_receipts.id AND b.attachment IS NOT NULL)) missing,origin,campaign FROM stock_receipts WHERE void_at IS NULL AND state!='rejected' AND day>=? AND day<?",
       start,
       end,
     ),
@@ -184,10 +184,24 @@ export async function finance(d, start, end) {
     if (e.kind === 'fixed')
       fixed += prorate(e.amount, calendarMonth(e.day), monthEnd(calendarMonth(e.day)), start, end);
     else if (e.day >= start) other += e.amount;
-    if (e.day >= start && e.paid) paid += e.amount;
+    if (e.day >= start && e.paid && !e.manager_bill) paid += e.amount;
   }
+  // Manager receipts may be paid on a different date, or paid personally.
+  // Reverse the implicit purchase outflow and take the actual settlement once.
+  const settlement = await d.get(`SELECT
+      coalesce(sum(CASE WHEN received>=? AND received<? THEN stock_total ELSE 0 END),0) included,
+      coalesce(sum(CASE WHEN paid>=? AND paid<? THEN total ELSE 0 END),0) paid
+    FROM manager_bills WHERE void_at IS NULL AND ((received>=? AND received<?) OR (paid>=? AND paid<?))`,
+    start,end,start,end,start,end,start,end);
+  const checklist = await d.rows(`SELECT c.month,c.name FROM manager_costs c
+    LEFT JOIN office_expenses e ON e.id=c.expense AND e.void_at IS NULL
+    WHERE c.month>=? AND c.month<? AND (c.expense IS NULL OR e.id IS NOT NULL)`, calendarMonth(start),end);
+  const missingFixed = [];
   for (let m = calendarMonth(start); m < end; m = monthEnd(m)) {
-    if (!expenses.some((e) => e.kind === 'fixed' && calendarMonth(e.day) === m)) warnings.add('fixed');
+    for (const name of ['rent','wages','electricity','internet']) {
+      if (!checklist.some(c=>c.month===m && c.name===name)) missingFixed.push(date(m).slice(0,7)+' '+name);
+    }
+    if (missingFixed.length) warnings.add('fixed');
   }
   if (unknown) warnings.add('recipes');
   if (estimated) warnings.add('estimated');
@@ -247,7 +261,9 @@ export async function finance(d, start, end) {
     fixed,
     other,
     consumables,
-    cashChange: cash - purchases - paid,
+    cashChange: cash - purchases - paid + settlement.included - settlement.paid,
+    managerPaid: settlement.paid,
+    missingFixed,
     purchaseResult: cash - purchases + (category.equipment || 0) - other - fixed,
     profit: incomplete ? null : margin - fixed,
     breakEven: !incomplete && earned > 0 && margin > 0 ? Math.ceil((fixed * earned) / margin) : null,
@@ -362,6 +378,15 @@ export async function reports(d, action, b) {
       { reason, client, campaign },
     );
     return {};
+  }
+  if (action==='staff-finance') {
+    const [start,end]=range(b);
+    const f=await finance(d,start,end);
+    const {settings,...financial}=f;
+    return {...financial,previous:(await d.get(`SELECT
+      (SELECT coalesce(sum(amount),0) FROM office_sales WHERE at>=? AND at<?)-
+      (SELECT coalesce(sum(amount),0) FROM office_refunds WHERE at>=? AND at<?) n`,
+      2*start-end,start,2*start-end,start)).n};
   }
   d.need('owner');
   switch (action) {

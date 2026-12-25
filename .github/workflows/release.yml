@@ -20,6 +20,7 @@ on:
       - 'migrations/0031_office.sql'
       - 'migrations/0032_shopping_list.sql'
       - 'migrations/0033_on_hand.sql'
+      - 'migrations/0034_manager.sql'
       - 'tool/build_seo.mjs'
       - 'worker/seo_pages.js'
       - 'worker/casso_webhook.js'
@@ -91,7 +92,8 @@ jobs:
           node --check web/client_device.js
           node --check web/office.js
           node --check web/office_inventory.js
-          node --test test/office_test.mjs
+          node --check web/office_manager.js
+          node --test test/office_test.mjs test/manager_test.mjs
 
       - name: Verify legacy coworking database migration
         run: python3 tool/coworking_catalog_migration_test.py
@@ -139,6 +141,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/evil-browser" --no-audit --no-fund --save-exact playwright-core@1.58.2
           echo "NODE_PATH=$RUNNER_TEMP/evil-browser/node_modules" >> "$GITHUB_ENV"
           echo "CHROME_PATH=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+      - name: Test signed-in manager with local fixtures
+        run: node test/manager_browser.cjs
       - name: Build, test and deploy Flutter app, Worker and SEO pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -177,6 +181,8 @@ jobs:
           verify_admin_asset office.js /tmp/evil-office.js
           grep -Fq 'Contact check' /tmp/evil-office.js
           grep -Fq 'office_inventory.js' /tmp/evil-office.js
+          verify_admin_asset office_manager.js /tmp/evil-manager.js
+          grep -Fq 'manager-message' /tmp/evil-manager.js
           verify_admin_asset office_inventory.js /tmp/evil-inventory.js
           grep -Fq 'inventory-save' /tmp/evil-inventory.js
           grep -Fq 'inventory-items' /tmp/evil-inventory.js
@@ -185,7 +191,7 @@ jobs:
           if grep -Fq 't.me/share/url' /tmp/evil-inventory.js; then exit 1; fi
           verify_admin_asset office_products.js /tmp/evil-products.js
           grep -Fq 'stockLabel' /tmp/evil-products.js
-          for action in inventory-recipients inventory-send; do
+          for action in inventory-recipients inventory-send manager manager-message manager-decision staff-finance; do
             test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "https://evils.space/api/admin/office/$action")" = 401
           done
           grep -Fq 'unitPrice' /tmp/evil-inventory.js

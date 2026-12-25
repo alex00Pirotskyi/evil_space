@@ -1,3 +1,4 @@
+import { runManager } from './office_ai_telegram.js';
 import { runOffice } from './office_bot.js';
 import app from './app.js';
 import { securityGate } from './security.js';
@@ -5,6 +6,7 @@ import { seoResponse } from './seo_pages.js';
 
 export default {
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(runManager(env, Math.floor(event.scheduledTime / 1000)));
     ctx.waitUntil(runOffice(env, Math.floor(event.scheduledTime / 1000)));
   },
   async fetch(request, env, ctx) {

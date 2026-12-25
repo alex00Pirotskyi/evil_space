@@ -1,4 +1,5 @@
 'use strict';
+import { mountManager } from './office_manager.js';
 import { inventoryPage } from './office_inventory.js';
 const app = document.querySelector('#app');
 let ru = localStorage.getItem('evil_office_lang') !== 'en',
@@ -174,6 +175,7 @@ const deskAccess = () => me.owner || me.roles.includes('desk');
 const stockAccess = () => me.owner || me.roles.includes('stock');
 function navItems() {
   return {
+    manager: tr('Чат', 'Chat'),
     ...(deskAccess() ? { today: tr('Сегодня', 'Today') } : {}),
     ...(stockAccess() ? { inventory: tr('Склад', 'Inventory') } : {}),
     ...(deskAccess()
@@ -253,21 +255,23 @@ async function render() {
   const tabs = navItems(),
     requested = location.hash.slice(1);
   const advanced =
-    requested === 'sheet' ||
+    requested === 'reports' || requested === 'sheet' ||
     (requested === 'till' && deskAccess()) ||
     (requested === 'stock' && stockAccess());
   view =
     Object.hasOwn(tabs, requested) || advanced
       ? requested
-      : deskAccess()
-        ? 'today'
-        : stockAccess()
-          ? 'inventory'
-          : 'more';
+      : 'manager';
   app.innerHTML = shell();
   show(hint(tr('Загрузка…', 'Loading…')));
   try {
-    const html = await { today, inventory, clients, passes, till, stock, sheet, more }[view]();
+    if (view === 'manager') {
+      const state = await api('manager');
+      if (version === rev) mountManager(document.querySelector('#pane'), state,
+        { me, tr, esc, api, jpeg, go, cash, toast, time, active: () => version === rev });
+      return;
+    }
+    const html = await { reports, today, inventory, clients, passes, till, stock, sheet, more }[view]();
     if (version === rev) {
       show((advanced ? link(tr('← Ещё', '← More'), () => go('more')) : '') + html);
       window.scrollTo(0, 0);
@@ -1484,7 +1488,7 @@ function profit(f) {
   return (
     `<div class="rule"><small>${tr('Операционная прибыль · оценка', 'Operating profit · estimate')}</small><div class="hero">${f.incomplete ? '—' : cash(f.profit)}</div></div>` +
     (f.warnings.length
-      ? `<div class="highlight">${f.warnings.map(warning).map(esc).join(' · ')}${f.unknown ? hint(f.unknown + tr(' порций без себестоимости', ' servings with unknown costs')) : ''}</div>`
+      ? `<div class="highlight">${f.warnings.map(warning).map(esc).join(' · ')+(f.missingFixed?.length?hint(f.missingFixed.join(', ')):'')}${f.unknown ? hint(f.unknown + tr(' порций без себестоимости', ' servings with unknown costs')) : ''}</div>`
       : '') +
     stats([
       [tr('Получено', 'Collected'), cash(f.cash)],
@@ -1785,6 +1789,15 @@ async function promos() {
     )
   );
 }
+async function reports() {
+  const f = await api('staff-finance', { start: from, end: to });
+  const rows = (items, get) => table([tr('Дата', 'Date'), tr('Запись', 'Record'), 'VND'], items.map(get));
+  return top(tr('Финансы','Financial reports')) + dates() + profit(f) +
+    block(tr('Оплаты','Sales'),rows(f.sales, r=>[time(r.at),esc(r.items||r.title)+' · '+esc(r.method),cash(r.amount)]))+
+    block(tr('Возвраты','Refunds'),rows(f.refunds,r=>[time(r.at),esc(r.reason),cash(-r.amount)]))+
+    block(tr('Расходы','Expenses'),rows(f.expenses.filter(r=>r.day>=f.start),r=>[dt(r.day),esc(r.title),cash(r.amount)]));
+}
+
 async function sheet() {
   if (!me.owner) return unlock();
   const tab = currentTab('sheet', 'profit');
@@ -1898,6 +1911,7 @@ async function more() {
       tr('Меню, промокоды, Telegram', 'Menu editor, promos, Telegram'),
       'row more-link',
     ) +
+    item(tr('Финансовый отчёт','Financial reports'),()=>go('reports')) +
     sub(tr('Владелец', 'Owner')) +
     item(tr('Прибыль и отчёты', 'Profit and reports'), () => go('sheet')) +
     item(tr('Проверка контактов', 'Contact check'), () => go('sheet', 'contacts')) +

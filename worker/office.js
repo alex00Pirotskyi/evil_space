@@ -3,10 +3,11 @@ import { sanitizeDeviceProfile } from './customer_account.js';
 import { dbFor, check, fail, json, str, id, oneOf, config, now } from './office_common.js';
 import { people } from './office_people.js';
 import { inventory } from './office_inventory.js';
+import { manager } from './office_ai.js';
 import { reports } from './office_reports.js';
 
 async function body(request, path) {
-  const max = path === 'receive' ? 490000 : 65536;
+  const max = path === 'manager-message' ? 940000 : path === 'receive' ? 490000 : 65536;
   check(Number(request.headers.get('content-length') || 0) <= max, 'Upload too large', 413);
   const text = await request.text();
   check(text.length <= max, 'Upload too large', 413);
@@ -59,6 +60,9 @@ export async function officeDispatch(request, env, next) {
       if (path === 'customers/update') {
         d.need('desk');
         return json({ ok: true, ...(await people(d, 'client-save', { ...b, id: id(b.id) })) });
+      }
+      if (action === 'manager' || action.startsWith('manager-')) {
+        return json({ok:true,...await manager({...d,session},action,b)});
       }
       if (action === 'unlock' || action === 'lock') {
         if (action === 'unlock') {

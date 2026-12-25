@@ -16,7 +16,7 @@ const wranglerVersion = readFileSync(
 const npxInvocation = resolveNpxInvocation();
 const persistDir = path.join(repoRoot, '.wrangler', 'integration-test');
 const testAssetsDir = path.join(persistDir, 'assets');
-const officeScripts = ['office.js', 'office_inventory.js', 'office_products.js'];
+const officeScripts = ['office.js', 'office_inventory.js', 'office_products.js', 'office_manager.js'];
 const port = 8794;
 const baseUrl = `http://127.0.0.1:${port}`;
 const adminEmail = `ci-${randomBytes(6).toString('hex')}@example.invalid`;
@@ -423,11 +423,11 @@ async function runFlow() {
   assert.equal(payload.email, adminEmail);
   assert.equal(payload.mustChangePassword, false);
   response = await http('/api/admin/income', {headers:{Cookie:cookie}});
-  assert.equal(response.status,403,'Staff must explicitly unlock financial reports');
+  assert.equal(response.status,403,'Legacy income controls still require owner access');
   response = await jsonRequest('/api/admin/office/unlock',{password:testSuperPassword},{Cookie:cookie});
   assert.equal(response.status,200,'Owner can unlock this session');
   for(const [action,params] of [
-    ['today',{}],['clients',{}],['coverage',{}],['passes',{}],['finance',{}],['stock',{}],['inventory-items',{}],['campaigns',{}],['settings',{}]
+    ['manager',{}],['staff-finance',{}],['today',{}],['clients',{}],['coverage',{}],['passes',{}],['finance',{}],['stock',{}],['inventory-items',{}],['campaigns',{}],['settings',{}]
   ]){
     const response=await jsonRequest('/api/admin/office/'+action,params,{Cookie:cookie});
     assert.equal(response.status,200,'D1 office endpoint '+action+' · '+(await response.text()).slice(0,80));

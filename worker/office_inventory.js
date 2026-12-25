@@ -16,6 +16,7 @@ import {
   safeParseKey,
 } from './office_common.js';
 
+import { loadImage } from './office_ai_api.js';
 import { stockTelegram } from './office_stock_telegram.js';
 import { onHand } from './office_on_hand.js';
 import { inventoryItems, legacyStockView } from './office_shopping.js';
@@ -119,7 +120,7 @@ export async function stock(d, when = d.today, page = 0) {
     d.rows('SELECT * FROM stock_counts WHERE day<=? AND void_at IS NULL ORDER BY day DESC,at DESC', when),
     d.rows('SELECT * FROM stock_waste WHERE day<=? AND void_at IS NULL ORDER BY day DESC,at DESC', when),
     d.rows(
-      `SELECT id,day,at,actor,origin,supplier,image IS NOT NULL photo,note,state,delivery,reason FROM stock_receipts
+      `SELECT id,day,at,actor,origin,supplier,(image IS NOT NULL OR EXISTS(SELECT 1 FROM manager_bills b WHERE 'ai:'||b.id=stock_receipts.id AND b.attachment IS NOT NULL)) photo,note,state,delivery,reason FROM stock_receipts
        WHERE void_at IS NULL AND day<=? AND (? OR actor=?) ORDER BY state='pending' DESC,day DESC,at DESC,id DESC LIMIT 101 OFFSET ?`,
       when,
       +d.owner,
@@ -239,7 +240,7 @@ function entryDate(d, b) {
   check(t <= d.today && (d.owner || t >= d.today - DAY), 'Only today or yesterday');
   return t;
 }
-async function reviewPurchase(d, input, t, ref, quick, note = '') {
+export async function reviewPurchase(d, input, t, ref, quick, note = '') {
   const [catalog, settings, plan, prior] = await Promise.all([
     d.rows('SELECT * FROM stock_items WHERE active=1'),
     config(d),
@@ -370,6 +371,10 @@ export async function inventory(d, action, b) {
         actor,
         +d.owner,
       );
+      if (row && !row.image && b.id.startsWith('ai:')) {
+        const bill = await d.get('SELECT attachment FROM manager_bills WHERE id=?', b.id.slice(3));
+        if (bill?.attachment) row.image = await loadImage(d,bill.attachment);
+      }
       check(row?.image, 'No attachment', 404);
       return row;
     }
