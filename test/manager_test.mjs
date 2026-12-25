@@ -410,3 +410,60 @@ test('multiple padded names, unrelated values and lookalike names leave chat off
   assert.equal((await request('manager-message',{text:'Hello',request:'hello'})).status,503);
   assert.equal(bodies.length,0);
 });
+
+test('old bookmarks always open chat and never load the legacy app',async()=>{
+  const {env,request}=fixture();
+  env.ASSETS={fetch:async req=>{
+    assert.equal(new URL(req.url).pathname,'/office');
+    return new Response('<script src="/office.js"></script>');
+  }};
+  for(const path of ['/admin','/admin/','/admin?classic=1','/admin?report=income']){
+    const r=await request(path,null);
+    assert.equal(r.status,200);
+    assert.match(r.headers.get('cache-control'),/no-store/);
+    assert.match(await r.text(),/office\.js/);
+  }
+});
+
+test('add a guest and a stock item from chat using the same domain records and roles',async t=>{
+  const {save,first,d,post,send,out,db}=setup(t);
+  const guest={kind:'new_guest',name:'Chat Guest',phone:'',telegram:'@testguest',email:''};
+  await save(guest);
+  const match=(await query(d,read('people','@testguest'))).data;
+  assert.equal(match[0].name,'Chat Guest');
+  assert.equal(match[0].telegram,undefined);
+  assert.match((await post(plan(guest))).answer,/already exists/);
+  assert.equal(first('SELECT count(*) n FROM customers').n,1);
+  await save({kind:'new_stock',name:'New cups'});
+  assert.equal((await query(d,read('stock','New cups'))).data[0].packs,0);
+  await send({text:'/menu'});
+  assert.equal(out.at(-1).reply_markup,undefined);
+  db.exec("UPDATE admins SET office_roles='stock' WHERE id=1");
+  assert.match((await post(plan({...guest,name:'Second'}))).answer,/role/i);
+  assert.equal(first('SELECT count(*) n FROM customers').n,1);
+});
+
+test('payment requires explicit confirmation and cannot accept a changed or expired order',async t=>{
+  const {post,request,decide,first,d,db}=setup(t);
+  db.prepare(`INSERT INTO menu_orders(id,public_token_hash,order_code,catalog_id,item_id,item_key,item_name,
+    amount_vnd,payment_message,status,created_at,expires_at)
+    VALUES(1,'h','P123',1,1,'coffee','Coffee',55000,'test','pending',?,?)`).run(now(),now()+900);
+  const unpaid=async()=> (await query(d,read('unpaid'))).data;
+  const payment={kind:'record_payment',order:1,amount:55000,method:'cash',revision:(await unpaid())[0].checkout_revision};
+  const draft=await post(plan(payment));
+  assert.equal(draft.decision,'pending',draft.answer);
+  assert.equal((await unpaid()).length,1);
+  db.exec('UPDATE menu_orders SET checkout_revision=checkout_revision+1');
+  assert.equal((await request('manager-decision',{id:draft.action,accept:true})).status,409);
+  const current=await post(plan({...payment,revision:payment.revision+1}));
+  db.exec('UPDATE menu_orders SET expires_at=1');
+  assert.equal((await request('manager-decision',{id:current.action,accept:true})).status,409);
+  db.exec('UPDATE menu_orders SET expires_at=unixepoch()+600');
+  const final=await post(plan({...payment,revision:payment.revision+1}));
+  assert.equal((await decide(final)).change.state,'saved');
+  assert.equal((await decide(final)).change.state,'saved');
+  assert.equal(first('SELECT payment_method FROM menu_orders').payment_method,'cash');
+  assert.equal((await unpaid()).length,0);
+  assert.equal(first("SELECT count(*) n FROM office_audit WHERE action='manager.record_payment'").n,1);
+  assert.equal((await query(d,read('finance'))).data.netCollected,55000);
+});

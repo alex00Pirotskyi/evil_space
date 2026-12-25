@@ -7,7 +7,7 @@ import { people } from './office_people.js';
 import { allowance, choice, obj, string, integer } from './office_ai_api.js';
 
 export const metrics = [
-  'finance','sales','sales_to_now','product','orders','expenses','purchases','balances','stock','usage','waste',
+  'finance','sales','sales_to_now','product','orders','unpaid','expenses','purchases','balances','stock','usage','waste',
   'people','visits','bookings','passes','drinks','retention','staff','tasks','drawer','buyers','events',
   'watches','snapshots','budget','memory','bills','pending','recipes','campaigns','activity',
 ];
@@ -112,6 +112,11 @@ export async function query(d,q) {
         GROUP BY 1 ORDER BY 1 DESC`,start,end,cutoff,like);
       break;
     }
+    case 'unpaid':
+      d.need('desk');
+      data=await rows(`SELECT id,order_code,item_name,amount_vnd,checkout_revision,expires_at FROM menu_orders
+        WHERE status='pending' AND deleted_at IS NULL AND expires_at>unixepoch()
+        AND lower(order_code||' '||item_name) LIKE ? ORDER BY created_at DESC,id DESC`,like);break;
     case 'orders':
       data=await rows(`SELECT source,at,title,amount,method,actor FROM office_sales
         WHERE at>=? AND at<? AND lower(title||' '||source) LIKE ? ORDER BY at DESC,source`,start,end,like);
@@ -162,7 +167,7 @@ export async function query(d,q) {
       d.need('desk');
       check(term,'Supply a guest name or ID');
       data=await rows(`SELECT id,name FROM customers WHERE archived_at IS NULL AND
-        (lower(name) LIKE ? OR id=?) ORDER BY id DESC`,like,term);break;
+        (lower(name) LIKE ? OR id=? OR (?!='' AND (phone=? OR lower(telegram)=? OR lower(email)=?))) ORDER BY id DESC`,like,term,term,term,term,term);break;
     case 'passes': {
       const p=await people(d,'passes',{});
       data={prices:p.prices,passes:page(p.rows.filter(v=>(v.name+' '+v.client).toLowerCase().includes(term))

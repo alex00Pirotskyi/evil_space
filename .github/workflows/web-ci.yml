@@ -33,7 +33,6 @@ jobs:
         run: |
           node --check web/client_device.js
           node --check web/office.js
-          node --check web/office_inventory.js
           node --check tool/verify_client_coverage.mjs
           node --check web/office_manager.js
           node --test test/office_test.mjs test/manager_test.mjs

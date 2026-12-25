@@ -16,7 +16,7 @@ const wranglerVersion = readFileSync(
 const npxInvocation = resolveNpxInvocation();
 const persistDir = path.join(repoRoot, '.wrangler', 'integration-test');
 const testAssetsDir = path.join(persistDir, 'assets');
-const officeScripts = ['office.js', 'office_inventory.js', 'office_products.js', 'office_manager.js'];
+const officeScripts = ['office.js', 'office_manager.js'];
 const port = 8794;
 const baseUrl = `http://127.0.0.1:${port}`;
 const adminEmail = `ci-${randomBytes(6).toString('hex')}@example.invalid`;
@@ -74,7 +74,7 @@ try {
     assert.match(response.headers.get('content-type') || '', /javascript/, script);
     assert.equal(await response.text(), readFileSync(path.join(repoRoot, 'web', script), 'utf8'), script);
   }
-  assert.match(await (await fetch(baseUrl + '/admin?classic=1')).text(), /flutter_bootstrap/);
+  assert.match(await (await fetch(baseUrl + '/admin?classic=1')).text(), /office\.js/);
   await runFlow();
   console.log('Integration: checking root-only search routes');
   await runSeoFlow();

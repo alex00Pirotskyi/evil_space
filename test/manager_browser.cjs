@@ -8,7 +8,8 @@ const {chromium}=require('playwright-core');
     headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
   try{
     for(const [width,height,lang] of [[1366,860,'en'],[390,844,'ru'],[320,680,'en']]){
-      const {env,request}=fixture();
+      const {env,request,db}=fixture();
+      const checked=[];
       env.OPENAI_API_KEY='test-only';
       const page=await browser.newPage({viewport:{width,height},locale:lang});
       const errors=[];
@@ -28,6 +29,7 @@ const {chromium}=require('playwright-core');
         if(url.hostname!=='manager.test')return route.abort();
         const path=url.pathname;
         if(path.startsWith('/api/')){
+          checked.push(path);
           const r=await request(path,req.postDataJSON());
           return route.fulfill({body:await r.text(),contentType:'application/json',status:r.status});
         }
@@ -36,25 +38,53 @@ const {chromium}=require('playwright-core');
         return route.fulfill({body:readFileSync('web/'+asset),
           contentType:{css:'text/css',html:'text/html',js:'text/javascript',svg:'image/svg+xml'}[asset.split('.').pop()]});
       });
-      await page.goto('https://manager.test/admin');
+      await page.goto('https://manager.test/admin?classic=1#inventory');
       await page.locator('.mgr-compose textarea').waitFor();
       assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+      assert.equal(await page.locator('nav,aside,[data-do=go],.mgr-side,.mgr-quick,.mgr-tools').count(),0);
+      assert.deepEqual([...checked].sort(),['/api/admin/office/manager','/api/admin/office/session','/api/admin/session']);
+      const send=async text=>{
+        await page.locator('.mgr-compose textarea').fill(text);
+        await page.click('[data-do=send]');
+      };
       await page.locator('.mgr-compose textarea').fill('remember my preference');
       await page.click('[data-do=send]');
       await page.click('.mgr-thread [data-do=approve]');
       await page.locator('.mgr-thread .mgr-card').filter({hasText:'saved'}).waitFor();
       assert.equal(await page.locator('.mgr-text b').count(),0);
-      await page.click('[data-do=memory]');
-      await page.locator('dialog .mgr-card').filter({hasText:'Short'}).waitFor();
-      await page.click('[data-do=dismiss]');
+      assert.equal(db.prepare('SELECT value FROM manager_memory').get().value,'Short');
+      await page.reload();
+      await page.locator('.mgr-thread .mgr-card').filter({hasText:'saved'}).waitFor();
       await page.locator('[data-source=file]').setInputFiles({name:'receipt.png',mimeType:'image/png',
         buffer:await page.screenshot()});
       await page.locator('.mgr-attachment img').waitFor();
       await page.click('[data-do=remove]');
-      await page.click('[data-do=go][data-v=reports]');
-      await page.locator('.hero').waitFor();
+      await send('/telegram');
+      await page.locator('dialog a[href^="https://t.me/"]').waitFor();
+      await page.click('[data-do=dismiss]');
+      await send('/owner');
+      await page.locator('dialog input[type=password]').fill(env.SUPER_ADMIN_PASSWORD);
+      await page.click('dialog .accept');
+      await page.click('[data-do=lock]');
+      await page.locator('[data-do=lock]').waitFor({state:'detached'});
+      assert.equal(db.prepare('SELECT count(*) n FROM manager_turns').get().n,1);
+      assert.equal(checked.filter(x=>x.endsWith('manager-message')).length,1);
+      delete env.OPENAI_API_KEY;
+      await page.reload();
+      await page.locator('.mgr-status').filter({hasText:/недоступен|unavailable/}).waitFor();
+      assert.doesNotMatch(await page.locator('body').innerText(),/Инструменты|manual tools|Reports|Склад/);
+      await page.locator('textarea').fill('Draft');
+      assert.equal(await page.locator('[data-do=send]').isDisabled(),true);
+      env.OPENAI_API_KEY='test-only';
+      if(width===390){
+        await page.locator('[data-do=send]:enabled').waitFor();
+        assert.equal(await page.locator('textarea').inputValue(),'Draft');
+        assert.equal(await page.locator('.mgr-status').innerText(),'');
+      }
+      await page.click('[data-do=logout]');
+      await page.locator('input[autocomplete=username]').waitFor();
       assert.deepEqual(errors,[]);
-      console.log('Chat, memory, receipt attachment and financial report OK',width,lang);
+      console.log('Chat-only admin, approvals, pairing, photos and offline recovery OK',width,lang);
       await page.close();
     }
   }finally{await browser.close();}

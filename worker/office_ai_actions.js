@@ -4,11 +4,15 @@ import { billSchema, inspectBill, safeAuto, postBill, adjustBill } from './offic
 import { inventory, menuVariants } from './office_inventory.js';
 import { people } from './office_people.js';
 import { stockTelegram } from './office_stock_telegram.js';
+import { syncConfirmedMenuPayment } from './menu.js';
 import { managerBooking } from './telegram.js';
 import { drawer, money, querySchema } from './office_ai_metrics.js';
 
 const payment=choice('cash','qr'), scope=choice('me','business');
 const types={
+  new_guest:{name:string,phone:string,telegram:string,email:string},
+  new_stock:{name:string},
+  record_payment:{order:integer,method:payment,revision:integer,amount:integer},
   none:{}, purchase:{bill:billSchema}, void_bill:{bill:integer,reason:string}, reimburse:{bill:integer,method:payment},
   remember:{scope,name:string,value:string},forget:{memory:integer},
   assign:{title:string,staff:integer,due:string},resolve:{task:integer,resolution:string},
@@ -25,8 +29,8 @@ const types={
   fixed_cost:{day:string,name:choice('rent','wages','electricity','internet','other'),title:string,amount:integer,paid:flag,notApplicable:flag,existingExpense:integer}
 };
 export const proposalSchema={anyOf:Object.entries(types).map(([kind,fields])=>obj({kind:choice(kind),...fields}))};
-const desk=['pass','booking','benefit','checkout','open_shift','close_shift'];
-const stock=['count','use','waste','share_shortages','purchase','void_bill'];
+const desk=['new_guest','record_payment','pass','booking','benefit','checkout','open_shift','close_shift'];
+const stock=['new_stock','count','use','waste','share_shortages','purchase','void_bill'];
 const owner=['reimburse','fixed_cost'];
 
 function authorize(d,kind) {
@@ -45,7 +49,29 @@ const nonempty=(v,n=150)=>str(v,n,true);
 async function prepare(d,p,asset) {
   authorize(d,p.kind);
   let summary='',ownerOnly=owner.includes(p.kind),review=null;
-  if(p.kind==='purchase'){
+  if(p.kind==='new_guest'){
+    p.name=nonempty(p.name,100);
+    const contacts=['phone','telegram','email'].map(k=>{
+      p[k]=str(p[k],160);
+      return p[k]?k+' '+p[k]:'';
+    }).filter(Boolean);
+    check(!await d.get(`SELECT 1 FROM customers WHERE archived_at IS NULL AND
+      (name=? COLLATE NOCASE OR (phone=? AND phone!='') OR (telegram=? COLLATE NOCASE AND telegram!='')
+        OR (email=? COLLATE NOCASE AND email!='')) LIMIT 1`,p.name,p.phone,p.telegram,p.email),
+      'A guest with this name or contact already exists. Check the profile or clarify the name.',409);
+    summary=['New guest · '+p.name,...contacts].join('\n');
+  } else if(p.kind==='new_stock'){
+    p.name=nonempty(p.name,110).replace(/\s+/g,' ');
+    check(!await d.get('SELECT id FROM stock_items WHERE name=? COLLATE NOCASE',p.name),'Item already exists.',409);
+    summary='New stock item · '+p.name+' · 0 pcs';
+  } else if(p.kind==='record_payment'){
+    const order=await d.get(`SELECT order_code,item_name,amount_vnd,checkout_revision FROM menu_orders
+      WHERE id=? AND deleted_at IS NULL AND status='pending' AND expires_at>unixepoch()`,id(p.order));
+    check(order&&order.amount_vnd===id(p.amount)&&order.checkout_revision===number(p.revision),
+      'Order has changed or expired. Check unpaid orders again.',409);
+    summary='Confirm payment · #'+order.order_code+' · '+order.item_name+' · '+money(p.amount)+' · '+
+      oneOf(p.method,['cash','qr'])+' · sync Telegram';
+  } else if(p.kind==='purchase'){
     review=await inspectBill(d,p.bill,asset);
     summary=review.summary;ownerOnly=review.owner;
   } else if(['reimburse','void_bill'].includes(p.kind)) {
@@ -261,6 +287,29 @@ export async function decide(d,key,accept,auto=false) {
     case 'checkout':
       ops.push(guard('EXISTS(SELECT 1 FROM office_attendance WHERE day=? AND client=? AND at<=?)',d.today,p.client,at),
         s('INSERT INTO manager_departures VALUES(?,?,?,?)',d.today,p.client,at,d.admin));break;
+    case 'new_guest':{
+      const insert={...wrapped,commit:(ops,name,k,details)=>wrapped.commit([
+        guard(`NOT EXISTS(SELECT 1 FROM customers WHERE archived_at IS NULL AND
+          (name=? COLLATE NOCASE OR (phone=? AND phone!='') OR (telegram=? COLLATE NOCASE AND telegram!='')
+            OR (email=? COLLATE NOCASE AND email!='')))`,p.name,p.phone,p.telegram,p.email),...ops],name,k,details)};
+      await people(insert,'client-save',{name:p.name,phone:p.phone,email:p.email,telegram:p.telegram});
+      return display('saved');
+    }
+    case 'new_stock':await inventory(wrapped,'inventory-new',{name:p.name,nonce});return display('saved');
+    case 'record_payment':{
+      const fresh=`id=? AND status='pending' AND deleted_at IS NULL AND expires_at>unixepoch()
+        AND checkout_revision=? AND amount_vnd=?`;
+      const args=[p.order,p.revision,p.amount];
+      const saved=await wrapped.commit([guard('EXISTS(SELECT 1 FROM menu_orders WHERE '+fresh+')',...args),
+        s(`UPDATE menu_orders SET status='paid',paid_at=?,paid_by_email=?,payment_method=?,
+          paid_by_telegram_user_id=? WHERE ${fresh}`,at,d.actor,p.method,d.session.telegram_user_id??null,...args),
+        guard('changes()=1')],'manager.record_payment',p.order,{method:p.method});
+      if(saved.length){
+        try { await syncConfirmedMenuPayment(d.env,p.order); }
+        catch { console.warn('Order payment recorded, sync needs review',p.order); }
+      }
+      return display('saved');
+    }
     case 'pass':await people(wrapped,'pass',{...p,nonce});return display('saved');
     case 'benefit':await inventory(wrapped,'benefit',{...p,nonce});return display('saved');
     case 'use':await inventory(wrapped,'inventory-save',{lines:[{item:p.item,before:p.before,change:-p.qty}],nonce});return display('saved');

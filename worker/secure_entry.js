@@ -13,7 +13,6 @@ export default {
     const url = new URL(request.url);
     if (
       /^\/admin\/?$/.test(url.pathname) &&
-      !url.search &&
       ['GET', 'HEAD'].includes(request.method) &&
       env.ASSETS
     ) {
