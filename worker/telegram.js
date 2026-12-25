@@ -656,7 +656,8 @@ async function handleMessage(env, message, ctx) {
   const admin = await linkedAdmin(env, user.id);
   if (admin) {
     if (await stockChat(env,admin,message,command,sendText,telegramApi)) return;
-    if (command?.name === 'ai' || (!command && !await adminState(env,user.id))) {
+    if (['ai','history','memory'].includes(command?.name) || (!command && !await adminState(env,user.id))) {
+      if(command?.name==='ai')await clearAdminState(env,user.id);
       return telegramManager(env,admin,message,command,ctx);
     }
     if (!text)return;

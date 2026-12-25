@@ -26,6 +26,9 @@ export async function catalogue(d) {
   return d.rows(`SELECT id,name,pack,unit,supplier,category FROM stock_items WHERE active=1 ORDER BY id LIMIT 300`);
 }
 
+function attachmentsNeedReview(services) {
+  return services.some(v=>/rent|salary|wages|аренд|зарплат|máy|thuê|lương/i.test(v.label));
+}
 function validDate(v) {
   check(str(v,10,true)&&/^\d{4}-\d\d-\d\d$/.test(v),'What was the date?');
   return sqlDay(v);
@@ -64,7 +67,7 @@ export async function inspectBill(d,b,attachment) {
   const ref=invoice ? [norm(vendor),norm(invoice)] : [norm(vendor),bought,total];
   const fingerprint=await digest(JSON.stringify(ref));
   const duplicate=await d.get(`SELECT id FROM manager_bills WHERE void_at IS NULL AND
-    (fingerprint=? OR attachment=? OR (total=? AND (bought=? OR paid=?) AND (lower(vendor)=lower(?) OR invoice=? AND invoice!='')))`,
+    (fingerprint=? OR attachment=? OR (total=? AND (bought=? OR paid=?) AND (lower(vendor)=lower(?) OR (invoice=? AND invoice!=''))))`,
     fingerprint,attachment,total,bought,paid,vendor,invoice);
   check(!duplicate,'Already recorded as bill #'+duplicate?.id+'. Check the original instead of paying twice.',409);
   const prior=await d.get(`SELECT r.id FROM stock_receipts r JOIN stock_lines l ON l.receipt=r.id
@@ -84,6 +87,7 @@ export async function inspectBill(d,b,attachment) {
   if(Math.min(bought,paid,received)<d.today-DAY) reasons.push('Prior period');
   if((await d.get('SELECT 1 FROM manager_closings WHERE day IN (?,?,?) AND closed IS NOT NULL',paid,bought,received))) reasons.push('Closed day');
   if(delivery) summary.push('Delivery · '+money(delivery));
+  if (services.length && attachmentsNeedReview(services)) reasons.push('Check service category');
   const stockTotal=total-services.reduce((s,x)=>s+x.amount,0);
   return {bought,paid,received,tender,vendor,invoice,fingerprint,total,stockTotal,delivery,
     lines:review.lines,services,reasons,owner:reasons.length>0,
@@ -92,9 +96,9 @@ export async function inspectBill(d,b,attachment) {
 }
 
 export function safeAuto(scan,b,review) {
-  if(!scan || scan.kind!=='receipt'||scan.clear!==true||scan.issues.length||review.owner||
-    b.tender==='personal'||!b.invoice||b.bought!==b.received||b.paid!==b.bought) return false;
-  // Only allow an independent, identical extraction. Corrections and inferred fields go to review.
+  if(!scan || scan.verification!==true || scan.kind!=='receipt'||scan.clear!==true||scan.issues.length||review.owner||
+    b.lines.some(l=>l.category!=='stock')||b.tender==='personal'||!b.invoice||b.bought!==b.received||b.paid!==b.bought) return false;
+  // Corrections and inferred fields require an employee. A second image-only pass verifies the amounts.
   const a=scan.bill;
   return Object.keys(b).every(k=>k==='lines'?b.lines.length===a.lines.length&&b.lines.every((line,i)=>
     Object.keys(line).every(f=>line[f]===a.lines[i][f])):a[k]===b[k]);

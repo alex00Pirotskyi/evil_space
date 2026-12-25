@@ -7,9 +7,9 @@ import { people } from './office_people.js';
 import { allowance, choice, obj, string, integer } from './office_ai_api.js';
 
 export const metrics = [
-  'finance','sales','product','orders','expenses','purchases','balances','stock','usage','waste',
+  'finance','sales','sales_to_now','product','orders','expenses','purchases','balances','stock','usage','waste',
   'people','visits','bookings','passes','drinks','retention','staff','tasks','drawer','buyers','events',
-  'watches','snapshots','budget','memory','bills','pending','recipes','campaigns',
+  'watches','snapshots','budget','memory','bills','pending','recipes','campaigns','activity',
 ];
 export const querySchema = obj({metric:choice(...metrics),from:string,to:string,search:string,
   group:choice('none','day','hour','method','staff','vendor','item','kind','month'),offset:integer});
@@ -99,15 +99,19 @@ export async function query(d,q) {
       break;
     }
     case 'sales':
+    case 'sales_to_now': {
+      const cutoff=q.metric==='sales_to_now'?d.at-d.today+1:DAY;
+      if(cutoff!==DAY) info.localCutoff=new Date((d.at+25200)*1000).toISOString().slice(11,19);
       data=await rows(`WITH movement AS (
         SELECT at,method,actor,amount,'payment' kind FROM office_sales
         UNION ALL SELECT at,method,actor,-amount,'refund' FROM office_refunds)
         SELECT ${groupBy(group,['method','staff','kind'])} bucket,sum(amount) netVnd,
         count(*) FILTER (WHERE kind='payment') sales,count(*) FILTER (WHERE kind='refund') refunds,
         round(avg(amount) FILTER (WHERE kind='payment')) averagePaid
-        FROM movement WHERE at>=? AND at<? AND lower(actor||' '||coalesce(method,'')) LIKE ?
-        GROUP BY 1 ORDER BY 1 DESC`,start,end,like);
+        FROM movement WHERE at>=? AND at<? AND (at+25200)%86400<? AND lower(coalesce(actor,'')||' '||coalesce(method,'')) LIKE ?
+        GROUP BY 1 ORDER BY 1 DESC`,start,end,cutoff,like);
       break;
+    }
     case 'orders':
       data=await rows(`SELECT source,at,title,amount,method,actor FROM office_sales
         WHERE at>=? AND at<? AND lower(title||' '||source) LIKE ? ORDER BY at DESC,source`,start,end,like);
@@ -194,7 +198,7 @@ export async function query(d,q) {
       AND lower(title) LIKE ? ORDER BY closed IS NULL DESC,due,id`,start,end,like);break;
     case 'events': {
       const params=[d.env.MANAGER_VENUE||'nha-trang',start,end,like];
-      const source=`SELECT id,day,day at,kind,subject,detail,value,unit,actor,revision FROM manager_events
+      const source=`SELECT id,day,coalesce(started,day) at,kind,subject,detail,value,unit,actor,revision,started,ended FROM manager_events
         WHERE venue=? AND day>=? AND day<? AND lower(kind||' '||subject||' '||detail) LIKE ?`;
       data=await rows(group==='none'?source+' ORDER BY id DESC':
         `SELECT ${groupBy(group,['kind','staff'])} bucket,kind,unit,count(*) entries,sum(value) total,avg(value) mean
@@ -202,8 +206,25 @@ export async function query(d,q) {
     }
     case 'watches': data=await rows('SELECT id,title,spec FROM manager_watches WHERE admin=? AND stopped IS NULL ORDER BY id DESC',d.admin);break;
     case 'snapshots': data=await rows('SELECT id,day,watch,state,substr(result,1,900) report FROM manager_snapshots WHERE admin=? ORDER BY id DESC',d.admin);break;
-    case 'budget': data={...await allowance(d),byPurpose:await d.rows(`SELECT purpose,model,count(*) calls,sum(nanos)/1e9 usd,
+    case 'budget': data={...await allowance(d),byChannel:await d.rows(`SELECT t.channel,count(DISTINCT t.id) turns,
+      count(DISTINCT CASE WHEN t.state='done' THEN t.id END) completed,count(*) calls,
+      sum(u.nanos)/1e9 usd,sum(u.nanos)/1e9/nullif(count(DISTINCT CASE WHEN t.state='done' THEN t.id END),0) usdPerCompleted
+      FROM manager_usage u JOIN manager_turns t ON u.turn=t.id WHERE u.month=? GROUP BY t.channel`,date(d.today).slice(0,7)),byPurpose:await d.rows(`SELECT purpose,model,count(*) calls,sum(nanos)/1e9 usd,
       sum(input) inputTokens,sum(output) outputTokens,avg(elapsed) avgMs FROM manager_usage WHERE month=? GROUP BY purpose,model`,date(d.today).slice(0,7))};break;
+    case 'activity':
+      data=await d.rows(`SELECT t.channel,t.language,count(*) turns,count(DISTINCT t.admin) employees,
+        count(*) FILTER (WHERE t.attachment IS NOT NULL) images,
+        count(*) FILTER (WHERE t.state='error') errors,
+        count(*) FILTER (WHERE a.kind='purchase') proposed,
+        count(*) FILTER (WHERE a.auto_candidate=1) candidates,
+        count(*) FILTER (WHERE a.auto_candidate=1 AND a.state='cancelled') cancelledCandidates,
+        count(*) FILTER (WHERE a.kind='purchase' AND a.state='saved') posted,
+        count(*) FILTER (WHERE b.void_at IS NOT NULL) reversed,
+        count(*) FILTER (WHERE a.owner_only=1 AND a.state='pending') awaitingOwner,
+        round(avg(t.finished-t.at),1) meanSeconds
+        FROM manager_turns t LEFT JOIN manager_actions a ON a.turn=t.id LEFT JOIN manager_bills b ON b.id=a.id
+        WHERE t.at>=? AND t.at<? GROUP BY t.channel,t.language`,start,end);
+      break;
     case 'memory': data=await rows('SELECT id,scope,name,value,at FROM manager_memory WHERE scope IN (0,?) AND retired IS NULL AND lower(name) LIKE ? ORDER BY id DESC',d.admin,like);break;
     case 'pending': data=await rows("SELECT id,kind,summary,state FROM manager_actions WHERE admin=? AND state IN ('pending','clarify') AND expires>? ORDER BY id DESC",d.admin,d.at);break;
     case 'campaigns': data=await rows(`SELECT c.id,c.title,c.start,c.end,c.budget,count(t.line) gifts,count(DISTINCT t.client) guests

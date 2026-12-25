@@ -1,4 +1,4 @@
-import { check, date, DAY, calendarMonth, id, number, oneOf, sqlDay, str, result, now } from './office_common.js';
+import { check, date, DAY, calendarMonth, monthEnd, id, number, oneOf, sqlDay, str, result, now } from './office_common.js';
 import { obj, choice, integer, real, string, flag, mode, verify } from './office_ai_api.js';
 import { billSchema, inspectBill, safeAuto, postBill, adjustBill } from './office_ai_bills.js';
 import { inventory, menuVariants } from './office_inventory.js';
@@ -12,7 +12,7 @@ const types={
   none:{}, purchase:{bill:billSchema}, void_bill:{bill:integer,reason:string}, reimburse:{bill:integer,method:payment},
   remember:{scope,name:string,value:string},forget:{memory:integer},
   assign:{title:string,staff:integer,due:string},resolve:{task:integer,resolution:string},
-  log:{venue:string,topic:string,subject:string,detail:string,value:real,unit:string,day:string},
+  log:{venue:string,topic:string,subject:string,detail:string,value:real,unit:string,day:string,start:string,end:string},
   watch:{title:string,query:querySchema,days:integer,cadence:choice('daily','weekly','monthly'),time:string,
     field:string,condition:choice('always','above','below','nonempty'),threshold:real,telegram:flag},
   unwatch:{watch:integer},open_shift:{opening:integer},close_shift:{counted:integer,removed:integer,extraCashCosts:integer},
@@ -22,7 +22,7 @@ const types={
     member:integer,method:choice('cash','qr','paid','member'),item:integer,unit:integer},
   benefit:{client:integer,product:string},checkout:{client:integer},
   booking:{booking:integer,decision:choice('accept','decline','cancel')},
-  fixed_cost:{day:string,name:choice('rent','wages','electricity','internet','other'),title:string,amount:integer,paid:flag,notApplicable:flag}
+  fixed_cost:{day:string,name:choice('rent','wages','electricity','internet','other'),title:string,amount:integer,paid:flag,notApplicable:flag,existingExpense:integer}
 };
 export const proposalSchema={anyOf:Object.entries(types).map(([kind,fields])=>obj({kind:choice(kind),...fields}))};
 const desk=['pass','booking','benefit','checkout','open_shift','close_shift'];
@@ -37,7 +37,7 @@ function authorize(d,kind) {
 function dueDate(text){
   check(/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(text),'Use a local deadline YYYY-MM-DD HH:mm');
   const t=Date.parse(text.replace(' ','T')+':00+07:00')/1000;
-  check(Number.isFinite(t),'Invalid deadline');
+  check(Number.isFinite(t)&&date(t)===text.slice(0,10)&&text.slice(11,13)<'24','Invalid local time');
   return t;
 }
 const nonempty=(v,n=150)=>str(v,n,true);
@@ -80,7 +80,13 @@ async function prepare(d,p,asset) {
   } else if(p.kind==='log'){
     p.venue=d.env.MANAGER_VENUE||'nha-trang';
     check(sqlDay(p.day)<=d.today&&Number.isFinite(p.value),'Check event date and value');
-    summary=p.venue+' · '+p.day+' · '+nonempty(p.topic,80)+'\n'+nonempty(p.subject)+' · '+p.value+' '+str(p.unit,40)+'\n'+str(p.detail,400);
+    p.started=null;p.ended=null;
+    if(p.start||p.end){
+      p.started=dueDate(p.start);p.ended=dueDate(p.end);
+      check(p.started<p.ended && p.ended<=d.at && date(p.started)===p.day,'Check the start and end of this event.');
+      p.unit='min';p.value=(p.ended-p.started)/60;
+    }
+    summary=p.venue+' · '+(p.started?p.start+' → '+p.end:p.day)+' · '+nonempty(p.topic,80)+'\n'+nonempty(p.subject)+' · '+p.value+' '+str(p.unit,40)+'\n'+str(p.detail,400);
   } else if(p.kind==='watch'){
     number(p.days,1,90);
     check(/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time),'Use HH:mm');
@@ -130,7 +136,19 @@ Manual payments to verify: ${f.manualPaymentsToCheck}. Do not include QR or reco
     if(p.kind==='fixed_cost'){
       const month=calendarMonth(sqlDay(nonempty(p.day,10)));
       check(month<=d.today && (p.notApplicable ? !p.amount&&!p.paid : id(p.amount)),'Check the month or total.');
-      summary=date(month)+' · '+p.name+' · '+nonempty(p.title,120)+' · '+(p.notApplicable?'N/A':money(p.amount)+(p.paid?' paid':' unpaid'));
+      const current=await d.get(`SELECT c.expense,e.void_at FROM manager_costs c LEFT JOIN office_expenses e ON e.id=c.expense
+        WHERE c.name=? AND c.month=?`,p.name,month);
+      check(!current||current.void_at!=null||(!current.expense&&!p.notApplicable),'Already classified. Check the existing monthly expense.');
+      if(p.existingExpense){
+        const existing=await d.get(`SELECT * FROM office_expenses WHERE id=? AND kind='fixed' AND void_at IS NULL`,id(p.existingExpense));
+        check(!p.notApplicable && existing && calendarMonth(existing.day)===month && existing.amount===p.amount &&
+          existing.title===p.title && existing.paid===+p.paid,'Match the existing fixed expense and amount.');
+      }else if(!p.notApplicable){
+        check(!await d.get(`SELECT 1 FROM office_expenses WHERE kind='fixed' AND amount=? AND void_at IS NULL
+          AND day>=? AND day<? AND id NOT IN (SELECT expense FROM manager_costs WHERE expense IS NOT NULL)`,
+          p.amount,month,monthEnd(month)),'Check the matching fixed expense. Link the existing ID instead of recording it twice.');
+      }
+      summary=(p.existingExpense?'Link expense #'+p.existingExpense+' · ':'')+date(month)+' · '+p.name+' · '+nonempty(p.title,120)+' · '+(p.notApplicable?'N/A':money(p.amount)+(p.paid?' paid':' unpaid'));
     } else {
       const c=await d.get('SELECT name FROM customers WHERE id=? AND archived_at IS NULL',id(p.client));
       check(c,'Select an active client.');
@@ -159,13 +177,14 @@ Manual payments to verify: ${f.manualPaymentsToCheck}. Do not include QR or reco
 }
 
 export async function stage(d,turn,p,asset,scan,reply,source=0) {
-  check(mode(d.env)!=='read'&&mode(d.env)!=='off','Manager writes are paused.',403);
+  check(mode(d.env,d.admin)!=='read'&&mode(d.env,d.admin)!=='off','Manager writes are paused.',403);
   const {summary,ownerOnly,review}=await prepare(d,p,asset);
-  const auto=p.kind==='purchase'&&mode(d.env)==='auto'&&source===turn.id&&safeAuto(scan,p.bill,review);
+  const candidate=p.kind==='purchase'&&source===turn.id&&safeAuto(scan,p.bill,review);
+  const auto=mode(d.env,d.admin)==='auto'&&candidate;
   await verify(d);
-  const r=await d.s(`INSERT INTO manager_actions(turn,admin,at,expires,kind,payload,summary,state,owner_only,attachment,reference)
-    SELECT ?,?,?,?,?,?,?,'pending',?,?,? WHERE EXISTS (SELECT 1 FROM manager_turns WHERE id=? AND state='running')`,
-    turn.id,d.admin,d.at,d.at+(ownerOnly?DAY:1800),p.kind,JSON.stringify(p),summary,+ownerOnly,asset,source||null,turn.id).run();
+  const r=await d.s(`INSERT INTO manager_actions(turn,admin,at,expires,kind,payload,summary,state,owner_only,attachment,reference,auto_candidate)
+    SELECT ?,?,?,?,?,?,?,'pending',?,?,?,? WHERE EXISTS (SELECT 1 FROM manager_turns WHERE id=? AND state='running')`,
+    turn.id,d.admin,d.at,d.at+(ownerOnly?DAY:1800),p.kind,JSON.stringify(p),summary,+ownerOnly,asset,source||null,+candidate,turn.id).run();
   check(r.meta.changes,'Request expired.',409);
   const key=r.meta.last_row_id;
   if(auto) return decide(d,key,true,true);
@@ -182,7 +201,7 @@ export async function decide(d,key,accept,auto=false) {
     const declined=await d.s("UPDATE manager_actions SET state='cancelled',finished=? WHERE id=? AND state='pending'",d.at,a.id).run();
     check(declined.meta.changes,'Already handled',409);return display('cancelled');
   }
-  check(mode(d.env)==='auto'||mode(d.env)==='review','Manager writes are paused.',403);
+  check(mode(d.env,d.admin)==='auto'||mode(d.env,d.admin)==='review','Manager writes are paused.',403);
   if(a.owner_only)d.need('owner');
   check(a.expires>now(),'Preview expired. Ask again.',409);
   const p=JSON.parse(a.payload);
@@ -211,9 +230,9 @@ export async function decide(d,key,accept,auto=false) {
     case 'assign':ops.push(s('INSERT INTO manager_tasks(title,assigned,due,actor,at) VALUES(?,?,?,?,?)',p.title,p.staff,p.deadline,d.admin,at));break;
     case 'resolve':ops.push(guard('EXISTS(SELECT 1 FROM manager_tasks WHERE id=? AND closed IS NULL)',p.task),
       s('UPDATE manager_tasks SET closed=?,resolved_by=?,resolution=? WHERE id=?',at,d.admin,p.resolution,p.task));break;
-    case 'log':ops.push(s(`INSERT INTO manager_events(venue,kind,subject,detail,value,unit,day,at,actor,action,revision)
-      VALUES(?,?,?,?,?,?,?,?,?,?,(SELECT max(id) FROM manager_memory WHERE scope=0 AND name=? AND retired IS NULL))`,
-      p.venue,p.topic,p.subject,p.detail,p.value,p.unit,sqlDay(p.day),at,d.admin,a.id,p.topic));break;
+    case 'log':ops.push(s(`INSERT INTO manager_events(venue,kind,subject,detail,value,unit,day,at,actor,action,started,ended,revision)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,(SELECT max(id) FROM manager_memory WHERE scope=0 AND name=? AND retired IS NULL))`,
+      p.venue,p.topic,p.subject,p.detail,p.value,p.unit,sqlDay(p.day),at,d.admin,a.id,p.started,p.ended,p.topic));break;
     case 'watch':ops.push(s('INSERT INTO manager_watches(admin,title,spec,at,pair) VALUES(?,?,?,?,?)',d.admin,p.title,JSON.stringify(p),at,p.pair));break;
     case 'unwatch':ops.push(s('UPDATE manager_watches SET stopped=? WHERE id=? AND admin=?',at,p.watch,d.admin));break;
     case 'open_shift':ops.push(s('INSERT INTO manager_closings(day,opening,actor,at) VALUES(?,?,?,?)',d.today,p.opening,d.admin,at));break;
@@ -231,10 +250,13 @@ export async function decide(d,key,accept,auto=false) {
     }
     case 'fixed_cost': {
       const month=calendarMonth(sqlDay(p.day));
-      if(!p.notApplicable) ops.push(s(`INSERT INTO office_expenses(day,at,actor,title,amount,kind,paid)
+      ops.push(s(`DELETE FROM manager_costs WHERE month=? AND name=? AND
+        (expense IS NULL OR EXISTS(SELECT 1 FROM office_expenses WHERE id=expense AND void_at IS NOT NULL))`,month,p.name));
+      if(p.existingExpense) ops.push(guard("EXISTS(SELECT 1 FROM office_expenses WHERE id=? AND void_at IS NULL AND kind='fixed' AND amount=?)",p.existingExpense,p.amount));
+      if(!p.notApplicable&&!p.existingExpense) ops.push(s(`INSERT INTO office_expenses(day,at,actor,title,amount,kind,paid)
         VALUES(?,?,?,?,?,'fixed',?)`,sqlDay(p.day),at,d.actor,p.title,p.amount,+p.paid));
-      ops.push(s(`INSERT INTO manager_costs(month,name,expense,actor,at) VALUES(?,?,${p.notApplicable?'NULL':'last_insert_rowid()'},?,?)`,
-        month,p.name,d.admin,at));break;
+      ops.push(s(`INSERT INTO manager_costs(month,name,expense,actor,at) VALUES(?,?,${p.notApplicable||p.existingExpense?'?':'last_insert_rowid()'},?,?)`,
+        month,p.name,...(p.notApplicable||p.existingExpense?[p.existingExpense||null]:[]),d.admin,at));break;
     }
     case 'checkout':
       ops.push(guard('EXISTS(SELECT 1 FROM office_attendance WHERE day=? AND client=? AND at<=?)',d.today,p.client,at),

@@ -13,7 +13,7 @@ const paths={
 const icon=k=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
 const cost=n=>'$'+(n/1e9).toFixed(2);
 
-export function mountManager(root,state,{tr,esc,me,api,jpeg,go,cash,toast,time,active}){
+export function mountManager(root,state,{tr,esc,me,api,jpeg,go,report,cash,toast,time,active}){
   let photo='',busy=false,request='',polling=false;
   const can=r=>me.roles.includes(r)||me.owner;
   const btn=(cmd,title,symbol='',value='',cls='')=>`<button type="button" class="${cls}" data-do="${cmd}" data-v="${esc(value)}" aria-label="${esc(title)}" title="${esc(title)}">${symbol?icon(symbol):''}${cls==='icon'?'':esc(title)}</button>`;
@@ -68,8 +68,32 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,go,cash,toast,time,a
   const record=(a,own=true)=>`<section class="mgr-card">
     <div class="mgr-label">#${a.id} · ${esc(a.kind)} · ${esc(a.state)}</div>
     <div class="mgr-text">${esc(a.summary)}</div>
+    ${a.photo?btn('photo',tr('Показать фото','View photo'),'camera',a.turn):''}
     ${a.state==='pending'?buttons(a):''}
     ${own&&a.state==='saved'&&a.kind==='purchase'?btn('correct',tr('Исправить','Correct entry'),'',a.id):''}</section>`;
+  function totals(r){
+    const f=r.data;
+    if(r.metric!=='finance'||!f)return '';
+    const fields=[[tr('Получено','Net collected'),f.netCollected],[tr('Движение денег','Cash movement'),f.cashChange],
+      [tr('Выручка','Earned revenue'),f.earned],[tr('Себестоимость','Serving costs'),-f.inputs],
+      [tr('Списания','Waste'),-f.spoil],[tr('Другие расходы','Other costs'),-f.consumables-f.other],
+      [tr('Постоянные','Fixed costs'),-f.fixed],[tr('Оценка прибыли','Estimated profit'),f.operatingProfitEstimate]];
+    return `<section class="mgr-card mgr-facts">
+      <small>${esc(r.from)}${r.to!==r.from?' → '+esc(r.to):''} · Nha Trang</small>
+      ${fields.map(([k,n])=>`<div><span>${esc(k)}</span><b>${cash(n)}</b></div>`).join('')}
+      ${f.missingFixed?.length?info(tr('Проверить','Check')+' · '+f.missingFixed.join(', ')):''}
+      ${f.missing?.length?info(tr('Нет рецептов','Missing costs')+' · '+f.missing.join(', ')):''}
+      ${btn('report',tr('Детали','See breakdown'),'ledger',r.from+'|'+r.to)}</section>`;
+  }
+  function chart(r){
+    if(!Array.isArray(r.data)||r.data.length<2||r.data.length>16)return '';
+    const n=['netVnd','vnd','checkIns','contributionEstimate','total'].find(k=>r.data.every(item=>typeof item[k]==='number'));
+    if(!n)return '';
+    const peak=Math.max(1,...r.data.map(item=>Math.abs(item[n])));
+    return `<section class="mgr-card"><div class="mgr-label">${esc(r.metric)} · ${esc(n)}</div>${r.data.map(item=>
+      `<div class="mgr-bar"><span>${esc(item.bucket??item.key??item.name??item.vendor??(Number.isFinite(item.day)?new Date((item.day+25200)*1000).toISOString().slice(0,10):item.id))}</span>
+       <i style="width:${Math.abs(item[n])*100/peak}%"></i><b>${esc(item[n].toLocaleString())}</b></div>`).join('')}</section>`;
+  }
   const evidence=r=>`<details class="mgr-evidence"><summary>${esc(r.metric)} ${esc(r.from||'')} ${r.to&&r.to!==r.from?' – '+esc(r.to):''}</summary>
     <pre>${esc(JSON.stringify(r.data??r.error,null,2))}</pre></details>`;
   function message(t){
@@ -80,7 +104,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,go,cash,toast,time,a
       <div class="mgr-meta">${t.channel==='telegram'?'Telegram':'Admin'} · ${localTime(t.at)}</div>
       <div class="mgr-label">${icon('star')} Evil Manager</div>
       <div class="mgr-text ${t.state==='error'?'mgr-error':''}">${pending?tr('Обрабатываю…','Working…'):esc(t.answer)}</div>
-      ${a}${t.evidence?.length?`<details class="mgr-evidence"><summary>${tr('Источники','Sources')} · ${t.evidence.length}</summary>${t.evidence.map(evidence).join('')}</details>`:''}</article>`;
+      ${a}${t.auto_candidate&&t.decision==='pending'?info(tr('Проверки пройдены. Требуется подтверждение.','Auto-save checks passed. Confirmation required during pilot.')):''}${(t.evidence||[]).map(r=>totals(r)+chart(r)).join('')}${t.evidence?.length?`<details class="mgr-evidence"><summary>${tr('Источники','Sources')} · ${t.evidence.length}</summary>${t.evidence.map(evidence).join('')}</details>`:''}</article>`;
   }
   function side(){
     const s=state.overview,b=state.budget;
@@ -94,6 +118,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,go,cash,toast,time,a
      <h3>${tr('Мои задачи','My tasks')} · ${state.tasks.length}</h3>
      ${state.tasks.map(t=>`<button type="button" class="mgr-task" data-do="task" data-v="${t.id}">${esc(t.title)}<small>#${t.id} · ${localTime(t.due)}</small></button>`).join('')||info(tr('Нет открытых задач','No open tasks'))}
      <div class="mgr-cost"><h3>OpenAI · ${b.month}</h3><strong>${cost(b.nanos)} / $100</strong>
+      ${b.alert?'<span class="mgr-error">'+tr('Использовано не менее ','At least ')+b.alert+'% '+tr('бюджета','of budget used')+'</span>':''}
       <progress max="${b.limit}" value="${b.nanos}"></progress>
       <small>${b.calls} ${tr('запросов','calls')}${b.held?' · '+cost(b.held)+' '+tr('в резерве','reserved'):''}</small></div>`;
   }
@@ -111,7 +136,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,go,cash,toast,time,a
      <h2>${tr('Что на повестке?','What’s on your mind?')}</h2>
      <p>${tr('Обсудите смену, проверьте прибыль или пришлите фото покупки.','Review your shift, explore profit or send a purchase photo.')}</p>
      <small>Admin &nbsp; · &nbsp; Telegram</small></div>`;
-    if(off)status.textContent=tr('Для чата нужен ключ OpenAI. Инструменты доступны ниже.','Chat needs an OpenAI key. Manual tools are available below.');
+    if(off)status.textContent=tr('Чат недоступен. Инструменты доступны ниже.','Chat is offline. Manual tools are available below.');
     if(!busy) setBusy(false);
     if(atBottom||force)thread.scrollTop=thread.scrollHeight;
     else thread.scrollTop=before;
@@ -139,6 +164,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,go,cash,toast,time,a
   input.onpaste=event=>{const f=event.clipboardData?.files[0];if(f){event.preventDefault();load(f);}};
   input.onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&matchMedia('(pointer:fine)').matches){event.preventDefault();click('send');}};
   async function click(cmd,v){
+    if(cmd==='report'){report(...v.split('|'));return;}
     if(cmd==='go'){dialog.close();go(v);return;}
     if(cmd==='dismiss')return dialog.close();
     if(cmd==='activity')return modal(tr('Смена','Shift'),side());

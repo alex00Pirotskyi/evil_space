@@ -1460,3 +1460,9 @@ main:has(.mgr) header {height:74px;margin-bottom:25px;}
   .mgr-sigil svg {width:28px;height:28px;}
   nav button {font-size:12px;}
 }
+.mgr-facts>div {display:flex; gap:12px; justify-content:space-between; flex-wrap:wrap; padding:6px 0;color:var(--soft);font-size:14px;}
+.mgr-facts b {font-weight:500;color:#eee;}
+.mgr-facts>div:last-of-type {padding-top:12px;border-top:1px solid #393326; color:var(--gold);}
+.mgr-bar {display:grid;grid-template-columns:minmax(68px,1fr) minmax(40px,2fr) auto;align-items:center;gap:12px;padding:6px 0;font-size:13px;}
+.mgr-bar i {display:block;background:var(--gold);height:5px;border-radius:4px;}
+.mgr-bar b {font-weight:400;}

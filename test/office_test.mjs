@@ -339,7 +339,9 @@ test('populated 0030 backup, restore and migration preserve sales, pending gifts
     INSERT INTO stock_lines(receipt,item,qty,pack,amount,category) VALUES('before-list',1,2,950,90000,'bar')`);
   restored.exec(readFileSync('migrations/0032_shopping_list.sql', 'utf8'));
   restored.exec(readFileSync('migrations/0033_on_hand.sql', 'utf8'));
+  restored.exec(readFileSync('migrations/0034_manager.sql', 'utf8'));
   const scalar = (q) => Object.values(restored.prepare(q).get())[0];
+  assert.equal(scalar('SELECT count(*) FROM manager_bills'), 0);
   assert.equal(scalar('SELECT count(*) FROM stock_shopping'), 0);
   assert.equal(scalar('SELECT on_hand FROM stock_on_hand WHERE item=1'), 2);
   assert.equal(scalar('SELECT count(*) FROM stock_on_hand WHERE on_hand=0'), 21);

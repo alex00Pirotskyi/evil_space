@@ -268,7 +268,7 @@ async function render() {
     if (view === 'manager') {
       const state = await api('manager');
       if (version === rev) mountManager(document.querySelector('#pane'), state,
-        { me, tr, esc, api, jpeg, go, cash, toast, time, active: () => version === rev });
+        { me, tr, esc, api, jpeg, go, cash, toast, time, report:(a,b)=>{from=a;to=b;go('reports');}, active: () => version === rev });
       return;
     }
     const html = await { reports, today, inventory, clients, passes, till, stock, sheet, more }[view]();
@@ -1929,7 +1929,7 @@ async function more() {
       tr('Сотрудники и доступ', 'Staff and access'),
       list(staff, (r) =>
         block(
-          r.email + '  ·  ' + (r.telegram_username || ''),
+          '#' + r.id + ' · ' + r.email + '  ·  ' + (r.telegram_username || ''),
           form(
             ['desk', 'stock', 'buyer', 'reports']
               .map((key, j) =>

@@ -21,10 +21,12 @@ CREATE TABLE manager_actions (
  id INTEGER PRIMARY KEY, turn INTEGER NOT NULL UNIQUE, admin INTEGER NOT NULL, at INTEGER NOT NULL,
  expires INTEGER NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, summary TEXT NOT NULL,
  state TEXT NOT NULL, owner_only INTEGER NOT NULL DEFAULT 0, result TEXT, finished INTEGER,
- attachment TEXT, reference INTEGER
+ attachment TEXT, reference INTEGER, auto_candidate INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX manager_inbox ON manager_actions(admin,state,id);
 CREATE INDEX manager_refs ON manager_actions(attachment);
+CREATE INDEX manager_outcomes ON manager_actions(at,kind,state);
+CREATE INDEX manager_day ON manager_turns(at,channel);
 CREATE TABLE manager_memory (
  id INTEGER PRIMARY KEY, scope INTEGER NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL,
  author INTEGER NOT NULL, action INTEGER NOT NULL, at INTEGER NOT NULL, retired INTEGER
@@ -38,7 +40,7 @@ CREATE INDEX manager_outstanding ON manager_tasks(assigned,closed,due);
 CREATE TABLE manager_events (
  id INTEGER PRIMARY KEY, venue TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, detail TEXT NOT NULL,
  value REAL, unit TEXT, day INTEGER NOT NULL, at INTEGER NOT NULL, actor INTEGER NOT NULL,
- action INTEGER NOT NULL, revision INTEGER
+ action INTEGER NOT NULL, revision INTEGER, started INTEGER, ended INTEGER
 );
 CREATE INDEX manager_series ON manager_events(venue,kind,day);
 CREATE TABLE manager_watches (
@@ -78,3 +80,26 @@ CREATE TABLE manager_costs (
  month INTEGER NOT NULL, name TEXT NOT NULL, expense INTEGER, actor INTEGER NOT NULL, at INTEGER NOT NULL,
  PRIMARY KEY(month,name)
 );
+
+CREATE UNIQUE INDEX manager_cost_link ON manager_costs(expense) WHERE expense IS NOT NULL;
+
+-- Materialize the monthly total so each claim stays independent of the log size.
+CREATE TABLE manager_budget (
+ month TEXT PRIMARY KEY, nanos INTEGER NOT NULL CHECK(nanos>=0), held INTEGER NOT NULL, calls INTEGER NOT NULL
+);
+CREATE INDEX manager_rate ON manager_usage(admin,at);
+CREATE TRIGGER manager_reserve AFTER INSERT ON manager_usage
+BEGIN
+ INSERT INTO manager_budget VALUES(NEW.month,NEW.nanos,NEW.nanos,1)
+ ON CONFLICT(month) DO UPDATE SET nanos=nanos+NEW.nanos,held=held+NEW.nanos,calls=calls+1;
+END;
+CREATE TRIGGER manager_settle AFTER UPDATE OF status,nanos ON manager_usage
+BEGIN
+ UPDATE manager_budget SET nanos=nanos+NEW.nanos-OLD.nanos,
+ held=held-(CASE WHEN OLD.status IN ('reserved','unknown') THEN OLD.nanos ELSE 0 END)
+         +(CASE WHEN NEW.status IN ('reserved','unknown') THEN NEW.nanos ELSE 0 END)
+ WHERE month=NEW.month;
+END;
+CREATE INDEX manager_activity ON manager_turns(admin,at);
+CREATE INDEX manager_deliver ON manager_turns(channel,delivery,at);
+CREATE INDEX manager_snapshot_admin ON manager_snapshots(admin,id);

@@ -92,7 +92,7 @@ test('all query families use the actual schema and preserve true zero versus mis
 test('verified photo saves once, receipt appears in existing stock records, manual count and correction',async t=>{
   const {post,call,first,save,db}=setup(t);
   await call('counts',{lines:[{item:1,qty:2}]});
-  const a=await post(scan(),posting());
+  const a=await post(scan(),posting(),scan());
   assert.equal(a.decision,'saved',a.answer);
   assert.equal((await call('receipt',{id:'ai:'+a.action})).image,pic);
   assert.equal((await call('staff-finance')).cashChange,-135000);
@@ -103,7 +103,7 @@ test('verified photo saves once, receipt appears in existing stock records, manu
   assert.throws(()=>db.exec('UPDATE stock_receipts SET void_at=1'),/unified/);
   const action=await call('manager-message',{text:'Please log this purchase',request:'1',image:pic});
   assert.equal(action.turns.length,2);
-  assert.equal(action.budget.calls,2);
+  assert.equal(action.budget.calls,3);
   // Rejected duplicate is short-circuited before both model calls.
   await call('manager-clear',{confirm:true});
 });
@@ -174,7 +174,7 @@ test('Telegram image upload, mismatched private accounts and invalid webhook sec
   assert.equal((await send({text:'no'},{'X-Telegram-Bot-Api-Secret-Token':'bad'})).status,403);
   await send({text:'test',chat:{id:-123,type:'group'}});
   assert.equal(bodies.length,0);
-  responses.push(scan(),posting());
+  responses.push(scan(),posting(),scan());
   await send({photo:[{file_id:'milk',file_size:123}],caption:'Bought milk'});
   assert.equal(bodies[0].input[0].content[1].image_url,pic);
   assert.match(out[0].text,/135,000/);
@@ -204,7 +204,7 @@ test('shared $100 cap is reserved atomically, timeouts stay charged and month ro
   const results=await Promise.allSettled([1,2].map(i=>infer({...d,admin:i},2,'manager','',{},{})));
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
   assert.ok(first('select sum(nanos) n from manager_usage').n<=LIMIT);
-  db.exec("UPDATE manager_usage SET month='2000-01'");
+  db.exec("UPDATE manager_usage SET month='2000-01'; UPDATE manager_budget SET month='2000-01'");
   responses.push(plan());
   await infer(d,3,'manager','test',{},{});
   assert.equal(bodies.length,3);
@@ -254,4 +254,121 @@ test('a memory edit, expiry, forgotten memory and account boundaries',async t=>{
   db.exec('UPDATE manager_actions SET expires=1');
   assert.equal((await request('manager-decision',{id:a.action,accept:true})).status,409);
   assert.equal((await call('manager')).memory.length,0);
+});
+
+test('a second conflicting image read and a question about a photo cannot auto-post',async t=>{
+  const {post,call,bodies,decide,first,responses}=setup(t);
+  const a=await post(scan(),posting(),scan({...bill,invoice:'R-209'}));
+  assert.equal(a.decision,'pending');
+  assert.equal(bodies[2].text.format.name,'verify_receipt');
+  assert.ok(!bodies[2].input[0].content[0].text.includes('R-208'));
+  assert.equal((await call('staff-finance')).purchases,0);
+  await decide(a,false);
+  responses.push(scan(),posting());
+  const b=await call('manager-message',{image:pic,request:'question',text:'Is this the right price?'});
+  assert.equal(b.turns.at(-1).decision,'pending');
+  assert.equal(first('SELECT count(*) n FROM manager_bills').n,0);
+});
+
+test('web confirms a Telegram draft and a repeated callback or history request never reposts',async t=>{
+  const {call,send,env,responses,first,decide,out,bodies,d}=setup(t);
+  delete env.MANAGER_MODE;
+  assert.equal((await call('manager')).budget.mode,'review');
+  responses.push(scan(),posting());
+  const msg={photo:[{file_id:'sample',file_size:128}],message_id:7,caption:'I bought this'};
+  await send(msg);
+  const a=(await call('manager')).turns.at(-1);
+  assert.equal(a.decision,'pending');
+  assert.equal((await call('staff-finance')).purchases,0);
+  const cb=out.at(-1).reply_markup.inline_keyboard[0][0].callback_data;
+  await decide(a);
+  await send({callback_query:{id:'old',from:{id:123},message:{chat:{id:123,type:'private'}},data:cb}});
+  await send(msg);
+  await send({text:'/history #'+a.action});
+  assert.match(out.at(-1).text,/saved/);
+  assert.equal(first('SELECT count(*) n FROM manager_bills').n,1);
+  assert.equal((await call('staff-finance')).purchases,135000);
+  assert.equal(bodies.length,2);
+  assert.equal((await query(d,read('budget'))).data.byChannel[0].completed,1);
+});
+
+test('a staff member can confirm a web draft in the private bot and inspect or forget its memory',async t=>{
+  const {save,call,send,out,post,bodies,first}=setup(t);
+  const a=await post(plan({kind:'remember',scope:'me',name:'format',value:'Concise English'}));
+  await send({text:'/history'});
+  const cb=out.at(-1).reply_markup.inline_keyboard[0][0].callback_data;
+  await send({callback_query:{id:'apply',from:{id:123},message:{chat:{id:123,type:'private'}},data:cb}});
+  assert.equal((await call('manager')).turns.at(-1).decision,'saved');
+  await send({text:'/memory'});
+  assert.match(out.at(-1).text,/Concise English/);
+  await call('manager-forget',{id:first('SELECT id FROM manager_memory WHERE retired IS NULL').id});
+  await post(plan(undefined,'Good morning.'));
+  assert.doesNotMatch(bodies.at(-1).input[0].content[0].text,/Concise English/);
+  await send({text:'/history #999'});
+  assert.doesNotMatch(out.at(-1).text,/Concise English/);
+});
+
+test('unsupported amounts require live lookup and repeated unsupported claims are withheld',async t=>{
+  const {post,bodies}=setup(t);
+  const a=await post(plan(undefined,'I see 987,654 ₫'),plan(undefined,'',[read('finance')]),plan(undefined,'0 ₫ net'));
+  assert.match(bodies[1].input[0].content[0].text,/amountError/);
+  assert.equal(a.answer,'0 ₫ net');
+  const b=await post(plan(undefined,'1,234,567 VND'),plan(undefined,'1,234,567 VND'));
+  assert.equal(b.state,'error');
+  assert.doesNotMatch(b.answer,/234/);
+});
+
+test('pilot selection, read-only mode and rate changes apply to both channels',async t=>{
+  const {env,call,send,out,bodies,post,request}=setup(t);
+  env.MANAGER_PILOT='2,31';
+  assert.equal((await call('manager')).budget.mode,'off');
+  assert.equal((await request('manager-message',{text:'Hi',request:'abc'})).status,503);
+  await send({text:'Hello'});
+  assert.match(out.at(-1).text,/offline|недоступен/);
+  assert.equal(bodies.length,0);
+  env.MANAGER_PILOT='2, 1';
+  env.MANAGER_MODE='read';
+  const a=await post(posting());
+  assert.equal(a.decision,null);
+  assert.equal((await call('staff-finance')).purchases,0);
+});
+
+test('classifying a legacy cost does not double it and new fixed costs link the actual expense',async t=>{
+  const {db,first,unlock,save,call}=setup(t);
+  await unlock();
+  db.prepare("INSERT INTO office_expenses(day,at,actor,title,amount,kind,paid) VALUES(?,?,'test','Lease',3000000,'fixed',1)").run(day(),now());
+  const old=first("SELECT id FROM office_expenses WHERE title='Lease'").id;
+  const p={kind:'fixed_cost',day:today,name:'rent',title:'Lease',amount:3000000,paid:true,notApplicable:false,existingExpense:old};
+  await save(p);
+  assert.equal(first('SELECT count(*) n FROM office_expenses').n,1);
+  assert.equal((await call('staff-finance')).missingFixed.length,3);
+  await save({...p,existingExpense:0,title:'Internet bill',name:'internet',amount:500000});
+  assert.equal(first("SELECT e.amount FROM manager_costs c JOIN office_expenses e ON c.expense=e.id WHERE c.name='internet'").amount,500000);
+  await save({...p,existingExpense:0,name:'wages',amount:0,notApplicable:true,paid:false});
+  assert.equal((await call('staff-finance')).missingFixed.length,1);
+  assert.equal((await call('staff-finance')).cashChange,-3500000);
+});
+
+test('custom timed observations recompute duration and sales compare matching local cutoffs',async t=>{
+  const {d,db,save,first}=setup(t);
+  const past=date(day()-DAY);
+  await save({kind:'log',venue:'ignored',topic:'downtime',subject:'espresso',detail:'cleaning',day:past,
+    start:past+' 10:10',end:past+' 10:37',value:580,unit:'min'});
+  assert.equal(first('SELECT value FROM manager_events').value,27);
+  for(const hour of [8,20])db.prepare("INSERT INTO visits(name,amount,kind,payment_method,created_at,created_by_email) VALUES('guest',100000,'day','cash',?,'test')").run(day()-DAY+hour*3600);
+  const r=await query({...d,at:day()+10*3600},{...read('sales_to_now','','day'),from:past,to:past});
+  assert.equal(r.localCutoff,'10:00:00');
+  assert.equal(r.data[0].netVnd,100000);
+});
+
+test('a selected pilot runs the auto-save checks without charging the drawer',async t=>{
+  const {post,call,env,d}=setup(t);
+  env.MANAGER_PILOT='1';
+  env.MANAGER_MODE='review';
+  const a=await post(scan(),posting(),scan());
+  assert.equal(a.auto_candidate,1);
+  assert.equal(a.decision,'pending');
+  assert.equal((await call('staff-finance')).cashChange,0);
+  const activity=(await query(d,read('activity'))).data[0];
+  assert.equal(activity.candidates,1);assert.equal(activity.posted,0);
 });

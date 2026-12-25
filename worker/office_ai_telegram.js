@@ -2,7 +2,7 @@ import { context, enqueue, runTurn, actionText, evidenceText } from './office_ai
 import { check, now, result, DAY, date, weekDay, dbFor } from './office_common.js';
 import { decide } from './office_ai_actions.js';
 import { telegramRequest } from './telegram_request.js';
-import { verify, mode } from './office_ai_api.js';
+import { verify, mode, allowance } from './office_ai_api.js';
 import { query } from './office_ai_metrics.js';
 
 function labels(lang) {
@@ -47,12 +47,14 @@ async function send(d,text,a=null) {
 async function deliverTurn(d,id) {
   const t=await d.get("SELECT * FROM manager_turns WHERE id=? AND admin=? AND state IN ('done','error') AND delivery IS NULL",id,d.admin);
   if(!t||t.pair!==d.session.telegram_user_id+':'+d.session.linked_at)return;
-  const a=await d.get('SELECT id,summary,state,kind,owner_only ownerOnly FROM manager_actions WHERE turn=?',id);
+  const a=await d.get('SELECT id,summary,state,kind,owner_only ownerOnly,auto_candidate FROM manager_actions WHERE turn=?',id);
   const claim=await d.s("UPDATE manager_turns SET delivery='sending' WHERE id=? AND delivery IS NULL",id).run();
   if(!claim.meta.changes)return;
   let delivery='uncertain';
   try {
-    await send(d,[t.answer,evidenceText(result(t.evidence,[])),actionText(a)].filter(Boolean).join('\n\n'),a);
+    const b=await allowance(d);
+    const warning=b.alert?'OpenAI · $'+(b.nanos/1e9).toFixed(2)+' / $100 · '+b.month:'';
+    await send(d,[t.answer,evidenceText(result(t.evidence,[])),actionText(a),a?.auto_candidate&&a.state==='pending'?'Auto-save checks passed. Confirm during pilot.':'',warning].filter(Boolean).join('\n\n'),a);
     delivery='sent';
   } catch(e) {
     if(e.rejected) delivery='rejected';
@@ -75,7 +77,21 @@ export async function telegramManager(env,admin,m,command,ctx) {
   const text=command?command.args:m.text||m.caption||'';
   const label=labels(admin.language);
   try {
-    if(mode(env)==='off')return await send(d,label[4]);
+    if(command?.name==='history'){
+      const reference=text.trim().replace(/^#/,'');
+      check(!reference||/^\d{1,12}$/.test(reference),'Use /history or /history #123');
+      const last=await d.get(`SELECT t.id,t.prompt,t.answer,t.evidence,a.id action,a.state,a.summary,a.kind,a.owner_only
+        FROM manager_turns t LEFT JOIN manager_actions a ON a.turn=t.id WHERE t.admin=? AND t.state IN ('done','error')
+        AND (?='' OR a.id=?) ORDER BY t.id DESC LIMIT 1`,d.admin,reference,reference);
+      if(!last)return send(d,label[3]);
+      const a=last.action?{...last,id:last.action,ownerOnly:last.owner_only}:null;
+      return send(d,[last.prompt,last.answer,evidenceText(result(last.evidence,[])),actionText(a)].filter(Boolean).join('\n\n'),a);
+    }
+    if(command?.name==='memory'){
+      const rows=await d.rows("SELECT name,value FROM manager_memory WHERE scope IN (0,?) AND retired IS NULL ORDER BY id DESC LIMIT 15",d.admin);
+      return send(d,rows.map(v=>v.name+' · '+v.value).join('\n') || '—');
+    }
+    if(mode(env,d.admin)==='off')return await send(d,label[4]);
     if(!text&&!m.photo&&!m.document)return await send(d,label[3]);
     check(Number.isSafeInteger(m.message_id),'Missing Telegram reference');
     const request=m.chat.id+':'+m.message_id;
@@ -107,7 +123,7 @@ async function watch(base,w) {
   const hhmm=new Date((base.at+25200)*1000).toISOString().slice(11,16);
   if(hhmm<p.time || (p.cadence==='weekly'&&weekDay(t)!==1) || (p.cadence==='monthly'&&!date(t).endsWith('-01')))return;
   const employee=await user(base,w.admin);
-  if(!employee)return;
+  if(!employee||mode(base.env,w.admin)==='off')return;
   const d=context(base.env,employee);
   d.at=base.at;d.today=t;
   const q={...p.query,from:date(t-(p.days-1)*DAY),to:date(t),offset:0};

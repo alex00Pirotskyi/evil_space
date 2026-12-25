@@ -5,16 +5,17 @@ import { check, date, now, oneOf, str } from './office_common.js';
 // Unknown outcomes retain their reservation. Never silently retry a charged call.
 export const MODEL = 'gpt-5.4-mini-2026-03-17';
 export const LIMIT = 100_000_000_000;
-const INPUT = 750, OUTPUT = 4500, CONTEXT = 400000;
-export const mode = env => !env.OPENAI_API_KEY?.trim() || env.MANAGER_MODE === 'off'
+const INPUT = 750, CACHED = 75, OUTPUT = 4500, CONTEXT = 400000;
+export const mode = (env,admin) => !env.OPENAI_API_KEY?.trim() || env.MANAGER_MODE === 'off' ||
+  (admin!=null && env.MANAGER_PILOT?.trim() && !env.MANAGER_PILOT.split(',').map(v=>v.trim()).includes(String(admin)))
   ? 'off' : (['read','review','auto'].includes(env.MANAGER_MODE) ? env.MANAGER_MODE : 'review');
 
 export async function allowance(d) {
   const month = date(d.at).slice(0,7);
-  const usage = await d.get(`SELECT coalesce(sum(nanos),0) nanos, count(*) calls,
-    coalesce(sum(CASE WHEN status IN ('reserved','unknown') THEN nanos ELSE 0 END),0) held
-    FROM manager_usage WHERE month=?`,month);
-  return { month, ...usage, limit: LIMIT, mode: mode(d.env) };
+  const usage = await d.get('SELECT nanos,calls,held FROM manager_budget WHERE month=?',month) ||
+    {nanos:0,calls:0,held:0};
+  const alert = usage.nanos >= 0.9*LIMIT ? 90 : usage.nanos >= 0.75*LIMIT ? 75 : 0;
+  return { month, ...usage, limit: LIMIT, alert, mode: mode(d.env,d.admin) };
 }
 
 export const obj = properties => ({type:'object', properties, additionalProperties:false, required:Object.keys(properties)});
@@ -27,9 +28,9 @@ export async function digest(s) {
 }
 
 export async function infer(d, turn, purpose, instructions, data, schema, photo = null) {
-  check(mode(d.env) !== 'off','Manager offline. Use manual tools.',503);
+  check(mode(d.env,d.admin) !== 'off','Manager offline. Use manual tools.',503);
   const at = now(), month=date(at).slice(0,7), key=crypto.randomUUID();
-  const max = purpose === 'receipt' ? 5200 : 3000;
+  const max = photo ? 5200 : 3000;
   const reserved = CONTEXT * INPUT + max * OUTPUT;
   const content=[{type:'input_text',text:JSON.stringify(data)}];
   if(photo) content.push({type:'input_image',image_url:photo,detail:'high'});
@@ -40,7 +41,7 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
   });
   const claim=await d.s(`INSERT INTO manager_usage(id,turn,admin,month,at,purpose,model,nanos,status)
     SELECT ?,?,?,?,?,?,?,?,'reserved'
-    WHERE (SELECT coalesce(sum(nanos),0) FROM manager_usage WHERE month=?) + ? <= ?
+    WHERE coalesce((SELECT nanos FROM manager_budget WHERE month=?),0) + ? <= ?
     AND (SELECT count(*) FROM manager_usage WHERE admin=? AND at>?) < 30`,
     key,turn,d.admin,month,at,purpose,MODEL,reserved,month,reserved,LIMIT,d.admin,at-60).run();
   check(claim.meta.changes,'Monthly AI budget or request limit reached. Manual tools are available.',429);
@@ -59,10 +60,13 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
   const measured=Number.isSafeInteger(usage?.input_tokens)&&usage.input_tokens>0&&
     Number.isSafeInteger(usage?.output_tokens)&&usage.output_tokens>=0;
   const rejected=[400,401,403,404,422,429].includes(response?.status)&&!!packet?.error;
-  const cost=measured ? usage.input_tokens*INPUT + usage.output_tokens*OUTPUT : rejected ? 0 : reserved;
+  const cached=usage?.input_tokens_details?.cached_tokens;
+  const cacheHits=measured&&Number.isSafeInteger(cached)&&cached>=0&&cached<=usage.input_tokens?cached:0;
+  const cost=measured ? (usage.input_tokens-cacheHits)*INPUT + cacheHits*CACHED + usage.output_tokens*OUTPUT
+    : rejected ? 0 : reserved;
   await d.s(`UPDATE manager_usage SET nanos=?,input=?,output=?,cached=?,elapsed=?,status=? WHERE id=?`,
     cost,measured?usage.input_tokens:null,measured?usage.output_tokens:null,
-    usage?.input_tokens_details?.cached_tokens||0,Date.now()-started,
+    cacheHits,Date.now()-started,
     measured?'metered':rejected?'rejected':'unknown',key).run();
   check(response?.ok && packet?.status==='completed' && measured,
     'OpenAI unavailable or incomplete ('+(response?.status || 'timeout')+'). Check Manager history before retrying.',503);
