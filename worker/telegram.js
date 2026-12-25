@@ -639,6 +639,7 @@ async function handleMessage(env, message, ctx) {
   if (command?.name === 'start') {
     const payload = command.args.trim();
     if (payload.startsWith('a_')) {
+      if(message.chat.type!=='private'||user.is_bot)return;
       await pairAdmin(env, user, chatId, payload.slice(2));
       return;
     }
@@ -654,6 +655,7 @@ async function handleMessage(env, message, ctx) {
 
   const admin = await linkedAdmin(env, user.id);
   if (admin) {
+    if(command?.name==='invite')return telegramManager(env,admin,message,command,ctx);
     if (await personalTelegram(env,admin,message,command,ctx)) {
       if(command?.name==='work'||command?.name==='personal'){
         await clearAdminState(env,user.id);
@@ -1035,18 +1037,29 @@ async function pairAdmin(env, user, chatId, token) {
       SELECT t.admin_id, t.expires_at, t.language, a.email
       FROM admin_telegram_link_tokens t
       JOIN admins a ON a.id = t.admin_id
-      WHERE t.token_hash = ? AND t.used_at IS NULL AND a.status = 'approved'
+      WHERE t.token_hash = ? AND t.used_at IS NULL AND a.status = 'approved' AND a.must_change_password=0
     `)
     .bind(tokenHash)
     .first();
   if (!pending || Number(pending.expires_at) <= now) {
-    return sendText(env, chatId, 'This admin link expired. Open the Evil Space admin panel and generate a new one.');
+    return sendText(env, chatId, 'Open https://evils.space/admin → /telegram to generate a fresh private link.');
   }
 
   const language = normalizeLanguage(pending.language);
   const username = user.username ? `@${user.username}` : '';
+  const other = await env.evil_space.prepare('SELECT 1 FROM admin_telegram_links WHERE telegram_user_id=? AND admin_id!=?')
+    .bind(user.id,pending.admin_id).first();
+  if (other) return sendText(env,chatId,language==='ru'?
+    'Этот Telegram уже связан с другим админом. Открой ссылку из своего аккаунта Telegram.':
+    'This Telegram is already linked to another admin. Open the link in your own Telegram account.');
+  // Redeem under the same transaction as the link. Two clicks, a reissued
+  // token or a second account must never displace the first recipient.
   await env.evil_space.batch([
-    env.evil_space.prepare('DELETE FROM admin_telegram_links WHERE admin_id = ? OR telegram_user_id = ?').bind(pending.admin_id, user.id),
+    env.evil_space.prepare(`INSERT INTO office_guard(ok) SELECT 0 WHERE NOT EXISTS (
+      SELECT 1 FROM admin_telegram_link_tokens t JOIN admins a ON t.admin_id=a.id
+      WHERE t.token_hash=? AND t.admin_id=? AND t.used_at IS NULL AND t.expires_at>unixepoch()
+      AND a.status='approved' AND a.must_change_password=0)`).bind(tokenHash,pending.admin_id),
+    env.evil_space.prepare('DELETE FROM admin_telegram_links WHERE admin_id = ?').bind(pending.admin_id),
     env.evil_space
       .prepare(`
         INSERT INTO admin_telegram_links
@@ -2048,7 +2061,7 @@ async function authenticatedWebAdmin(request, env) {
       SELECT a.id, a.email
       FROM admin_sessions s
       JOIN admins a ON a.id = s.admin_id
-      WHERE s.token_hash = ? AND s.expires_at > ? AND a.status = 'approved'
+      WHERE s.token_hash = ? AND s.expires_at > ? AND a.status = 'approved' AND a.must_change_password=0
       LIMIT 1
     `)
     .bind(tokenHash, nowSeconds())

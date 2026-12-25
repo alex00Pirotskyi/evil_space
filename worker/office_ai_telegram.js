@@ -1,3 +1,4 @@
+import { invitation, redactPasswords } from './office_invite.js';
 import { latestPersonal, privateAccess, privateNotes, personalDecision, personalMessage, personalMaintenance } from './office_ai_personal.js';
 import { telegramCitations } from './office_ai_research.js';
 import { context, enqueue, runTurn, actionText, evidenceText } from './office_ai.js';
@@ -34,10 +35,14 @@ function typing(d,ctx) {
     chat_id:d.session.telegram_user_id,action:'typing',
   }).catch(()=>{}));
 }
-async function send(d,text,a=null,personal=false) {
+async function send(d,text,a=null,personal=false,invite) {
   const [yes,no,open]=labels(d.session.language);
   const chat=d.session.telegram_user_id;
   const keyboard=[];
+  if(invite!==undefined){
+    const {title,url}=invitation(invite,d.session.language);
+    keyboard.push([{text:title,url}]);
+  }
   const prefix=personal?'pv:':'ai:';
   if(a?.state==='pending'){
     const row=[{text:no,callback_data:prefix+'n:'+a.id}];
@@ -65,7 +70,8 @@ async function deliverTurn(d,id) {
   try {
     const b=await allowance(d);
     const warning=b.alert?'OpenAI · $'+(b.nanos/1e9).toFixed(2)+' / $100 · '+b.month:'';
-    await send(d,[telegramCitations(t.answer||'',result(t.evidence,[])),actionText(a),a?.auto_candidate&&a.state==='pending'?'Auto-save checks passed. Confirm during pilot.':'',warning].filter(Boolean).join('\n\n'),a);
+    const rows=result(t.evidence,[]);
+    await send(d,[telegramCitations(t.answer||'',rows),actionText(a),a?.auto_candidate&&a.state==='pending'?'Auto-save checks passed. Confirm during pilot.':'',warning].filter(Boolean).join('\n\n'),a,false,rows.find(r=>r.metric==='admin_invite')?.login);
     delivery='sent';
   } catch(e) {
     if(e.rejected) delivery='rejected';
@@ -88,6 +94,10 @@ export async function telegramManager(env,admin,m,command,ctx) {
   const text=command?command.args:m.text||m.caption||'';
   const label=labels(admin.language);
   try {
+    if(command?.name==='invite'){
+      const {reply}=invitation(text,admin.language);
+      return await send(d,reply,null,false,text);
+    }
     if(command?.name==='history'){
       const reference=text.trim().replace(/^#/,'');
       check(!reference||/^\d{1,12}$/.test(reference),'Use /history or /history #123');
@@ -96,7 +106,9 @@ export async function telegramManager(env,admin,m,command,ctx) {
         AND (?='' OR a.id=?) ORDER BY t.id DESC LIMIT 1`,d.admin,reference,reference);
       if(!last)return send(d,label[3]);
       const a=last.action?{...last,id:last.action,ownerOnly:last.owner_only}:null;
-      return send(d,[last.prompt,telegramCitations(last.answer||'',result(last.evidence,[])),evidenceText(result(last.evidence,[])),actionText(a)].filter(Boolean).join('\n\n'),a);
+      const rows=result(last.evidence,[]);
+      return send(d,[redactPasswords(last.prompt),telegramCitations(redactPasswords(last.answer)||'',rows),evidenceText(rows),actionText(a)].filter(Boolean).join('\n\n'),
+        a,false,rows.find(r=>r.metric==='admin_invite')?.login);
     }
     if(command?.name==='memory'){
       const rows=await d.rows("SELECT name,value FROM manager_memory WHERE scope IN (0,?) AND retired IS NULL ORDER BY id DESC LIMIT 15",d.admin);

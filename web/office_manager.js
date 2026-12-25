@@ -10,7 +10,7 @@ const paths={
 };
 const icon=k=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
 
-export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,logout,lock,start}){
+export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,logout,lock,start,invite,joined}){
   const personal=state.personal===true;
   let photo='',busy=false,request='',polling=false,version=0;
   const btn=(cmd,title,symbol='',value='',cls='')=>`<button type="button" class="${cls}" data-do="${cmd}" data-v="${esc(value)}" aria-label="${esc(title)}" title="${esc(title)}">${symbol?icon(symbol):''}${cls==='icon'?'':esc(title)}</button>`;
@@ -87,12 +87,13 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
     if(t.channel==='reminder')return `<article><div class="mgr-label">${icon('star')} ${tr('Напоминание','Reminder')} · ${localTime(t.at)}</div><div class="mgr-text">${esc(t.answer)}</div></article>`;
     const pending=t.state==='running'||t.state==='queued';
     const a=t.action?record({id:t.action,kind:t.kind,summary:t.summary,state:t.decision,ownerOnly:t.owner_only}):'';
+    const inviteButton=t.invite===undefined?'':`<div class="mgr-actions">${btn('invite',tr('Пригласить админа','Invite admin')+(t.invite?' · '+t.invite:''),'',t.invite,'accept')}</div>`;
     const files=t.photo?btn('photo',tr('Показать фото','View photo'),'camera',t.id):'';
     return `<article><div class="mgr-user"><div class="mgr-text">${esc(t.prompt)}</div>${files}</div>
       <div class="mgr-meta">${t.channel==='telegram'?'Telegram':'Admin'} · ${localTime(t.at)}</div>
       <div class="mgr-label">${icon('star')} ${personal?tr('Личный помощник','Personal assistant'):'Evil Manager'}</div>
       <div class="mgr-text ${t.state==='error'?'mgr-error':''}">${pending?tr('Обрабатываю…','Working…'):linkedAnswer(t)}</div>
-      ${a}${t.auto_candidate&&t.decision==='pending'?info(tr('Проверки пройдены. Требуется подтверждение.','Auto-save checks passed. Confirmation required during pilot.')):''}${(t.evidence||[]).map(r=>totals(r)+chart(r)).join('')}${t.evidence?.length?`<details class="mgr-evidence"><summary>${tr('Источники','Sources')} · ${t.evidence.length}</summary>${t.evidence.map(evidence).join('')}</details>`:''}</article>`;
+      ${inviteButton}${a}${t.auto_candidate&&t.decision==='pending'?info(tr('Проверки пройдены. Требуется подтверждение.','Auto-save checks passed. Confirmation required during pilot.')):''}${(t.evidence||[]).map(r=>totals(r)+chart(r)).join('')}${t.evidence?.length?`<details class="mgr-evidence"><summary>${tr('Источники','Sources')} · ${t.evidence.length}</summary>${t.evidence.map(evidence).join('')}</details>`:''}</article>`;
   }
 
   const offline=()=>state.budget.mode==='off';
@@ -176,9 +177,117 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
     };
     form.querySelector('input').focus();
   }
+  function inviteForm(suggested){
+    const login=/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(suggested)?suggested.toLowerCase():'';
+    const create=tr('Создать приглашение','Create invitation');
+    modal(tr('Новый администратор','Invite admin'),`<form method="dialog" class="invite" autocomplete="off">
+      ${info(tr('Доступ к кассе, складу и отчётам. Временный пароль действует 24 часа.','Includes desk, stock and reports. The temporary password expires in 24 hours.'))}
+      <label>${tr('Логин сотрудника','Staff login')}<input name="staff" value="${esc(login)}" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}" title="${tr('Латинские буквы, цифры, точка, дефис и подчёркивание','Letters, digits, dots, hyphens and underscores')}"
+        placeholder="barista" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+      <label>${tr('Пароль владельца','Owner password')}<input name="owner" type="password" required autocomplete="off"></label>
+      <p role="alert"></p><button type="submit" class="accept">${create}</button>
+    </form>`);
+    const form=$('.invite'),staff=form.elements.staff,owner=form.elements.owner,submit=form.querySelector('[type=submit]');
+    const warning=form.querySelector('[role=alert]'),dismiss=dialog.querySelector('[data-do=dismiss]');
+    let replace='';
+    staff.oninput=()=>{replace='';submit.textContent=create;warning.textContent='';};
+    staff.onchange=()=>{staff.value=staff.value.trim().toLowerCase();};
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(submit.disabled)return;
+      const login=staff.value.trim().toLowerCase();
+      submit.disabled=staff.readOnly=owner.readOnly=dismiss.disabled=true;
+      dialog.oncancel=ev=>ev.preventDefault();
+      warning.textContent='';
+      try{
+        const result=await api('invite',{login,superPassword:owner.value,replacePending:!!login&&replace===login});
+        owner.value='';
+        if(active()&&form.isConnected)showInvitation(result);
+      }catch(err){
+        if(err.code==='pending_invite'){
+          replace=login;
+          warning.textContent=tr('Первый вход ещё не завершён. Выдать новый пароль? Старый сразу перестанет работать.',
+            'First sign-in is unfinished. Replace the temporary password? The old one will stop working.');
+          submit.textContent=tr('Заменить приглашение','Replace invitation');
+        }else{
+          owner.value='';
+          warning.textContent=err.code==='active'?tr('Этот администратор уже активен. Пароль не изменён.','Already active. The password was left unchanged.'):
+            err.status===403?tr('Проверь пароль владельца.','Check the owner password.'):
+            err.status===401?tr('Войди заново и повтори /invite.','Sign in again and retry /invite.'):
+            err.status===503?tr('Проверь настройку SUPER_ADMIN_PASSWORD в Cloudflare.','Check SUPER_ADMIN_PASSWORD in Cloudflare.'):
+            err.status===429?tr('Повтори через минуту.','Try again in a minute.'):
+            tr('Не удалось подтвердить создание. Повтори запрос с тем же логином.','Could not verify creation. Retry with the same login.');
+        }
+      }finally{
+        submit.disabled=staff.readOnly=owner.readOnly=dismiss.disabled=false;
+        dialog.oncancel=null;
+      }
+    };
+    (login?owner:staff).focus();
+  }
+
+  function showInvitation({login,temporaryPassword,expiresAt}){
+    const url='https://evils.space/admin#login='+encodeURIComponent(login);
+    const note=tr('Войди, задай свой пароль и нажми «Подключить Telegram» → Start.',
+      'Sign in, choose your own password, then tap Link Telegram → Start.');
+    const expiry=tr('Действует до ','Valid until ')+time(expiresAt)+' · Nha Trang';
+    const text=['Evil Space · '+tr('Вход для администратора','Admin sign-in'),url,'',
+      tr('Логин','Login')+' · '+login,tr('Временный пароль','Temporary password')+' · '+temporaryPassword,expiry,'',note].join('\n');
+    modal(tr('Приглашение готово','Invitation ready'),`<div class="invite-ready">
+      ${info(tr('Отправь только сотруднику. После закрытия пароль не показывается.','Send only to the new admin. The password is shown just once.'))}
+      <textarea readonly rows="10" aria-label="${tr('Приглашение','Invitation')}">${esc(text)}</textarea>
+      <div class="mgr-actions"><button class="accept" id="copy-invite">${tr('Скопировать','Copy invitation')}</button>
+      ${navigator.share?`<button id="share-invite">${tr('Поделиться','Share')}</button>`:''}</div>
+      <p class="hint" role="status"></p></div>`);
+    const message=$('.invite-ready [role=status]');
+    $('#copy-invite').onclick=async()=>{
+      try{await navigator.clipboard.writeText(text);message.textContent=tr('Скопировано','Copied');}
+      catch{
+        const area=$('.invite-ready textarea');
+        if(!area)return;
+        area.focus();area.select();area.setSelectionRange(0,text.length);
+        message.textContent=tr('Выбери «Скопировать» на устройстве.','Select Copy on your device.');
+      }
+    };
+    if($('#share-invite'))$('#share-invite').onclick=async()=>{
+      try{await navigator.share({text});}
+      catch(e){if(e.name!=='AbortError')message.textContent=tr('Скопируй приглашение вручную.','Copy the invitation manually.');}
+    };
+    $('#copy-invite').focus();
+  }
+
+  async function linkTelegram(first=false){
+    const title=first?tr('Пароль сохранён','Password saved'):'Telegram';
+    const later=first?btn('dismiss',tr('Позже','Later')):'';
+    modal(title,info(tr('Готовлю личную ссылку…','Preparing your private link…'))+later);
+    const pending=$('.mgr-detail').firstElementChild;
+    try{
+      const r=await api('telegram/link',{language:tr('ru','en')},true);
+      if(!active()||!dialog.open||!pending.isConnected)return;
+      if(!/^https:\/\/t\.me\/\w+\?start=a_[\w-]+$/.test(r.url))throw Error();
+      modal(title,`<div class="invite-ready">
+        ${info(tr('Открой бота со своего аккаунта Telegram и нажми Start. Ник вводить не нужно.',
+          'Open the bot with your own Telegram account and tap Start. No username needed.'))}
+        <a rel="noopener noreferrer" target="_blank" class="accept" href="${esc(r.url)}">${tr('Подключить Telegram','Link Telegram')}</a>
+        ${info(tr('Личная ссылка до ','Private link valid until ')+time(r.expiresAt)+' · Nha Trang')}
+        ${info(personal?tr('После привязки отправь /telegram ещё раз.','After linking, send /telegram here again.'):
+          tr('Для новой ссылки отправь /telegram в этот чат.','Send /telegram in this chat for a fresh link.'))}${later}</div>`);
+      $('.mgr-detail a').onclick=()=>dialog.close();
+    }catch{
+      if(active()&&dialog.open&&pending.isConnected)modal(title,
+        info(tr('Не удалось создать ссылку. Попробуй /telegram в этом чате.','Could not create a link. Try /telegram in this chat.'))+later);
+    }
+  }
+
   // Account controls stay local. Never forward credentials or pairing links to the model.
   async function account(text){
     const cmd=text.split(/\s/)[0].toLowerCase();
+    if(cmd==='/invite'){
+      input.value='';input.oninput();
+      if(photo)throw Error(tr('Отправь /invite без фото.','Send /invite without an image.'));
+      inviteForm(text.slice(cmd.length).trim());
+      return true;
+    }
     if(!['/owner','/lock','/logout','/telegram','/clear','/personal','/work'].includes(cmd))return false;
     input.value='';input.oninput();
     if(text!==cmd||photo)throw Error(tr('Отправьте команду отдельно, без пароля.','Use the command alone, without a password.'));
@@ -198,13 +307,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
       }
       return true;
     }
-    if(cmd==='/telegram'){
-      const r=await api('telegram/link',{language:tr('ru','en')},true);
-      if(active()&&/^https:\/\/t\.me\/\w+\?start=a_[\w-]+$/.test(r.url)){
-        modal('Telegram',`<a rel="noopener noreferrer" target="_blank" class="accept" href="${esc(r.url)}">${tr('Подключить Telegram','Link Telegram')}</a>
-          ${info(tr('Личная ссылка до ','Private link valid until ')+localTime(r.expiresAt))}${personal?info(tr('После привязки отправьте /telegram ещё раз.','After linking, send /telegram here again.')):''}`);
-      }
-    }
+    if(cmd==='/telegram')await linkTelegram();
     if(cmd==='/clear'&&confirm(tr('Очистить переписку? Память и операции сохранятся.','Clear messages? Saved memories and business records will remain.'))){
       draw(await api('manager-clear',{confirm:true}),true);
     }
@@ -216,6 +319,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
     if(cmd==='file')return picker.click();
     if(cmd==='remove')return setPhoto('');
     if(cmd==='owner')return ownerPrompt();
+    if(cmd==='invite')return inviteForm(v);
     if(cmd==='correct'){
       input.value=tr('Исправить покупку #','Correct purchase #')+v+' — ';
       input.oninput();input.focus();return;
@@ -255,6 +359,8 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
           if(!active())return;
           input.oninput();setPhoto('');
           draw(updated,true);
+          const completed=updated.turns.find(t=>t.id===updated.submittedTurn&&t.channel==='web');
+          if(completed?.invite!==undefined)inviteForm(completed.invite);
         }catch(e){
           if(active()){
             input.value=draft;input.style.height=Math.min(input.scrollHeight,140)+'px';
@@ -275,6 +381,8 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
     if(el&&!el.disabled)click(el.dataset.do,el.dataset.v);
   };
   draw(state,true);
+  if(invite!==undefined)inviteForm(invite);
+  else if(joined)linkTelegram(true);
   const refresh=async()=>{
     if(!active())return;
     if(!busy&&!polling&&!document.hidden&&!dialog.open){

@@ -1,3 +1,4 @@
+import { invitation, redactPasswords, inviteLogin } from './office_invite.js';
 import { check, date, DAY, now, result, id, str, dbFor } from './office_common.js';
 import { mode, language, allowance, attachment, loadImage, digest, obj, arr, integer,
   string, infer, verify } from './office_ai_api.js';
@@ -68,7 +69,11 @@ export async function runManagerCheck(env) {
   if(!claim.meta.changes)return;
   let state='invalid reply';
   try {
-    if(probe.id.startsWith('sales-'))state=await checkSalesConversation(d);
+    if(probe.id.startsWith('invite-')){
+      const response=await dialogue(d,0,{today:date(d.today),localTime:'12:00',facts:[],recent:[],
+        employeeMessage:'Добавь нового админа с логином TestShift и выдай временный пароль'});
+      state=response.invite==='testshift'?'passed':'invite form not selected';
+    }else if(probe.id.startsWith('sales-'))state=await checkSalesConversation(d);
     else {
       const reply=await dialogue(d,0,{today:date(d.today),localTime:'12:00',facts:[],recent:[],employeeMessage:'Hey'});
       if(typeof reply?.reply==='string' && reply.reply.trim() && reply.proposal?.kind==='none'
@@ -95,7 +100,12 @@ export async function history(d) {
     d.owner?d.rows(`SELECT id,kind,summary,admin,turn,attachment IS NOT NULL photo FROM manager_actions WHERE owner_only=1 AND state='pending' AND expires>? ORDER BY id DESC LIMIT 30`,now()):[],
     allowance(d),d.rows("SELECT id,at,result FROM manager_snapshots WHERE admin=? AND watch IS NOT NULL AND state!='quiet' ORDER BY id DESC LIMIT 8",d.admin)
   ]);
-  return {turns:turns.reverse().map(t=>({...t,evidence:result(t.evidence,[])})),memory,tasks,approvals,budget,notices};
+  return {turns:turns.reverse().map(t=>{
+    const evidence=result(t.evidence,[]);
+    const invite=evidence.find(r=>r.metric==='admin_invite')?.login;
+    return {...t,prompt:redactPasswords(t.prompt),answer:redactPasswords(t.answer),invite,
+      evidence:evidence.filter(r=>r.metric!=='admin_invite')};
+  }),memory,tasks,approvals,budget,notices};
 }
 
 async function promptContext(d,t) {
@@ -108,10 +118,11 @@ async function promptContext(d,t) {
     employee:d.admin,roles:d.roles,language:t.language,venue:d.env.MANAGER_VENUE||'nha-trang',facts,tasks,
     recent:turns.reverse().filter(v=>!['forget','remember'].includes(v.kind)).map(v=>{
       const evidence=result(v.evidence,[]);
-      return {id:v.id,day:date(v.at),message:v.prompt.slice(0,500),retrieved:evidence.length>0,
-        minutesAgo:Math.floor((d.at-v.at)/60),reports:evidence.filter(r=>!r.error)
+      return {id:v.id,day:date(v.at),message:redactPasswords(v.prompt).slice(0,500),retrieved:evidence.length>0,
+        minutesAgo:Math.floor((d.at-v.at)/60),invite:evidence.find(r=>r.metric==='admin_invite')?.login,
+        reports:evidence.filter(r=>!r.error&&r.metric!=='admin_invite')
           .slice(0,6).map(({metric,from,to,group})=>({metric,from,to,group})),
-        answer:v.answer?.slice(0,900),photo:v.photo,action:v.action,decision:v.decision,summary:v.summary?.slice(0,400),
+        answer:redactPasswords(v.answer)?.slice(0,900),photo:v.photo,action:v.action,decision:v.decision,summary:v.summary?.slice(0,400),
         scan:v.photo&&v.at>d.at-DAY&&!v.action?evidence.find(x=>x.metric==='receipt')?.data:undefined};
     }),
     currentTurn:t.id,employeeMessage:t.prompt};
@@ -156,6 +167,17 @@ async function think(d,t) {
   const evidence=result(t.evidence,[]);
   let scan=evidence.find(r=>r.metric==='receipt')?.data;
   const saveEvidence=()=>d.s("UPDATE manager_turns SET evidence=? WHERE id=? AND state='running'",JSON.stringify(evidence),t.id).run();
+  async function offerInvite(login) {
+    evidence.push({metric:'admin_invite',login});
+    await saveEvidence();
+    return {reply:invitation(login,t.language).reply};
+  }
+  // A pasted credential pair belongs in the account flow. Discard the
+  // supplied password and never send the pair to a model.
+  if(!t.attachment && t.prompt.includes('[•••]')){
+    const pair=/(?:^|\s)(?:логин|login|username)\s*[:=·]?\s*([a-z0-9._-]+)/iu.exec(t.prompt);
+    if(pair)return offerInvite(inviteLogin(pair[1]));
+  }
   if(t.attachment&&!scan){
     const existing=await d.get('SELECT id FROM manager_bills WHERE attachment=? AND void_at IS NULL',t.attachment);
     if(existing) return {reply:'Receipt already posted · #'+existing.id+'. No second entry.'};
@@ -177,6 +199,7 @@ async function think(d,t) {
         ?await infer(d,t.id,'manager_answer',finalInstructions,input,obj({reply:string}))
         :await infer(d,t.id,'manager',instructions,input,schema,image);
     await verify(d);
+    if(output.invite!==undefined)return offerInvite(output.invite);
     const reply=str(output.reply,6000);
     if(output.draft){
       // Only the current account's in-memory history, never a fresh ledger record.
@@ -269,7 +292,7 @@ async function think(d,t) {
 
 export async function enqueue(d,body,channel) {
   await verify(d);
-  const prompt=str(body.text,4000), request=str(body.request,96,true);
+  const prompt=redactPasswords(str(body.text,4000)), request=str(body.request,96,true);
   check(prompt||body.image,'Enter a message or attach a receipt.');
   check(mode(d.env,d.admin)!=='off','Manager offline. Please try again later.',503);
   const hash=await digest(JSON.stringify([prompt,body.image||null]));
@@ -322,7 +345,7 @@ export async function manager(d,action,b) {
   if(action==='manager-message'){
     const turn=await enqueue(d,b,'web');
     await runTurn(d,turn);
-    return history(d);
+    return {...await history(d),submittedTurn:turn.id};
   }
   if(action==='manager-decision') {
     check(typeof b.accept==='boolean');

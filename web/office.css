@@ -111,3 +111,19 @@ dialog img {display:block;width:100%;max-height:72dvh;object-fit:contain}
 .mgr-source {color:var(--gold);font-size:.89em;text-decoration:underline;text-underline-offset:3px}
 .mgr.private .brand span:last-child {color:var(--gold)}
 .mgr.private .mgr-compose {border-color:#80704d}
+
+.auth-pass {position:relative}
+.auth-pass input {padding-right:6.3rem}
+.auth-pass button {position:absolute;right:4px;top:50%;transform:translateY(-43%);padding:8px 10px}
+dialog:has(.invite, .invite-ready) {width:min(94%,416px);max-height:90vh;max-height:90dvh;background:#171716}
+dialog .invite {width:100%;gap:14px}
+.invite input {background:#252524}
+.invite [role=alert]:empty {display:none}
+.invite [role=alert] {font-size:.9rem}
+.invite-ready {display:grid;gap:12px;min-width:0}
+.invite-ready textarea {display:block;resize:none;font-size:16px;line-height:1.45;background:var(--panel);color:var(--ink);padding:14px;border:1px solid var(--line);border-radius:14px;width:100%;min-width:0;overflow-wrap:anywhere}
+.invite-ready .mgr-actions {margin:0;flex-wrap:wrap}
+.invite-ready button {flex:1}
+.invite-ready .accept,.invite .accept {background:var(--gold);color:#121212}
+.invite-ready [role=status] {color:var(--gold);text-align:center}
+.invite-ready [role=status]:empty {display:none}
