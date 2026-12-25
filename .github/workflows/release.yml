@@ -308,30 +308,41 @@ jobs:
             data.usage.input_tokens,data.usage.output_tokens);
           JS
 
-      - name: Verify one live public lookup on a marked production release
+      - name: Verify live weather and article sources on a marked production release
         if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Verify-Manager-Search=true')
         timeout-minutes: 2
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           node --input-type=module - <<'JS'
+          async function checkSearch(input,weather){
           const response=await fetch('https://api.openai.com/v1/responses',{
             method:'POST',redirect:'error',signal:AbortSignal.timeout(45000),
             headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OPENAI_API_KEY.trim()},
             body:JSON.stringify({model:'gpt-5.4-mini-2026-03-17',store:false,service_tier:'default',
               max_output_tokens:1800,reasoning:{effort:'low'},max_tool_calls:1,tool_choice:'required',
               tools:[{type:'web_search',external_web_access:true,search_context_size:'low'}],
-              input:'Look up the current weather for Nha Trang, Vietnam. Give one short sentence with a source citation.'})
+              include:['web_search_call.action.sources'],input})
           });
           const packet=await response.json().catch(()=>({}));
           const results=packet.output||[];
-          const count=results.filter(i=>i.type==='web_search_call'&&i.status==='completed').length;
-          const cited=results.some(i=>i.content?.some(c=>c.annotations?.some(a=>a.type==='url_citation')));
-          if(!response.ok||packet.status!=='completed'||count!==1||!cited){
+          const searches=results.filter(i=>i.type==='web_search_call'&&i.status==='completed');
+          const consulted=searches.flatMap(i=>i.action?.sources||[]);
+          const texts=results.flatMap(i=>i.content||[]).filter(c=>c.type==='output_text'&&c.text?.trim());
+          const hasURL=a=>/^https?:\/\//i.test(a.url);
+          const cited=texts.some(c=>c.annotations?.some(a=>a.type==='url_citation'&&hasURL(a)));
+          const link=consulted.some(a=>a.type==='url'&&hasURL(a));
+          const feed=weather&&consulted.some(a=>a.type==='api'&&a.name==='oai-weather');
+          console.log('Public source check',JSON.stringify({weather,complete:packet.status==='completed',
+            searches:searches.length,texts:texts.length,cited,link,feed}));
+          if(!response.ok||packet.status!=='completed'||searches.length!==1||!texts.length||!(cited||link||feed)){
             const code=String(packet.error?.code||'no_citation_or_incomplete');
             console.error('::error::Public lookup HTTP '+response.status+' '+(/^[a-z_]{2,48}$/.test(code)?code:'error'));
             process.exit(1);
           }
-          console.log('Verified live weather search with citation. Input tokens %d, output tokens %d.',
+          console.log('Verified live search with source. Input tokens %d, output tokens %d.',
             packet.usage.input_tokens,packet.usage.output_tokens);
+          }
+          await checkSearch('Look up current weather for Nha Trang, Vietnam. Use a fresh weather feed or web source. Give a sentence with temperature and observation or forecast time.',true);
+          await checkSearch('Search the web for OpenAI Responses API documentation. Cite the official developer page for the web search tool in one sentence.',false);
           JS

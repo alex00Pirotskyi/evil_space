@@ -78,6 +78,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
     const sources=(t.evidence||[]).flatMap(r=>r.sources||[]);
     return esc(t.answer).replace(/\[(\d+)\]/g,(tag,n)=>{
       const source=sources[n-1];
+      if(source?.feed)return `<span class="mgr-label">${tag} ${esc(source.title)}</span>`;
       if(!source||!/^https?:\/\//i.test(source.url))return tag;
       return `<a class="mgr-source" href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${tag} ${esc(source.title)}</a>`;
     });

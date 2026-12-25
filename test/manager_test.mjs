@@ -592,3 +592,26 @@ test('personal Telegram needs explicit pairing, switches cleanly and cannot foll
   await send({text:'/personal',message_id:50});
   assert.match(out.at(-1).text,/\/telegram/);
 });
+
+test('specialized weather sources, consulted URLs and missing attribution are distinguished',async t=>{
+  const {send,out,call,bodies,responses}=setup(t);
+  async function run(sources){
+    const result=async()=>Response.json({status:'completed',usage:{input_tokens:1200,output_tokens:90},output:[
+      {type:'web_search_call',status:'completed',action:{type:'search',sources}},
+      {type:'message',content:[{type:'output_text',text:'Current weather',annotations:[]}]}
+    ]});
+    responses.push(plan(undefined,'',[read('nha_trang_weather')]),result,plan(undefined,'Forecast [1]'));
+    await send({text:'Погода'});
+    return (await call('manager')).turns.at(-1).evidence[0];
+  }
+  const feed=await run([{type:'api',name:'oai-weather'}]);
+  assert.deepEqual(bodies[1].include,['web_search_call.action.sources']);
+  assert.deepEqual(feed.sources,[{feed:'oai-weather',title:'OpenAI Weather'}]);
+  assert.match(out.at(-1).text,/OpenAI Weather/);
+  assert.doesNotMatch(out.at(-1).text,/undefined|https:/);
+  const url=await run([{type:'url',url:'https://example.org/weather'}]);
+  assert.equal(url.sources[0].url,'https://example.org/weather');
+  assert.match(out.at(-1).text,/example.org/);
+  const missing=await run([{type:'api',name:'arbitrary'},{type:'url',url:'javascript:alert(1)'}]);
+  assert.match(missing.error,/No verifiable/);
+});

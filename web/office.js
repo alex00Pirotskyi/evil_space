@@ -1,5 +1,5 @@
 'use strict';
-import { mountManager } from './office_manager.js?v=chat3';
+import { mountManager } from './office_manager.js?v=chat4';
 const app = document.querySelector('#app');
 const esc = (v) =>
   String(v ?? '').replace(

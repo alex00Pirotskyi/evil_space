@@ -30,15 +30,23 @@ function publicTopic(prompt,search){
   return selected.join(' ');
 }
 
-function safeSources(annotations){
+// Live feeds have no article URL. Preserve the provider identity exactly, with no synthetic link.
+const feeds=new Map([['oai-weather','OpenAI Weather'],['oai-finance','OpenAI Finance'],['oai-sports','OpenAI Sports']]);
+function safeSources(annotations,consulted){
   const sources=[];
-  for(const a of annotations||[]){
-    if(a.type!=='url_citation'||typeof a.url!=='string'||a.url.length>1100)continue;
+  const cited=(annotations||[]).filter(s=>s.type==='url_citation');
+  const retrieved=(consulted||[]).filter(s=>s.type==='url'||s.type==='api');
+  for(const a of [...cited,...retrieved]){
+    if(sources.length===6)break;
+    if(a.type==='api'&&feeds.has(a.name)){
+      if(!sources.some(s=>s.feed===a.name))sources.push({feed:a.name,title:feeds.get(a.name)});
+      continue;
+    }
+    if(typeof a.url!=='string'||a.url.length>1100)continue;
     try{
       const u=new URL(a.url);
       if(!['https:','http:'].includes(u.protocol)||u.username||u.password||!u.hostname)continue;
       if(!sources.some(s=>s.url===u.href))sources.push({url:u.href,title:u.hostname});
-      if(sources.length===6)break;
     }catch{}
   }
   return sources;
@@ -57,9 +65,11 @@ export async function research(d,turn,prompt,q){
   await verify(d);
   const result=await infer(d,turn,'public_search',webPrompt,input);
   await verify(d);
-  const sources=safeSources(result.annotations);
+  // Prefer inline citations. Use consulted sources when there are no URL annotations.
+  const sources=safeSources(result.annotations,[]);
+  if(!sources.length)sources.push(...safeSources([],result.consulted));
   check(sources.length,'No verifiable public source returned. Try another public query.',503);
-  // Only provider annotations become clickable links. The summarizer never gets a tool for URL fetching.
+  // Only provider-returned URLs become clickable links. The summarizer never gets a tool for URL fetching.
   return {metric:q.metric,at:d.at,sources,data:{topic,clock,summary:result.text.slice(0,4800)}};
 }
 
@@ -73,5 +83,5 @@ export function withCitations(text,evidence){
 export function telegramCitations(text,evidence){
   const sources=evidence.flatMap(e=>e.sources||[]);
   return withCitations(text,evidence).replace(/\[(\d+)\]/g,(tag,id)=>
-    sources[id-1]?tag+' '+sources[id-1].url+' ':tag);
+    sources[id-1]?tag+' '+(sources[id-1].url||sources[id-1].title)+' ':tag);
 }
