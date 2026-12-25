@@ -143,6 +143,7 @@ Future<void> main(List<String> args) async {
   );
   await _run('npx', _wranglerArgs(['deploy']));
   await _verifyProductionHealth();
+  if (_tokenDeployment) await _checkWorker(afterDeploy: true);
 
   stdout.writeln('');
   stdout.writeln('EVIL SPACE DEPLOYED SUCCESSFULLY.');
@@ -201,19 +202,71 @@ Future<void> _verifyFlutterVersion() async {
   }
 }
 
+// Check the deployed service with the account selected by CI. A global account
+// listing cannot establish access to this Worker. Wrangler returns binding names
+// and types only. Never forward its raw output to the release log.
+String workerReadiness(String json) {
+  final Object? entries;
+  try {
+    entries = jsonDecode(json);
+  } on FormatException {
+    return 'Worker binding check inconclusive';
+  }
+  if (entries is! List) return 'Worker binding check inconclusive';
+  final names = <String>{
+    for (final entry in entries)
+      if (entry is Map && entry['type'] == 'secret_text' && entry['name'] is String)
+        entry['name'] as String,
+  };
+  final ai = names.contains('OPENAI_API_KEY');
+  final bot = names.containsAll({'TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET'});
+  return 'Worker secret bindings | OpenAI ${ai ? "present" : "missing"}'
+      ' | Telegram ${bot ? "present" : "incomplete"}';
+}
+
+String releaseAccessError(String target, String output) {
+  final code = RegExp(r'\[code:\s*(\d{3,6})\]').firstMatch(output)?.group(1);
+  if (code == '9109' || code == '6003') {
+    return 'Cloudflare rejected the deployment token ($code) for $target. '
+        'Check CLOUDFLARE_API_TOKEN in the repository Actions secrets.';
+  }
+  return 'Cloudflare $target access check failed${code == null ? "" : " ($code)"}. '
+      'Check the account, resource and deployment token permissions.';
+}
+
+bool get _tokenDeployment =>
+    (Platform.environment['CLOUDFLARE_ACCOUNT_ID'] ?? '').trim().isNotEmpty &&
+    (Platform.environment['CLOUDFLARE_API_TOKEN'] ?? '').trim().isNotEmpty;
+
+Future<void> _checkWorker({bool afterDeploy = false}) async {
+  final check = await Process.run(
+    'npx',
+    _wranglerArgs(['secret', 'list', '--name', 'evil-space', '--format', 'json']),
+    environment: {'WRANGLER_SEND_METRICS': 'false'},
+    runInShell: Platform.isWindows,
+  );
+  if (check.exitCode != 0) {
+    final reason = releaseAccessError('Worker', '${check.stdout}\n${check.stderr}');
+    if (!afterDeploy) _die(reason);
+    stderr.writeln('Deployment completed but post-deploy check failed. $reason');
+    return;
+  }
+  stdout.writeln(workerReadiness(check.stdout.toString().trim()));
+}
+
 Future<void> _verifyCloudflareAccess() async {
   stdout.writeln('');
   stdout.writeln('> checking Cloudflare authentication and D1 access');
 
-  final whoami = await Process.run(
-    'npx',
-    _wranglerArgs(['whoami']),
-    runInShell: Platform.isWindows,
-  );
-  if (whoami.exitCode != 0) {
-    stderr.write(whoami.stdout);
-    stderr.write(whoami.stderr);
-    _cloudflareAuthDie();
+  if (_tokenDeployment) {
+    await _checkWorker();
+  } else {
+    final whoami = await Process.run(
+      'npx',
+      _wranglerArgs(['whoami']),
+      runInShell: Platform.isWindows,
+    );
+    if (whoami.exitCode != 0) _cloudflareAuthDie();
   }
 
   final d1 = await Process.run(
@@ -229,8 +282,7 @@ Future<void> _verifyCloudflareAccess() async {
   );
   if (d1.exitCode != 0) {
     final output = '${d1.stdout}\n${d1.stderr}';
-    stderr.write(d1.stdout);
-    stderr.write(d1.stderr);
+    if (_tokenDeployment) _die(releaseAccessError('D1', output));
     if (output.contains('7403') ||
         output.contains('not valid or is not authorized')) {
       _cloudflareAuthDie();
