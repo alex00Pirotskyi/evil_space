@@ -1,10 +1,12 @@
 import { date } from './office_common.js';
-import { salesHint, answerSales } from './office_ai_sales.js';
+import { dialogue, toolResult } from './office_ai_dialogue.js';
+import { supported } from './office_ai_grounding.js';
 
-// Synthetic read only. This has no access to the manager, chat or action handlers.
-// Exercise a mixed sale and the ambiguous follow-up to an aggregate-only reply.
+// Use the production dialogue and tool protocol but never execute a tool here.
+// Only synthetic inputs and a synthetic tool result. No staff reads or deliveries.
 export async function checkSalesConversation(d) {
   const today=date(d.today);
+  const base={today,localTime:'16:26',language:'ru',facts:[],recent:[]};
   const first='Че сегодня мы продали?';
   const report={metric:'sales',group:'item',from:today,to:today,offset:0,zone:'Asia/Ho_Chi_Minh',asOf:d.at,
     periodTotals:{payments:2,netVnd:300000,collectedVnd:300000,averagePaid:150000,refundVnd:0,cashNetVnd:150000,qrNetVnd:150000},
@@ -13,13 +15,27 @@ export async function checkSalesConversation(d) {
   const previous={message:first,answer:'Сегодня две продажи на 300 000 ₫.',day:today,minutesAgo:1,
     reports:[{metric:'sales',from:today,to:today}]};
   for(const [employeeMessage,recent] of [[first,[]],['А что именно?',[previous]]]){
-    const ctx={today,localTime:'15:09',language:'ru',facts:[],recent,employeeMessage};
-    if(salesHint(ctx)?.from!==today)return 'missing sales context';
-    const text=await answerSales(d,0,ctx,report);
+    const ctx={...base,employeeMessage,recent};
+    const request=await dialogue(d,0,ctx);
+    const q=request.queries?.[0];
+    if(!request.call||request.queries.length!==1||q.metric!=='sales'||q.group!=='item'||
+      (q.from&&q.from!==today)||(q.to&&q.to!==today))return recent.length?'follow-up lookup failed':'item lookup failed';
+    const answer=await dialogue(d,0,ctx,toolResult(request.call,[report]),[report]);
+    const text=answer.reply;
     const items=/латте|latte/iu.test(text) && /дневн|день|дня|коворкинг|дей[ -]?пас|day[ -]?pass|пропуск|абонемент/iu.test(text);
-    if(!items||!/[а-яё]/iu.test(text)||/\bnet\b|уточни|narrow the question/iu.test(text)){
+    if(!items||!/[а-яё]/iu.test(text)||/\bnet\b|уточни|narrow the question/iu.test(text)||!supported(text,[report],employeeMessage)){
       return recent.length?'follow-up missed items':'first reply missed items';
     }
+  }
+
+  const recent=[previous];
+  for(const [index,employeeMessage] of ['Dude','How are u?','Hey','Write a toast to friendship in exactly one sentence.'].entries()){
+    if(index===2)previous.minutesAgo=53;
+    const answer=await dialogue(d,0,{...base,employeeMessage,recent});
+    if(answer.call||answer.proposal?.kind!=='none')return 'unexpected tool on topic change '+index;
+    if(!answer.reply||!/[a-z]/i.test(answer.reply)||/[а-яё₫]|\b(sales?|revenue|VND|latte|refunds?|orders?|cashier|receipts?|day pass)\b/i.test(answer.reply))
+      return 'unexpected reply on topic change '+index;
+    recent.push({message:employeeMessage,answer:answer.reply,day:today,minutesAgo:1,reports:[]});
   }
   return 'passed';
 }

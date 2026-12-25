@@ -16,6 +16,16 @@ const plan=(proposal={kind:'none'},reply='Review',queries=[])=>({reply,queries,p
 const read=(metric,search='',group='none')=>({metric,search,group,from:today,to:today,offset:0});
 const scan=(b=bill)=>({kind:'receipt',clear:true,issues:[],bill:b});
 const posting=(b=bill)=>plan({kind:'purchase',bill:b});
+const isSearch=r=>r.tools?.[0]?.type==='web_search';
+function mockReply(request,value,n){
+  const message=text=>({type:'message',content:[{type:'output_text',text}]});
+  if(request.text)return message(JSON.stringify(value));
+  const {queries,proposal,reply,sourceTurn=0}=value;
+  const tool=(name,args)=>({type:'function_call',name,arguments:JSON.stringify(args),call_id:'test-'+n});
+  if(queries?.length)return tool('read_records',{queries});
+  if(proposal && proposal.kind!=='none')return tool('prepare_change',{proposal,reply,sourceTurn});
+  return message(reply);
+}
 function setup(t) {
   const f=fixture(), {env,db,call}=f;
   const out=[],bodies=[],responses=[],work=[];
@@ -40,8 +50,8 @@ function setup(t) {
     bodies.push(p);
     const response=responses.shift();
     if(typeof response==='function')return response();
-    return Response.json({status:'completed',usage:{input_tokens:1000,output_tokens:100},output:[
-      {type:'message',content:[{type:'output_text',text:JSON.stringify(response)}]}]});
+    return Response.json({status:'completed',usage:{input_tokens:1000,output_tokens:100},
+      output:[mockReply(p,response,bodies.length)]});
   });
   let seq=0;
   const post=async(p,...more)=>{
@@ -91,8 +101,9 @@ test('all query families use the actual schema and preserve true zero versus mis
   assert.equal((await call('manager')).budget.nanos,2400000);
   assert.equal(bodies[0].store,false);
   assert.equal(bodies[1].model,MODEL);
-  assert.equal(bodies[0].text.format.strict,true);
-  assert.match(bodies[1].input.at(-1).content[0].text,/125000/);
+  assert.ok(bodies[0].tools.every(tool=>tool.strict===true));
+  assert.equal(bodies[1].input.at(-1).type,'function_call_output');
+  assert.match(bodies[1].input.at(-1).output,/125000/);
 });
 test('verified photo saves once, receipt appears in existing stock records, manual count and correction',async t=>{
   const {post,call,first,save,db}=setup(t);
@@ -170,7 +181,7 @@ test('private Telegram and web share conversation, tools, one request id and one
   assert.equal((await call('manager')).memory[0].value,'Russian');
   responses.push(plan(undefined,'Конечно!'));
   await call('manager-message',{request:'1',text:'How will you answer?'});
-  assert.match(bodies[1].input.at(-1).content[0].text,/Russian/);
+  assert.match(JSON.stringify(bodies[1].input),/Russian/);
   assert.equal(first('select count(*) n from manager_memory').n,1);
   assert.equal((await call('manager')).budget.nanos,2400000);
 });
@@ -308,7 +319,7 @@ test('a staff member can confirm a web draft in the private bot and inspect or f
   assert.match(out.at(-1).text,/Concise English/);
   await call('manager-forget',{id:first('SELECT id FROM manager_memory WHERE retired IS NULL').id});
   await post(plan(undefined,'Good morning.'));
-  assert.doesNotMatch(bodies.at(-1).input.at(-1).content[0].text,/Concise English/);
+  assert.doesNotMatch(JSON.stringify(bodies.at(-1).input),/Concise English/);
   await send({text:'/history #999'});
   assert.doesNotMatch(out.at(-1).text,/Concise English/);
 });
@@ -316,7 +327,7 @@ test('a staff member can confirm a web draft in the private bot and inspect or f
 test('unsupported amounts require live lookup and repeated unsupported claims are withheld',async t=>{
   const {post,bodies}=setup(t);
   const a=await post(plan(undefined,'I see 987,654 ₫'),plan(undefined,'',[read('finance')]),plan(undefined,'0 ₫ net'));
-  assert.match(bodies[1].input.at(-1).content[0].text,/amountError/);
+  assert.match(bodies[1].instructions,/unsupported amounts/);
   assert.equal(a.answer,'0 ₫ net');
   const b=await post(plan(undefined,'1,234,567 VND'),plan(undefined,'1,234,567 VND'));
   assert.equal(b.state,'error');
@@ -490,7 +501,7 @@ test('web and local weather isolate search input, retain source links and pay th
   assert.equal(last.state,'done',last.answer);
   assert.equal(last.evidence[1].sources.length,1);
   assert.match(out.at(-1).text,/https:\/\/example.com\/forecast/);
-  const web=bodies.find(b=>b.tools);
+  const web=bodies.find(isSearch);
   assert.equal(web.tools[0].type,'web_search');assert.equal(web.max_tool_calls,1);
   assert.equal(web.store,false);assert.match(JSON.stringify(web.input),/Nha Trang/);
   assert.doesNotMatch(JSON.stringify(web.input),/Office fact|клиента|employee|sales|amount/);
@@ -503,7 +514,7 @@ test('web evidence cannot trigger a write, exporting stored facts or exceeding t
   responses.push(plan(undefined,'',[read('web','secret guest')]),plan(undefined,'Please supply public keywords.'));
   const a=(await run(1,'Search for a cafe')).turns.at(-1);
   assert.match(a.evidence[0].error,/public topic/);
-  assert.ok(!bodies.some(b=>b.tools));
+  assert.ok(!bodies.some(isSearch));
   responses.push(plan(undefined,'',[read('web','weather')]),webResult,plan({kind:'open_shift',opening:5000}));
   const b=(await run(2,'Weather?')).turns.at(-1);
   assert.equal(b.state,'error');
@@ -512,7 +523,7 @@ test('web evidence cannot trigger a write, exporting stored facts or exceeding t
   responses.push(plan(undefined,'',[read('web','weather')]));
   const c=(await run(3,'Weather today')).turns.at(-1);
   assert.match(c.answer,/budget/);
-  assert.equal(bodies.filter(b=>b.tools).length,1);
+  assert.equal(bodies.filter(isSearch).length,1);
 });
 
 test('owner-only personal photos, notes and history are isolated from other logins and work',async t=>{
@@ -630,12 +641,12 @@ test('only completed conversations go back to the model after a failed greeting'
   responses.push(plan(undefined,'Hello from Telegram'));
   await send({text:'Hey'});
   assert.equal(out.at(-1).text,'Hello from Telegram');
-  assert.deepEqual(JSON.parse(bodies[1].input.at(-1).content[0].text).recent,[]);
+  assert.deepEqual(bodies[1].input,[{role:'user',content:'Hey'}]);
   responses.push(plan(undefined,'Hello from the web'));
   const recovered=await call('manager-message',{text:'Hey',request:'fixed'});
   assert.equal(recovered.turns.at(-1).answer,'Hello from the web');
   assert.equal(recovered.turns[0].state,'error');
-  assert.equal(JSON.parse(bodies[2].input.at(-1).content[0].text).recent.length,1);
+  assert.deepEqual(bodies[2].input.map(v=>v.content),['Hey','Hello from Telegram','Hey']);
 });
 test('local request construction failure uses no budget and dispatches nothing',async t=>{
   const {d,env,first,mock}=setup(t);
@@ -677,10 +688,7 @@ test('scheduled check is isolated, budgeted, expires, and never replays even on 
   assert.equal(first("SELECT state FROM manager_checks WHERE id='live'").state,'passed');
   assert.equal(bodies.length,1);
   assert.equal(out.length,0);
-  const data=JSON.parse(bodies[0].input.at(-1).content[0].text);
-  assert.equal(data.employeeMessage,'Hey');
-  assert.deepEqual(data.recent,[]);
-  assert.deepEqual(data.facts,[]);
+  assert.deepEqual(bodies[0].input,[{role:'user',content:'Hey'}]);
   assert.equal(first('SELECT count(*) n FROM manager_turns').n,0);
   assert.equal(first("SELECT count(*) n FROM manager_usage WHERE admin=0 AND turn=0 AND status='metered'").n,1);
   db.exec("INSERT INTO manager_checks(id) VALUES('invalid')");
@@ -776,36 +784,38 @@ test('discounted and refunded orders do not assign guessed cash or refund amount
   assert.equal(returned.fullyRefundedQty,1);
   assert.equal(report.periodTotals.netVnd,(await query(d,read('sales'))).data[0].netVnd);
 });
+const salesRequest=(day=today)=>plan(undefined,'',[{...read('sales','','item'),from:day,to:day}]);
 test('Russian sales questions and short follow-ups use a single fresh read across Telegram and web',async t=>{
   const {db,send,responses,bodies,call,out,mock}=setup(t);
   addPass(db);
   addPass(db);
-  responses.push({reply:'Продали два дневных пропуска по 150 000 ₫. Всего 300 000 ₫.'});
+  responses.push(salesRequest(),{reply:'Продали два дневных пропуска по 150 000 ₫. Всего 300 000 ₫.'});
   await send({text:'Че сегодня мы продали?'});
   assert.equal(out.length,1);
   assert.equal(out[0].reply_markup,undefined);
   assert.match(out[0].text,/дневных/);
   assert.ok(mock.mock.calls.some(c=>String(c.arguments[0]).endsWith('/sendChatAction')));
-  assert.equal(bodies.length,1);
-  assert.equal(bodies[0].text.format.name,'sales_answer');
-  const report=JSON.parse(bodies[0].input.at(-1).content[0].text).report;
+  assert.equal(bodies.length,2);
+  assert.equal(bodies[0].tool_choice,'auto');
+  assert.equal(bodies[1].input.at(-1).call_id,bodies[1].input.at(-2).call_id);
+  const [report]=JSON.parse(bodies[1].input.at(-1).output);
   assert.equal(report.data[0].qty,2);
   assert.equal(report.periodTotals.netVnd,300000);
-  assert.doesNotMatch(JSON.stringify(bodies[0]),/private staff|private guest|record_payment/);
+  assert.doesNotMatch(JSON.stringify(bodies[1].input),/private staff|private guest|record_payment/);
   addCart(db,7);
-  responses.push({reply:'Два дневных пропуска, два латте и аренда монитора. Всего 440 000 ₫.'});
+  responses.push(salesRequest(),{reply:'Два дневных пропуска, два латте и аренда монитора. Всего 440 000 ₫.'});
   const answer=(await call('manager-message',{text:'А что именно?',request:'detail'})).turns.at(-1);
   assert.equal(answer.state,'done',answer.answer);
   assert.match(answer.answer,/440 000/);
-  assert.equal(bodies.length,2);
-  assert.deepEqual(bodies[1].input.map(x=>x.role),['user','assistant','user']);
-  assert.equal(bodies[1].input[0].content,'Че сегодня мы продали?');
-  assert.equal(bodies[1].input[1].content,out[0].text);
-  assert.equal(bodies[1].input[2].content.at(-1).text,'А что именно?');
+  assert.equal(bodies.length,4);
+  assert.deepEqual(bodies[2].input.at(-1),{role:'user',content:'А что именно?'});
+  assert.match(bodies[2].input[0].content,/sales/);
+  assert.ok(!JSON.stringify(bodies[2].input).includes(out[0].text));
+  assert.doesNotMatch(JSON.stringify(bodies[2].input),/300 000|300000|440000/);
   assert.equal(answer.evidence[0].periodTotals.netVnd,440000);
-  responses.push({reply:'Латте, дневные пропуска и аренда монитора.'});
+  responses.push(salesRequest(),{reply:'Латте, дневные пропуска и аренда монитора.'});
   await send({text:'Какой именно товар мы сегодня продали?'});
-  assert.equal(bodies.length,3);
+  assert.equal(bodies.length,6);
   assert.equal(out.at(-1).reply_markup,undefined);
 });
 test('follow-ups preserve the reporting date and get a new period on request',async t=>{
@@ -818,19 +828,23 @@ test('follow-ups preserve the reporting date and get a new period on request',as
     ['А сегодня?','Один пропуск на четыре часа за 100 000 ₫.',100000],
     ['Hôm qua bán gì?','Một vé ngày.',150000],
   ]){
-    responses.push({reply});
+    const requested=expected===150000?date(day()-DAY):today;
+    responses.push(salesRequest(requested),{reply});
     const r=(await call('manager-message',{text,request:text})).turns.at(-1);
     assert.equal(r.state,'done',r.answer);
     assert.equal(r.evidence[0].periodTotals.netVnd,expected);
-    assert.equal(bodies.at(-1).text.format.name,'sales_answer');
+    assert.equal(bodies.at(-1).input.at(-1).type,'function_call_output');
+    if(text==='Which one exactly?')assert.ok(bodies.at(-2).input[0].content.includes(requested));
   }
 });
-test('sales preload delegates to the full manager when an answer needs another tool or a different period',async t=>{
+test('the dialogue can request related metrics together without a speculative sales preload',async t=>{
   const {call,responses,bodies}=setup(t);
-  responses.push({reply:''},plan(undefined,'',[read('finance')]),plan(undefined,'Расходы пока не внесены.'));
+  responses.push(plan(undefined,'',[read('sales'),read('finance')]),plan(undefined,'Расходы пока не внесены.'));
   const a=(await call('manager-message',{text:'Сравни сегодняшнюю выручку и затраты',request:'more'})).turns.at(-1);
   assert.equal(a.state,'done',a.answer);
-  assert.deepEqual(bodies.map(r=>r.text.format.name),['sales_answer','manager','manager']);
+  assert.equal(bodies.length,2);
+  assert.equal(bodies[0].input.length,1);
+  assert.equal(bodies[1].input.at(-1).type,'function_call_output');
   assert.deepEqual(a.evidence.map(x=>x.metric),['sales','finance']);
 });
 test('duplicate lookups finish in read-only mode, never a generic narrowing error',async t=>{
@@ -843,8 +857,8 @@ test('duplicate lookups finish in read-only mode, never a generic narrowing erro
   assert.equal(a.state,'done',a.answer);
   assert.equal(a.evidence.length,1);
   assert.equal(bodies.length,3);
-  assert.equal(bodies.at(-1).text.format.name,'manager_answer');
-  assert.deepEqual(Object.keys(bodies.at(-1).text.format.schema.properties),['reply']);
+  assert.equal(bodies.at(-1).tools,undefined);
+  assert.equal(bodies.at(-1).input.at(-1).type,'function_call_output');
 });
 
 
@@ -853,16 +867,97 @@ test('production conversation probe accepts only itemized answers, without readi
   addPass(db);
   db.exec("INSERT INTO manager_checks(id) VALUES('sales-one')");
   const ok={reply:'Два латте и один дневной пропуск.'};
-  responses.push(ok,ok);
+  responses.push(salesRequest(),ok,salesRequest(),ok,...['Hey there','Doing well','Hi!','To great friends.'].map(reply=>({reply})));
   await runManagerCheck(env);
   assert.equal(first("SELECT state FROM manager_checks WHERE id='sales-one'").state,'passed');
-  assert.equal(bodies.length,2);
+  assert.equal(bodies.length,8);
   assert.doesNotMatch(JSON.stringify(bodies),/private guest|private staff/);
-  assert.match(bodies[1].input[1].content,/две продажи/);
+  assert.equal(bodies[2].input.at(-1).content,'А что именно?');
+  assert.deepEqual(bodies.slice(4,7).map(b=>b.input.at(-1).content),['Dude','How are u?','Hey']);
   db.exec("INSERT INTO manager_checks(id) VALUES('sales-two')");
-  responses.push(ok,{reply:'Уточни вопрос.'});
+  responses.push(salesRequest(),ok,salesRequest(),{reply:'Уточни вопрос.'});
   await runManagerCheck(env);
   assert.equal(first("SELECT state FROM manager_checks WHERE id='sales-two'").state,'follow-up missed items');
   assert.equal(first('SELECT count(*) n FROM manager_turns').n,0);
   assert.deepEqual(out,[]);
+});
+
+test('a new English topic after Russian sales is free conversation on both channels, with no report preload',async t=>{
+  const {db,env,send,out,call,responses,bodies,first}=setup(t);
+  addPass(db);
+  responses.push(salesRequest(),{reply:'Один дневной пропуск за 150 000 ₫.'});
+  await send({text:'Че сегодня мы продали?'});
+  assert.equal(out.at(-1).text,'Один дневной пропуск за 150 000 ₫.');
+  const before=bodies.length;
+  const prepare=env.evil_space.prepare.bind(env.evil_space);
+  const sql=[];
+  env.evil_space.prepare=q=>{sql.push(q);return prepare(q);};
+  for(const [index,[text,reply]] of [
+    ['Dude','Yeah? What happened?'],['How are u?','Doing well. How about you?'],['Hey','Hey, good to see you.'],
+    ['Translate “show me today’s sales” into Vietnamese.','Cho tôi xem doanh số hôm nay.'],
+    ['Can you help me write a poem?','What do you want it to be about?'],
+  ].entries()){
+    responses.push({reply});
+    if(index===1){
+      const r=await call('manager-message',{request:'checkin',text,language:'ru'});
+      assert.equal(r.turns.at(-1).answer,reply);
+    }else{
+      await send({text});
+      assert.equal(out.at(-1).text,reply);
+    }
+    const req=bodies.at(-1);
+    assert.equal(req.text,undefined);
+    assert.equal(req.tool_choice,'auto');
+    assert.equal(req.parallel_tool_calls,false);
+    assert.deepEqual(req.input.at(-1),{role:'user',content:text});
+    assert.doesNotMatch(JSON.stringify(req.input),/150 000|150000|₫|дневной|продали|netVnd/);
+    assert.doesNotMatch(req.instructions,/periodTotals|netVnd|₫|WHAT sold/);
+    assert.equal(bodies.length,before+index+1);
+  }
+  assert.equal(sql.some(q=>/office_sales|menu_order_items|office_refunds/.test(q)),false);
+  assert.equal(first("SELECT count(*) n FROM manager_turns WHERE state='done' AND evidence IS NULL").n,5);
+  assert.equal(first('SELECT count(*) n FROM manager_actions').n,0);
+  assert.equal(first('SELECT count(*) n FROM manager_usage').n,before+5);
+});
+test('no action or report can be executed from a JSON-looking plain text reply',async t=>{
+  const {call,first,responses}=setup(t);
+  const literal=JSON.stringify(plan({kind:'open_shift',opening:100000}));
+  responses.push({reply:literal});
+  const r=await call('manager-message',{text:'Show me sample JSON',request:'json'});
+  assert.equal(r.turns.at(-1).answer,literal);
+  assert.equal(first('SELECT count(*) n FROM manager_actions').n,0);
+});
+test('malformed, multiple or unrecognized tool calls fail closed without side effects',async t=>{
+  const {call,responses,first}=setup(t);
+  const good={type:'function_call',call_id:'one',name:'prepare_change',
+    arguments:JSON.stringify({proposal:{kind:'open_shift',opening:0},sourceTurn:0,reply:'Confirm?'})};
+  for(const [i,output] of [[good,good],[{...good,name:'other'}],[{...good,arguments:'{'}]].entries()){
+    responses.push(()=>Response.json({status:'completed',usage:{input_tokens:10,output_tokens:10},output}));
+    const r=await call('manager-message',{request:'invalid-'+i,text:'Hey'});
+    assert.equal(r.turns.at(-1).state,'error');
+  }
+  assert.equal(first("SELECT count(*) n FROM manager_actions").n,0);
+});
+test('reviewing an earlier receipt requires an explicit tool request and stays scoped to this account',async t=>{
+  const {post,call,bodies,responses}=setup(t);
+  const original=await post({...scan(),clear:false},plan(undefined,'What is the payment method?'));
+  const review=turn=>()=>Response.json({status:'completed',usage:{input_tokens:100,output_tokens:5},
+    output:[{type:'function_call',name:'review_draft',call_id:'draft',arguments:JSON.stringify({turn})}]});
+  responses.push(review(original.id),{reply:'Moonmilk.'});
+  const r=await call('manager-message',{text:'Which supplier was that?',request:'supplier'});
+  assert.doesNotMatch(JSON.stringify(bodies.at(-2).input),/Moonmilk/);
+  assert.match(bodies.at(-1).input.at(-1).output,/Moonmilk/);
+  assert.equal(r.turns.at(-1).answer,'Moonmilk.');
+  responses.push(review(9999),{reply:'No such draft.'});
+  await call('manager-message',{text:'And what about 9999?',request:'other'});
+  assert.doesNotMatch(bodies.at(-1).input.at(-1).output,/Moonmilk/);
+});
+test('a greeting cannot replay an unsupported amount on the retry, old context is discarded',async t=>{
+  const {call,responses,bodies}=setup(t);
+  responses.push(salesRequest(),{reply:'Всё тихо.'});
+  await call('manager-message',{text:'Сколько продаж?',request:'s'});
+  responses.push({reply:'Сегодня 999 000 ₫'},{reply:'All good, how about you?'});
+  const r=await call('manager-message',{text:'How are u?',request:'g',language:'ru'});
+  assert.deepEqual(bodies.at(-1).input,[{role:'user',content:'How are u?'}]);
+  assert.equal(r.turns.at(-1).answer,'All good, how about you?');
 });
