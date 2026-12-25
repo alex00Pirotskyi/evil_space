@@ -53,7 +53,7 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
     instructions,input:[{role:'user', content}],
     ...(research ? {
       tools:[{type:'web_search',external_web_access:true,search_context_size:'low'}],
-      max_tool_calls:1,tool_choice:'required',
+      max_tool_calls:1,tool_choice:'required',include:['web_search_call.action.sources'],
     } : {text:{format:{type:'json_schema',name:purpose,strict:true,schema}}}),
   });
   const claim=await d.s(`INSERT INTO manager_usage(id,turn,admin,month,at,purpose,model,nanos,status)
@@ -93,7 +93,7 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
   const message=packet.output?.flatMap(item=>item.content||[]).find(i=>i.type==='output_text');
   if(research){
     check(searches.some(s=>s.status==='completed')&&message?.text,'No live results. Please try again.',503);
-    return message;
+    return {...message,consulted:searches.filter(s=>s.status==='completed').flatMap(s=>s.action?.sources||[])};
   }
   const text=message?.text;
   try { return JSON.parse(text); }
