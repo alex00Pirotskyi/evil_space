@@ -11,6 +11,11 @@ function collect(value,out) {
 }
 export function supported(text,evidence,question) {
   const allowed=new Set(amounts(question));
-  for(const r of evidence)if(!r.error)collect(r.data,allowed);
+  for(const r of evidence)if(!r.error){
+    collect(r.data,allowed);
+    if(r.metric==='web'&&r.sources?.length&&evidence.every(x=>x.metric==='web')){
+      for(const n of amounts(r.data?.summary))allowed.add(n);
+    }
+  }
   return amounts(text).every(n=>allowed.has(n));
 }

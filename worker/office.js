@@ -7,7 +7,7 @@ import { manager } from './office_ai.js';
 import { reports } from './office_reports.js';
 
 async function body(request, path) {
-  const max = path === 'manager-message' ? 940000 : path === 'receive' ? 490000 : 65536;
+  const max = ['manager-message','manager-personal-message'].includes(path) ? 940000 : path === 'receive' ? 490000 : 65536;
   check(Number(request.headers.get('content-length') || 0) <= max, 'Upload too large', 413);
   const text = await request.text();
   check(text.length <= max, 'Upload too large', 413);

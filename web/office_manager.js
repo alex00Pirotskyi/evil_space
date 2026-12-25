@@ -11,11 +11,12 @@ const paths={
 const icon=k=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
 
 export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,logout,lock,start}){
+  const personal=state.personal===true;
   let photo='',busy=false,request='',polling=false,version=0;
   const btn=(cmd,title,symbol='',value='',cls='')=>`<button type="button" class="${cls}" data-do="${cmd}" data-v="${esc(value)}" aria-label="${esc(title)}" title="${esc(title)}">${symbol?icon(symbol):''}${cls==='icon'?'':esc(title)}</button>`;
-  root.innerHTML=`<main class="mgr">
+  root.innerHTML=`<main class="mgr${personal?' private':''}">
     <header>
-      <h1 class="brand"><span class="mark"></span>Evil Space <span>Manager</span></h1>
+      <h1 class="brand"><span class="mark"></span>${personal?tr('Личный чат','Personal'):'Evil Space'} <span>${personal?'/work':'Manager'}</span></h1>
       ${me.owner?btn('lock',tr('Заблокировать','Lock')):''}
       ${btn('logout',tr('Выйти','Sign out'),'logout','','icon')}
     </header>
@@ -25,7 +26,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
       <div class="mgr-compose">
         <div class="mgr-attachment" hidden></div>
         ${btn('file',tr('Прикрепить фото','Attach photo'),'attach','','icon')}
-        <textarea rows="1" maxlength="4000" aria-label="${tr('Сообщение','Message')}" placeholder="${tr('Сообщение или фото чека…','Message or receipt photo…')}"></textarea>
+        <textarea rows="1" maxlength="4000" aria-label="${tr('Сообщение','Message')}" placeholder="${personal?tr('Личное сообщение…','Personal message…'):tr('Сообщение или фото чека…','Message or receipt photo…')}"></textarea>
         ${btn('send',tr('Отправить','Send'),'send','','icon')}
         <input hidden type="file" accept="image/*" data-source="file">
       </div>
@@ -73,14 +74,23 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
   }
   const evidence=r=>`<details class="mgr-evidence"><summary>${esc(r.metric)} ${esc(r.from||'')} ${r.to&&r.to!==r.from?' – '+esc(r.to):''}</summary>
     <pre>${esc(JSON.stringify(r.data??r.error,null,2))}</pre></details>`;
+  function linkedAnswer(t){
+    const sources=(t.evidence||[]).flatMap(r=>r.sources||[]);
+    return esc(t.answer).replace(/\[(\d+)\]/g,(tag,n)=>{
+      const source=sources[n-1];
+      if(!source||!/^https?:\/\//i.test(source.url))return tag;
+      return `<a class="mgr-source" href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${tag} ${esc(source.title)}</a>`;
+    });
+  }
   function message(t){
+    if(t.channel==='reminder')return `<article><div class="mgr-label">${icon('star')} ${tr('Напоминание','Reminder')} · ${localTime(t.at)}</div><div class="mgr-text">${esc(t.answer)}</div></article>`;
     const pending=t.state==='running'||t.state==='queued';
     const a=t.action?record({id:t.action,kind:t.kind,summary:t.summary,state:t.decision,ownerOnly:t.owner_only}):'';
     const files=t.photo?btn('photo',tr('Показать фото','View photo'),'camera',t.id):'';
     return `<article><div class="mgr-user"><div class="mgr-text">${esc(t.prompt)}</div>${files}</div>
       <div class="mgr-meta">${t.channel==='telegram'?'Telegram':'Admin'} · ${localTime(t.at)}</div>
-      <div class="mgr-label">${icon('star')} Evil Manager</div>
-      <div class="mgr-text ${t.state==='error'?'mgr-error':''}">${pending?tr('Обрабатываю…','Working…'):esc(t.answer)}</div>
+      <div class="mgr-label">${icon('star')} ${personal?tr('Личный помощник','Personal assistant'):'Evil Manager'}</div>
+      <div class="mgr-text ${t.state==='error'?'mgr-error':''}">${pending?tr('Обрабатываю…','Working…'):linkedAnswer(t)}</div>
       ${a}${t.auto_candidate&&t.decision==='pending'?info(tr('Проверки пройдены. Требуется подтверждение.','Auto-save checks passed. Confirmation required during pilot.')):''}${(t.evidence||[]).map(r=>totals(r)+chart(r)).join('')}${t.evidence?.length?`<details class="mgr-evidence"><summary>${tr('Источники','Sources')} · ${t.evidence.length}</summary>${t.evidence.map(evidence).join('')}</details>`:''}</article>`;
   }
 
@@ -113,7 +123,8 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
     const empty=!content.length&&!reviews.length;
     $('.mgr').classList.toggle('empty',empty);
     thread.innerHTML=empty?`<div class="mgr-empty">
-      <span class="mark"></span><h2>${tr('Что делаем сегодня?','What’s on your mind?')}</h2></div>`:
+      <span class="mark"></span><h2>${personal?tr('Чем могу помочь?','How can I help?'):tr('Что делаем сегодня?','What’s on your mind?')}</h2>
+      ${personal?info(tr('Отдельная история · /work для возврата','Separate history · /work to return')):''}</div>`:
       content.map(x=>x.html).join('')+reviews.join('');
     status.textContent=offline()?offlineText():'';
     controls();
@@ -146,8 +157,8 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
     }
   };
   dialog.onclose=()=>$('.mgr-detail').replaceChildren();
-  function ownerPrompt(){
-    if(me.owner)return start();
+  function ownerPrompt(openPrivate=false){
+    if(me.owner)return start(openPrivate);
     modal(tr('Доступ владельца','Owner access'),`<form method="dialog">
       <label>${tr('Пароль владельца','Owner password')}<input autocomplete="off" type="password" required></label>
       <p role="alert"></p><button class="accept">${tr('Открыть','Unlock')}</button></form>`);
@@ -158,7 +169,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
       field.value='';ev.submitter.disabled=true;
       try{
         await api('unlock',{password});
-        if(active())await start();
+        if(active())await start(openPrivate);
       }catch(e){form.querySelector('p').textContent=e.message;}
       finally{ev.submitter.disabled=false;}
     };
@@ -167,17 +178,30 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
   // Account controls stay local. Never forward credentials or pairing links to the model.
   async function account(text){
     const cmd=text.split(/\s/)[0].toLowerCase();
-    if(!['/owner','/lock','/logout','/telegram','/clear'].includes(cmd))return false;
+    if(!['/owner','/lock','/logout','/telegram','/clear','/personal','/work'].includes(cmd))return false;
     input.value='';input.oninput();
     if(text!==cmd||photo)throw Error(tr('Отправьте команду отдельно, без пароля.','Use the command alone, without a password.'));
-    if(cmd==='/owner')ownerPrompt();
+    if(cmd==='/owner'&&!personal)await ownerPrompt();
+    if(cmd==='/personal'&&!personal)await ownerPrompt(true);
+    if(cmd==='/work'&&personal)await lock();
     if(cmd==='/logout')await logout();
     if(cmd==='/lock')await lock();
+    if(cmd==='/telegram'&&personal&&state.link){
+      const {uid,linked,name,allowed}=state.link;
+      const title=allowed?tr('Отключить личный чат Telegram','Disconnect personal Telegram access'):
+        tr('Разрешить доступ к личному чату в Telegram','Allow access to personal chat on Telegram');
+      if(confirm(title+' · '+(name?'@'+name+' · ':'')+uid+'?')){
+        draw(await api('manager-telegram',{uid,linked,enable:!allowed}));
+        status.textContent=allowed?tr('Личный чат Telegram отключён.','Personal Telegram access removed.'):
+          tr('Отправьте /personal в Telegram.','Send /personal on Telegram.');
+      }
+      return true;
+    }
     if(cmd==='/telegram'){
       const r=await api('telegram/link',{language:tr('ru','en')},true);
       if(active()&&/^https:\/\/t\.me\/\w+\?start=a_[\w-]+$/.test(r.url)){
         modal('Telegram',`<a rel="noopener noreferrer" target="_blank" class="accept" href="${esc(r.url)}">${tr('Подключить Telegram','Link Telegram')}</a>
-          ${info(tr('Личная ссылка до ','Private link valid until ')+localTime(r.expiresAt))}`);
+          ${info(tr('Личная ссылка до ','Private link valid until ')+localTime(r.expiresAt))}${personal?info(tr('После привязки отправьте /telegram ещё раз.','After linking, send /telegram here again.')):''}`);
       }
     }
     if(cmd==='/clear'&&confirm(tr('Очистить переписку? Память и операции сохранятся.','Clear messages? Saved memories and business records will remain.'))){
@@ -219,7 +243,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
         const updated=await api('manager-decision',{id:+v,accept:cmd==='approve'});
         draw(updated);
       }
-    }catch(e){if(active())status.textContent=e.message;}
+    }catch(e){if(active()&&personal&&e.status===403)return lock();if(active())status.textContent=e.message;}
     finally{busy=false;if(active()){controls();if(offline())status.textContent=offlineText();}}
   }
   root.querySelector('.mgr').onclick=ev=>{
@@ -240,6 +264,7 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
           delete status.dataset.network;
         }
       }catch(e){
+        if(active()&&personal&&e.status===403)return lock();
         if(active()&&!busy&&version===captured){status.dataset.network='1';status.textContent=e.message;}
       }finally{polling=false;}
     }

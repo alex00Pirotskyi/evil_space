@@ -99,3 +99,6 @@ dialog img {display:block;width:100%;max-height:72dvh;object-fit:contain}
   .mgr-compose {padding:6px;gap:0}
 }
 @media(max-height:440px) {.mgr-empty .mark {display:none}.mgr-empty {gap:0}}
+.mgr-source {color:var(--gold);font-size:.89em;text-decoration:underline;text-underline-offset:3px}
+.mgr.private .brand span:last-child {color:var(--gold)}
+.mgr.private .mgr-compose {border-color:#80704d}
