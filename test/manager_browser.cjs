@@ -16,9 +16,10 @@ const {chromium}=require('playwright-core');
       page.on('pageerror',e=>errors.push(e.message));
       page.setDefaultTimeout(6500);
       await page.addInitScript(lang=>localStorage.setItem('evil_office_lang',lang),lang);
-      globalThis.fetch=async(url,{body})=>{
-        assert.equal(url,'https://api.openai.com/v1/responses');
-        const r=JSON.parse(body);
+      globalThis.fetch=async request=>{
+        assert.equal(request.url,'https://api.openai.com/v1/responses');
+        assert.equal(request.redirect,'manual');
+        const r=await request.json();
         if(r.tools)return Response.json({status:'completed',usage:{input_tokens:990,output_tokens:90},
           output:[{type:'web_search_call',status:'completed'}, {content:[{type:'output_text',text:'Forecast',annotations:[
             {type:'url_citation',url:'https://example.com/weather'}]}]}]});

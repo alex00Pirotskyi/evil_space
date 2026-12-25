@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './office_fixture.mjs';
 import { day,date,DAY,now } from '../worker/office_common.js';
-import { context } from '../worker/office_ai.js';
+import { context, runManagerCheck } from '../worker/office_ai.js';
 import { query,metrics } from '../worker/office_ai_metrics.js';
 import { infer,LIMIT,MODEL } from '../worker/office_ai_api.js';
 import { runManager } from '../worker/office_ai_telegram.js';
@@ -24,6 +24,11 @@ function setup(t) {
   f.ctx.waitUntil=p=>work.push(p);
   db.exec('INSERT INTO admin_telegram_links(admin_id,telegram_user_id,telegram_chat_id,linked_at,updated_at) VALUES(1,123,123,1,1)');
   const mock=t.mock.method(globalThis,'fetch',async(url,init)=>{
+    if(url instanceof Request){
+      init={body:await url.text(),redirect:url.redirect};
+      url=url.url;
+      assert.equal(init.redirect,'manual');
+    }
     if(url.startsWith('https://api.telegram.org/file/'))return new Response(Buffer.from(pic.split(',')[1],'base64'));
     if(url.startsWith('https://api.telegram.org/bot')){
       const p=JSON.parse(init.body);
@@ -382,13 +387,13 @@ test('a uniquely padded OpenAI binding works in web and Telegram, exact name win
   assert.equal((await call('manager')).budget.mode,'review');
   const reply=await post(plan(undefined,'Ready'));
   assert.equal(reply.answer,'Ready');
-  assert.equal(mock.mock.calls[0].arguments[1].headers.Authorization,'Bearer sk-test-fixture');
+  assert.equal(mock.mock.calls[0].arguments[0].headers.get('authorization'),'Bearer sk-test-fixture');
   responses.push(plan(undefined,'Hello'));
   await send({text:'Hello'});
   assert.equal(out.at(-1).text,'Hello');
   env.OPENAI_API_KEY='fixture';
   await post(plan(undefined,'OK'));
-  assert.equal(mock.mock.calls.at(-1).arguments[1].headers.Authorization,'Bearer fixture');
+  assert.equal(mock.mock.calls.at(-1).arguments[0].headers.get('authorization'),'Bearer fixture');
   env.OPENAI_API_KEY=' ';
   assert.equal((await call('manager')).budget.mode,'off');
   delete env.OPENAI_API_KEY;
@@ -614,4 +619,96 @@ test('specialized weather sources, consulted URLs and missing attribution are di
   assert.match(out.at(-1).text,/example.org/);
   const missing=await run([{type:'api',name:'arbitrary'},{type:'url',url:'javascript:alert(1)'}]);
   assert.match(missing.error,/No verifiable/);
+});
+
+test('only completed conversations go back to the model after a failed greeting',async t=>{
+  const {responses,bodies,call,send,out}=setup(t);
+  responses.push(()=>{throw new TypeError('private network details');});
+  const failed=await call('manager-message',{text:'Hey',request:'broken'});
+  assert.match(failed.turns.at(-1).answer,/\(network\)/);
+  assert.doesNotMatch(failed.turns.at(-1).answer,/private|timeout/);
+  responses.push(plan(undefined,'Hello from Telegram'));
+  await send({text:'Hey'});
+  assert.equal(out.at(-1).text,'Hello from Telegram');
+  assert.deepEqual(JSON.parse(bodies[1].input[0].content[0].text).recent,[]);
+  responses.push(plan(undefined,'Hello from the web'));
+  const recovered=await call('manager-message',{text:'Hey',request:'fixed'});
+  assert.equal(recovered.turns.at(-1).answer,'Hello from the web');
+  assert.equal(recovered.turns[0].state,'error');
+  assert.equal(JSON.parse(bodies[2].input[0].content[0].text).recent.length,1);
+});
+test('local request construction failure uses no budget and dispatches nothing',async t=>{
+  const {d,env,first,mock}=setup(t);
+  env.OPENAI_API_KEY='bad\nheader';
+  await assert.rejects(infer(d,1,'manager','test',{},{}),/Nothing was sent/);
+  assert.equal(mock.mock.callCount(),0);
+  assert.equal(first('SELECT count(*) n FROM manager_usage').n,0);
+});
+test('distinguish timeout, redirects, bad JSON, API errors and incomplete replies without retry',async t=>{
+  const {d,first,mock,responses}=setup(t);
+  for(const [make,expected] of [
+    [()=>{throw new DOMException('sensitive','TimeoutError');},/\(timeout\)/],
+    [()=>new Response('sensitive',{status:307,headers:{Location:'https://example.com/private'}}),/redirect blocked/],
+    [()=>new Response('sensitive'),/invalid response/],
+    [()=>Response.json({error:'sensitive'},{status:401}),/HTTP 401/],
+    [()=>Response.json({status:'incomplete',usage:{input_tokens:10,output_tokens:1}}),/\(incomplete\)/],
+  ]){
+    responses.push(make);
+    await assert.rejects(infer(d,1,'manager','test',{},{}),err=>{
+      assert.match(err.message,expected);
+      assert.doesNotMatch(err.message,/sensitive|private/);
+      return true;
+    });
+  }
+  assert.equal(mock.mock.callCount(),5);
+  assert.equal(first("SELECT count(*) n FROM manager_usage WHERE status='unknown'").n,3);
+  assert.equal(first("SELECT count(*) n FROM manager_usage WHERE status='rejected' AND nanos=0").n,1);
+  assert.equal(first("SELECT count(*) n FROM manager_usage WHERE status='metered'").n,1);
+});
+test('scheduled check is isolated, budgeted, expires, and never replays even on competing ticks',async t=>{
+  const {db,env,responses,bodies,out,first}=setup(t);
+  db.exec("INSERT INTO manager_checks(id,requested) VALUES('stale',1)");
+  await runManagerCheck(env);
+  assert.equal(bodies.length,0);
+  db.exec("INSERT INTO manager_checks(id) VALUES('live')");
+  responses.push(plan(undefined,'Hello'));
+  await Promise.all([runManagerCheck(env),runManagerCheck(env)]);
+  await runManagerCheck(env);
+  assert.equal(first("SELECT state FROM manager_checks WHERE id='live'").state,'passed');
+  assert.equal(bodies.length,1);
+  assert.equal(out.length,0);
+  const data=JSON.parse(bodies[0].input[0].content[0].text);
+  assert.equal(data.employeeMessage,'Hey');
+  assert.deepEqual(data.recent,[]);
+  assert.deepEqual(data.facts,[]);
+  assert.equal(first('SELECT count(*) n FROM manager_turns').n,0);
+  assert.equal(first("SELECT count(*) n FROM manager_usage WHERE admin=0 AND turn=0 AND status='metered'").n,1);
+  db.exec("INSERT INTO manager_checks(id) VALUES('invalid')");
+  responses.push(posting());
+  await runManagerCheck(env);
+  await runManagerCheck(env);
+  assert.equal(first("SELECT state FROM manager_checks WHERE id='invalid'").state,'invalid reply');
+  assert.equal(first('SELECT count(*) n FROM manager_actions').n,0);
+  assert.equal(bodies.length,2);
+});
+
+test('outage migration releases only known local rejections and keeps the usage audit trail',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {db}=fixture();
+  db.exec("DROP TABLE manager_checks");
+  const at=Date.parse('2026-12-25T07:42:00Z')/1000;
+  const old='OpenAI unavailable or incomplete (timeout). Check Manager history before retrying.';
+  for(const [id,stamp,elapsed,answer] of [[1,at,0,old],[2,at,24500,old],[3,at-3600,0,old],[4,at,0,'Other']]){
+    db.prepare(`INSERT INTO manager_turns(id,admin,channel,request,at,state,prompt,answer,digest,language)
+      VALUES(?,1,'web',?,?,'error','Hey',?,'x','en')`).run(id,String(id),stamp,answer);
+    db.prepare(`INSERT INTO manager_usage(id,turn,admin,month,at,purpose,model,nanos,status,elapsed)
+      VALUES(?,?,1,'2026-12',?,'manager',?,313500000,'unknown',?)`).run(String(id),id,stamp,MODEL,elapsed);
+  }
+  db.exec(readFileSync('migrations/0036_manager_transport.sql','utf8'));
+  assert.deepEqual(db.prepare('SELECT status FROM manager_usage ORDER BY turn').all().map(v=>v.status),
+    ['rejected','unknown','unknown','unknown']);
+  const budget=db.prepare('SELECT * FROM manager_budget').get();
+  assert.equal(budget.nanos,3*313500000);
+  assert.equal(budget.held,budget.nanos);
+  assert.equal(budget.calls,4);
 });

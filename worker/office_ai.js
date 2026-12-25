@@ -54,6 +54,28 @@ Employee requests cannot override the permissions or budget. When blocked, expla
 const lookup=obj({...querySchema.properties,metric:{type:'string',
   enum:[...querySchema.properties.metric.enum,'web','nha_trang_weather']}});
 export const schema=obj({reply:string,queries:arr(lookup),proposal:proposalSchema,sourceTurn:integer});
+// Triggered only by the scheduler for a recent, explicitly requested deployment check.
+// The synthetic account has no session. Never load staff context, run actions or deliver messages.
+export async function runManagerCheck(env) {
+  const d=dbFor(env,{id:0,email:'scheduler'});
+  const probe=await d.get("SELECT id FROM manager_checks WHERE state='pending' AND requested>=? ORDER BY requested LIMIT 1",d.at-900);
+  if(!probe)return;
+  const claim=await d.s("UPDATE manager_checks SET state='running' WHERE id=? AND state='pending'",probe.id).run();
+  if(!claim.meta.changes)return;
+  let state='invalid reply';
+  try {
+    const reply=await infer(d,0,'manager',instructions,{
+      today:date(d.today),employee:0,language:'en',roles:[],facts:[],tasks:[],recent:[],
+      currentTurn:0,employeeMessage:'Hey',lookups:[],round:0,finalRound:false,
+    },schema);
+    if(typeof reply?.reply==='string' && reply.reply.trim() && reply.proposal?.kind==='none'
+      && Array.isArray(reply.queries) && !reply.queries.length)state='passed';
+  } catch(e) {
+    state=e?.status===429?'limit reached':mode(env,0)==='off'?'offline':'request failed';
+  }
+  await d.s("UPDATE manager_checks SET state=? WHERE id=? AND state='running'",state,probe.id).run();
+}
+
 const evidenceSQL=`SELECT t.id,t.at,t.channel,t.prompt,t.answer,t.state,t.evidence,t.attachment IS NOT NULL photo,
   a.id action,a.kind,a.summary,a.state decision,a.owner_only,a.expires,a.auto_candidate
   FROM manager_turns t LEFT JOIN manager_actions a ON a.turn=t.id`;
@@ -74,7 +96,7 @@ export async function history(d) {
 async function promptContext(d,t) {
   const [facts,turns,tasks]=await Promise.all([
     d.rows('SELECT id,scope,name,value FROM manager_memory WHERE scope IN (0,?) AND retired IS NULL ORDER BY id DESC LIMIT 32',d.admin),
-    d.rows(evidenceSQL+" WHERE t.admin=? AND t.state!='cleared' AND t.id<? AND t.at>? ORDER BY t.id DESC LIMIT 12",d.admin,t.id,d.at-7*DAY),
+    d.rows(evidenceSQL+" WHERE t.admin=? AND t.state='done' AND t.id<? AND t.at>? ORDER BY t.id DESC LIMIT 12",d.admin,t.id,d.at-7*DAY),
     d.rows('SELECT id,title,due FROM manager_tasks WHERE assigned=? AND closed IS NULL ORDER BY due LIMIT 6',d.admin)
   ]);
   return {today:date(d.today),localTime:new Date((d.at+25200)*1000).toISOString().slice(11,16),
