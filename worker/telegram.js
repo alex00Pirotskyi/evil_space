@@ -10,6 +10,7 @@ import {
   visitTimestampForServiceDay,
 } from './booking_rules.js';
 import { resolvePricing } from './pricing.js';
+import { telegramManager, telegramDecision } from './office_ai_telegram.js';
 import { stockChat } from './office_bot.js';
 const SESSION_COOKIE = '__Host-evil_admin_session';
 const BOT_USERNAME = 'CoworkingEvilAdminBot';
@@ -605,7 +606,7 @@ export async function notifyAdminsPurchase(env, title) {
   );
 }
 
-export async function handleTelegramWebhook(request, env) {
+export async function handleTelegramWebhook(request, env, ctx) {
   if (!telegramConfigured(env) || !env.TELEGRAM_WEBHOOK_SECRET) {
     return jsonError('Telegram is not configured.', 503);
   }
@@ -620,8 +621,8 @@ export async function handleTelegramWebhook(request, env) {
   try {
     if (update.callback_query) {
       await handleCallback(env, update.callback_query);
-    } else if (update.message?.text || update.message?.photo) {
-      await handleMessage(env, update.message);
+    } else if (update.message?.text || update.message?.photo || update.message?.document) {
+      await handleMessage(env, update.message, ctx);
     }
   } catch (error) {
     console.error('Telegram update failed', safeError(error));
@@ -629,11 +630,11 @@ export async function handleTelegramWebhook(request, env) {
   return json({ ok: true });
 }
 
-async function handleMessage(env, message) {
+async function handleMessage(env, message, ctx) {
   const user = message.from;
   const chatId = message.chat?.id;
   const text = typeof message.text === 'string' ? message.text.trim() : '';
-  if (!user?.id || !chatId || (!text && !message.photo) || Number(user.id)!==Number(chatId)) return;
+  if (!user?.id || !chatId || (!text && !message.photo && !message.document) || Number(user.id)!==Number(chatId)) return;
 
   const command = parseCommand(text);
   if (command?.name === 'start') {
@@ -655,6 +656,10 @@ async function handleMessage(env, message) {
   const admin = await linkedAdmin(env, user.id);
   if (admin) {
     if (await stockChat(env,admin,message,command,sendText,telegramApi)) return;
+    if (['ai','history','memory'].includes(command?.name) || (!command && !await adminState(env,user.id))) {
+      if(command?.name==='ai')await clearAdminState(env,user.id);
+      return telegramManager(env,admin,message,command,ctx);
+    }
     if (!text)return;
     if(!admin.office_roles.split(',').includes('desk')&&!['start','menu','settings','language','lang','cancel'].includes(command?.name))return;
     if (command) {
@@ -783,6 +788,11 @@ async function handleCallback(env, callback) {
     const lang = normalizeLanguage(admin.language);
 
     if (Number(userId)!==Number(chatId))return;
+    if (data.startsWith('ai:')) {
+      await answerCallback(env,callback.id);
+      if (callback.message.chat.type==='private' && admin.telegram_chat_id===chatId) return telegramDecision(env,admin,data);
+      return;
+    }
     if (data.startsWith('stock:')) {
       await answerCallback(env,callback.id);
       return stockChat(env,admin,{text:'/stock',chat:{id:chatId}},{name:'stock',args:data.slice(6)},sendText,telegramApi);
@@ -1603,6 +1613,19 @@ async function setCustomerLanguage(env, telegramUserId, language) {
     .run();
 }
 
+export async function managerBooking(d,p) {
+  d.need('desk');
+  const admin={email:d.actor};
+  const status={accept:'accepted',decline:'declined',cancel:'cancelled'}[p.decision];
+  if (status==='accepted') await acceptBooking(d.env,p.booking,admin);
+  else if (status==='declined') await declineBooking(d.env,p.booking,admin);
+  else if (status==='cancelled') await cancelBookingRecord(d.env,await bookingById(d.env,p.booking),d.actor);
+  else throw new OperationError('Invalid decision.',400);
+  try { await notifyBookingOutcome(d.env,p.booking,status); }
+  catch { return status+' · check notification'; }
+  return status;
+}
+
 export async function acceptBooking(env, bookingId, admin = {email: 'automatic'}) {
   const now = nowSeconds();
   const existing = await bookingById(env, bookingId);
@@ -2011,7 +2034,7 @@ async function todaySummary(env) {
 async function linkedAdmin(env, telegramUserId) {
   return env.evil_space
     .prepare(`
-      SELECT a.id, a.email, a.office_roles, l.telegram_user_id, l.telegram_chat_id,
+      SELECT a.id, a.email, a.office_roles, l.linked_at, l.telegram_user_id, l.telegram_chat_id,
              l.telegram_username, l.booking_notifications, l.purchase_notifications,
              l.language
       FROM admin_telegram_links l

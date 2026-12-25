@@ -1,0 +1,115 @@
+import { check, date, now, oneOf, str } from './office_common.js';
+
+// Prices in billionths of a US dollar per token. Pin the SKU to its price table.
+// Reserve the entire supported context and maximum output BEFORE any network I/O.
+// Unknown outcomes retain their reservation. Never silently retry a charged call.
+export const MODEL = 'gpt-5.4-mini-2026-03-17';
+export const LIMIT = 100_000_000_000;
+const INPUT = 750, CACHED = 75, OUTPUT = 4500, CONTEXT = 400000;
+export const mode = (env,admin) => !env.OPENAI_API_KEY?.trim() || env.MANAGER_MODE === 'off' ||
+  (admin!=null && env.MANAGER_PILOT?.trim() && !env.MANAGER_PILOT.split(',').map(v=>v.trim()).includes(String(admin)))
+  ? 'off' : (['read','review','auto'].includes(env.MANAGER_MODE) ? env.MANAGER_MODE : 'review');
+
+export async function allowance(d) {
+  const month = date(d.at).slice(0,7);
+  const usage = await d.get('SELECT nanos,calls,held FROM manager_budget WHERE month=?',month) ||
+    {nanos:0,calls:0,held:0};
+  const alert = usage.nanos >= 0.9*LIMIT ? 90 : usage.nanos >= 0.75*LIMIT ? 75 : 0;
+  return { month, ...usage, limit: LIMIT, alert, mode: mode(d.env,d.admin) };
+}
+
+export const obj = properties => ({type:'object', properties, additionalProperties:false, required:Object.keys(properties)});
+export const arr = items => ({type:'array',items});
+export const choice = (...values) => ({type:'string',enum:values});
+export const string = {type:'string'}, integer = {type:'integer'}, real = {type:'number'}, flag = {type:'boolean'};
+export async function digest(s) {
+  const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
+}
+
+export async function infer(d, turn, purpose, instructions, data, schema, photo = null) {
+  check(mode(d.env,d.admin) !== 'off','Manager offline. Use manual tools.',503);
+  const at = now(), month=date(at).slice(0,7), key=crypto.randomUUID();
+  const max = photo ? 5200 : 3000;
+  const reserved = CONTEXT * INPUT + max * OUTPUT;
+  const content=[{type:'input_text',text:JSON.stringify(data)}];
+  if(photo) content.push({type:'input_image',image_url:photo,detail:'high'});
+  const body=JSON.stringify({
+    model:MODEL,store:false,service_tier:'default',max_output_tokens:max,reasoning:{effort:'none'},
+    instructions,input:[{role:'user', content}],
+    text:{format:{type:'json_schema',name:purpose,strict:true,schema}},
+  });
+  const claim=await d.s(`INSERT INTO manager_usage(id,turn,admin,month,at,purpose,model,nanos,status)
+    SELECT ?,?,?,?,?,?,?,?,'reserved'
+    WHERE coalesce((SELECT nanos FROM manager_budget WHERE month=?),0) + ? <= ?
+    AND (SELECT count(*) FROM manager_usage WHERE admin=? AND at>?) < 30`,
+    key,turn,d.admin,month,at,purpose,MODEL,reserved,month,reserved,LIMIT,d.admin,at-60).run();
+  check(claim.meta.changes,'Monthly AI budget or request limit reached. Manual tools are available.',429);
+  let response, packet;
+  const started=Date.now();
+  try {
+    response=await fetch('https://api.openai.com/v1/responses',{
+      method:'POST',headers:{Authorization:'Bearer '+d.env.OPENAI_API_KEY.trim(),'Content-Type':'application/json'},
+      body,signal:AbortSignal.timeout(24500),
+    });
+    packet=await response.json();
+  } catch {
+    // A request timeout may have occurred after generation.
+  }
+  const usage=packet?.usage;
+  const measured=Number.isSafeInteger(usage?.input_tokens)&&usage.input_tokens>0&&
+    Number.isSafeInteger(usage?.output_tokens)&&usage.output_tokens>=0;
+  const rejected=[400,401,403,404,422,429].includes(response?.status)&&!!packet?.error;
+  const cached=usage?.input_tokens_details?.cached_tokens;
+  const cacheHits=measured&&Number.isSafeInteger(cached)&&cached>=0&&cached<=usage.input_tokens?cached:0;
+  const cost=measured ? (usage.input_tokens-cacheHits)*INPUT + cacheHits*CACHED + usage.output_tokens*OUTPUT
+    : rejected ? 0 : reserved;
+  await d.s(`UPDATE manager_usage SET nanos=?,input=?,output=?,cached=?,elapsed=?,status=? WHERE id=?`,
+    cost,measured?usage.input_tokens:null,measured?usage.output_tokens:null,
+    cacheHits,Date.now()-started,
+    measured?'metered':rejected?'rejected':'unknown',key).run();
+  check(response?.ok && packet?.status==='completed' && measured,
+    'OpenAI unavailable or incomplete ('+(response?.status || 'timeout')+'). Check Manager history before retrying.',503);
+  const text=packet.output?.flatMap(item=>item.content||[]).find(i=>i.type==='output_text')?.text;
+  try { return JSON.parse(text); }
+  catch { check(false,'Could not interpret the response. Please clarify.',422); }
+}
+
+export async function attachment(d, value) {
+  if(!value) return null;
+  const content=str(value,900000,true);
+  check(/^data:image\/(jpeg|png);base64,[a-zA-Z0-9+/]+=*$/.test(content),'Use JPEG or PNG');
+  const bytes=atob(content.split(',')[1]);
+  check(bytes.length>8 && (content.startsWith('data:image/jpeg;') ? bytes.startsWith('\xff\xd8\xff') :
+    bytes.startsWith('\x89PNG\r\n\x1a\n')),'Invalid receipt image');
+  const hash=await digest(content);
+  if(!await d.get('SELECT 1 FROM manager_files WHERE hash=?',hash)){
+    const bucket=d.env.MANAGER_RECEIPTS, key=bucket?'private/manager/'+hash:null;
+    if(bucket) await bucket.put(key,content);
+    await d.s('INSERT OR IGNORE INTO manager_files VALUES(?,?,?,?)',hash,key?null:content,key,d.at).run();
+  }
+  return hash;
+}
+export async function loadImage(d,hash) {
+  if(!hash) return null;
+  const row=await d.get('SELECT * FROM manager_files WHERE hash=?',hash);
+  const value=row?.data || (row?.object_key && await (await d.env.MANAGER_RECEIPTS?.get(row.object_key))?.text());
+  check(value && await digest(value)===hash,'Upload this receipt again.',409);
+  return value;
+}
+
+// Bind every queued operation to the approved account, not a username or a model-supplied ID.
+export async function verify(d) {
+  const session=d.session;
+  const row=await d.get(`SELECT a.email,a.status,a.must_change_password,a.office_roles,
+    l.telegram_user_id uid,l.telegram_chat_id chat,l.linked_at,s.owner_until,s.expires_at
+    FROM admins a LEFT JOIN admin_telegram_links l ON a.id=l.admin_id
+    LEFT JOIN admin_sessions s ON s.admin_id=a.id AND s.id=? WHERE a.id=?`,
+    session.session_id??-1,d.admin);
+  check(row?.status==='approved'&&!row.must_change_password&&row.email===d.actor&&
+    row.office_roles===session.office_roles,'Account changed. Sign in again.',403);
+  if(session.session_id) check(row.expires_at>now()&&(!d.owner||row.owner_until>now()),'Session expired.',403);
+  else check(row.uid && row.chat===row.uid && row.uid===session.telegram_user_id &&
+    row.linked_at===session.linked_at,'Telegram account disconnected.',403);
+}
+export const language = v => oneOf(v || 'en',['en','ru','vi']);

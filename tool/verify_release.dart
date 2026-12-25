@@ -18,6 +18,7 @@ void main(List<String> args) {
     'office-logo.svg',
     'office.js',
     'office_inventory.js',
+    'office_manager.js',
     'office_products.js',
     'office.css',
     'manifest.json',

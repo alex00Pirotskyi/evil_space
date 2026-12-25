@@ -2,6 +2,8 @@
 
 Open `/admin` with an approved username. A preset login must change its password first. Russian is the default. Use the language button for English. The existing Flutter menu editor, promos, account registration and Telegram pairing are available through More at `/admin?classic=1`.
 
+**Chat** opens the [Evil Manager](ai-manager.md). Use the same conversation in a linked private Telegram chat. Choose **Reports** in Chat or **Financial reports** in More for the staff view. Manual operations remain available while Chat is offline.
+
 ## Main sections
 
 - **Today** shows bookings, arrivals and orders waiting for payment.
@@ -19,7 +21,7 @@ Open `/admin` with an approved username. A preset login must change its password
 
 The picker shows approved staff who have finished setting up their password, have stock or buyer access, and have linked a private Telegram chat with purchase notifications enabled. They can connect under **More → Menu editor, promos, Telegram**. Manual sends work independently of scheduled reminders. If a delivery is unconfirmed, check with that person before sending again.
 
-Purchases appear under **More → Stock records and tools → Records**. Void an incorrect purchase there. To correct a quantity without charging for it, save a physical count in Stock records and tools. Later purchases, usage and waste adjust the count. Recipe estimates affect costing and variance reports only.
+Purchases appear under **More → Stock records and tools → Records**. Void an incorrect manual purchase there. For a Manager bill, ask Chat to correct its number so the entire purchase and payment are handled together. To correct a quantity without charging for it, save a physical count in Stock records and tools. Later purchases, usage and waste adjust the count. Recipe estimates affect costing and variance reports only.
 
 Quick purchases use the default supplier when available and have no receipt photo. The owner sees them in the missing-receipt count. Price warnings, duplicate checks and owner review still apply. The existing Telegram reminder also reads zero balances. The separate purchase plan stays under More.
 
@@ -34,7 +36,7 @@ Quick purchases use the default supplier when available and have no receipt phot
 
 ## Owner
 
-Open **More → Profit and reports** or **More → Contact check** and enter the existing Worker secret `SUPER_ADMIN_PASSWORD`. Owner access applies to this authenticated session for 15 minutes. Use **Lock** before handing over a shared tablet. The password is checked on the server. Missing configuration leaves access locked. Contact exports, device details, financial reports, approval, configuration, audit and profile links require this elevation. No spreadsheet account or external spreadsheet service is used.
+Open **More → Profit and reports** or **More → Contact check** and enter the existing Worker secret `SUPER_ADMIN_PASSWORD`. Owner access applies to this authenticated session for 15 minutes. Use **Lock** before handing over a shared tablet. The password is checked on the server. Missing configuration leaves access locked. Every signed-in, approved employee can read financial reports. Contact exports, device details, financial edits and exports, owner approvals, configuration, audit and profile links require this elevation. No spreadsheet account or external spreadsheet service is used.
 
 Use **More** to limit the starting desk and stock roles assigned to approved staff. Buyer and reports are opt-in notification roles. The reports role sends a pointer only and cannot unlock protected data. Notifications are disabled by default. The configured clock runs every five minutes with Vietnam business dates. Weekday shopping, count reminders and daily results default to 08:00, 22:45 and 23:00. Monday and first-of-month results default to 09:00 for the preceding period. Confirmed send failures retry with a bounded backoff. Uncertain sends remain flagged for review.
 

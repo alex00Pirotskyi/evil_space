@@ -35,7 +35,13 @@ jobs:
           node --check web/office.js
           node --check web/office_inventory.js
           node --check tool/verify_client_coverage.mjs
-          node --test test/office_test.mjs
+          node --check web/office_manager.js
+          node --test test/office_test.mjs test/manager_test.mjs
+
+      - name: Test signed-in manager in desktop and phone browsers
+        run: |
+          npm install --prefix "$RUNNER_TEMP/evil-browser" --no-audit --no-fund --save-exact playwright-core@1.58.2
+          CHROME_PATH="$(command -v google-chrome || command -v chromium)" NODE_PATH="$RUNNER_TEMP/evil-browser/node_modules" node test/manager_browser.cjs
 
       - name: Verify legacy coworking database migration
         run: python3 tool/coworking_catalog_migration_test.py

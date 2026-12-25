@@ -1,0 +1,374 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fixture } from './office_fixture.mjs';
+import { day,date,DAY,now } from '../worker/office_common.js';
+import { context } from '../worker/office_ai.js';
+import { query,metrics } from '../worker/office_ai_metrics.js';
+import { infer,LIMIT,MODEL } from '../worker/office_ai_api.js';
+import { runManager } from '../worker/office_ai_telegram.js';
+
+const today=date(day());
+const pic='data:image/jpeg;base64,'+Buffer.from([255,216,255,225,44,55,66,77,88,99,255,217]).toString('base64');
+const milk={label:'Milk',category:'stock',item:1,pack:950,packs:3,unit:'ml',unitPrice:45000,amount:135000};
+const bill={vendor:'Moonmilk',invoice:'R-208',bought:today,paid:today,received:today,tender:'cash',currency:'VND',
+  delivery:0,discount:0,fee:0,total:135000,lines:[milk]};
+const plan=(proposal={kind:'none'},reply='Review',queries=[])=>({reply,queries,proposal,sourceTurn:0});
+const read=(metric,search='',group='none')=>({metric,search,group,from:today,to:today,offset:0});
+const scan=(b=bill)=>({kind:'receipt',clear:true,issues:[],bill:b});
+const posting=(b=bill)=>plan({kind:'purchase',bill:b});
+function setup(t) {
+  const f=fixture(), {env,db,call}=f;
+  const out=[],bodies=[],responses=[],work=[];
+  env.OPENAI_API_KEY='fixture';env.MANAGER_MODE='auto';
+  env.TELEGRAM_BOT_TOKEN='local-fixture-telegram-bot';env.TELEGRAM_WEBHOOK_SECRET='fixture';
+  f.ctx.waitUntil=p=>work.push(p);
+  db.exec('INSERT INTO admin_telegram_links(admin_id,telegram_user_id,telegram_chat_id,linked_at,updated_at) VALUES(1,123,123,1,1)');
+  const mock=t.mock.method(globalThis,'fetch',async(url,init)=>{
+    if(url.startsWith('https://api.telegram.org/file/'))return new Response(Buffer.from(pic.split(',')[1],'base64'));
+    if(url.startsWith('https://api.telegram.org/bot')){
+      const p=JSON.parse(init.body);
+      if(url.endsWith('/sendMessage')) out.push(p);
+      return Response.json({ok:true,result:{message_id:33,chat:{id:p.chat_id},file_path:'photos/fixture.jpg'}});
+    }
+    assert.equal(url,'https://api.openai.com/v1/responses');
+    const p=JSON.parse(init.body);
+    bodies.push(p);
+    const response=responses.shift();
+    if(typeof response==='function')return response();
+    return Response.json({status:'completed',usage:{input_tokens:1000,output_tokens:100},output:[
+      {type:'message',content:[{type:'output_text',text:JSON.stringify(response)}]}]});
+  });
+  let seq=0;
+  const post=async(p,...more)=>{
+    responses.push(p,...more);
+    const r=await call('manager-message',{text:'Please log this purchase',request:String(++seq),image:p.kind==='receipt'?pic:''});
+    return r.turns.at(-1);
+  };
+  const decide=async(a,accept=true)=>call('manager-decision',{id:a.action,accept});
+  const save=async(p)=>{
+    const a=await post(plan(p));
+    assert.equal(a.decision,'pending',a.answer);await decide(a);return a;
+  };
+  const send=async(m,other={})=>{
+    const r=await f.request('/api/telegram/webhook',m.callback_query?m:{message:{
+      from:{id:123},chat:{id:123,type:'private'},message_id:++seq,...m}},
+      {'X-Telegram-Bot-Api-Secret-Token':'fixture',...other});
+    await Promise.all(work.splice(0));
+    return r;
+  };
+  const d=context(env,db.prepare('SELECT a.*,s.id session_id,s.owner_until FROM admins a JOIN admin_sessions s ON a.id=s.admin_id').get());
+  const first=(sql,...p)=>db.prepare(sql).get(...p);
+  return {...f,post,decide,save,send,responses,bodies,out,d,mock,first};
+}
+
+test('private read access, drilldowns, cross-site rejection and no key fallback',async t=>{
+  const {call,request,env,bodies}=setup(t);
+  assert.equal((await request('manager',{}, {Cookie:''})).status,401);
+  assert.equal((await request('manager-message',{}, {Origin:'https://other.invalid'})).status,403);
+  assert.equal((await request('finance')).status,403);
+  assert.equal((await call('staff-finance')).profit,0);
+  assert.equal((await request('expense',{amount:123})).status,403);
+  delete env.OPENAI_API_KEY;
+  assert.equal((await call('manager')).budget.mode,'off');
+  assert.equal((await request('manager-message',{text:'Hello',request:'rq'})).status,503);
+  assert.equal(bodies.length,0);
+});
+test('all query families use the actual schema and preserve true zero versus missing costs',async t=>{
+  const {d,db,post,bodies,call}=setup(t);
+  for(const metric of metrics) assert.ok(await query(d,read(metric,metric==='people'?'Guest':'')),metric);
+  for(const [metric,g] of [['sales','hour'],['events','kind'],['purchases','vendor'],['sales','day']])await query(d,read(metric,'',g));
+  await assert.rejects(query(d,read('sales','','invalid')),/grouping/);
+  db.prepare("INSERT INTO visits(name,amount,kind,payment_method,created_at,created_by_email) VALUES('test',125000,'day','cash',?,'test')").run(now());
+  const a=await post(plan(undefined,'',[read('finance')]),plan(undefined,'Net collected 125,000 ₫.'));
+  assert.equal(a.answer,'Net collected 125,000 ₫.');
+  assert.equal(a.evidence[0].data.netCollected,125000);
+  assert.equal(a.evidence[0].data.missingFixed.length,4);
+  assert.equal((await call('manager')).budget.nanos,2400000);
+  assert.equal(bodies[0].store,false);
+  assert.equal(bodies[1].model,MODEL);
+  assert.equal(bodies[0].text.format.strict,true);
+  assert.match(bodies[1].input[0].content[0].text,/125000/);
+});
+test('verified photo saves once, receipt appears in existing stock records, manual count and correction',async t=>{
+  const {post,call,first,save,db}=setup(t);
+  await call('counts',{lines:[{item:1,qty:2}]});
+  const a=await post(scan(),posting(),scan());
+  assert.equal(a.decision,'saved',a.answer);
+  assert.equal((await call('receipt',{id:'ai:'+a.action})).image,pic);
+  assert.equal((await call('staff-finance')).cashChange,-135000);
+  assert.equal(first('select on_hand from stock_on_hand where item=1').on_hand,5);
+  const b=await post(scan(),posting());
+  assert.match(b.answer,/already posted/);
+  assert.equal(first('select count(*) n from manager_bills').n,1);
+  assert.throws(()=>db.exec('UPDATE stock_receipts SET void_at=1'),/unified/);
+  const action=await call('manager-message',{text:'Please log this purchase',request:'1',image:pic});
+  assert.equal(action.turns.length,2);
+  assert.equal(action.budget.calls,3);
+  // Rejected duplicate is short-circuited before both model calls.
+  await call('manager-clear',{confirm:true});
+});
+test('uncertain OCR and prior manual entries cannot move stock or cash before review',async t=>{
+  const {post,first,call,decide,unlock,request}=setup(t);
+  await call('inventory-save',{nonce:'p',lines:[{item:1,change:3,before:0,amount:135000}]});
+  const a=await post({...scan(),clear:false},posting());
+  assert.equal(a.decision,'pending',a.answer);assert.equal(a.owner_only,1);
+  assert.equal((await request('manager-decision',{id:a.action,accept:true})).status,403);
+  assert.equal(first('SELECT count(*) n FROM stock_receipts').n,1);
+  await decide(a,false);await unlock();
+  assert.equal((await call('finance')).purchases,135000);
+});
+test('typed mixed bill, personal outlay, delayed reimbursement and single reversal',async t=>{
+  const {post,first,call,save,unlock,decide}=setup(t);
+  const b={...bill,tender:'personal',total:170000,delivery:10000,lines:[milk,
+    {category:'service',item:0,label:'Taxi',amount:25000}]};
+  const a=await post(posting(b));
+  assert.equal(a.decision,'pending',a.answer);
+  assert.equal((await call('staff-finance')).cashChange,0);
+  await decide(a);await decide(a);
+  let f=await call('staff-finance');
+  assert.equal(f.purchases,145000);assert.equal(f.cashChange,0);assert.equal(f.other,25000);assert.equal(f.profit,-35000);
+  const payment=await post(plan({kind:'reimburse',bill:a.action,method:'qr'}));
+  await unlock();await decide(payment);
+  f=await call('finance');
+  assert.equal(f.cashChange,-170000);assert.equal(f.profit,-35000);
+  await save({kind:'void_bill',bill:a.action,reason:'incorrect entry'});
+  assert.equal((await call('finance')).cashChange,0);
+  assert.equal(first('select on_hand from stock_on_hand where item=1').on_hand,0);
+});
+test('yesterday paid, today received and no extra cash movement',async t=>{
+  const {post,call,decide}=setup(t);
+  const past=date(day()-DAY);
+  const a=await post(posting({...bill,bought:past,paid:past}));
+  await decide(a);
+  assert.equal((await call('staff-finance',{start:past})).cashChange,-135000);
+  assert.equal((await call('staff-finance')).cashChange,0);
+});
+test('mismatched pack and totals ask for correction without ledger entries',async t=>{
+  const {post,first}=setup(t);
+  for(const wrong of [{total:135001},{lines:[{...milk,pack:1000}]},{fee:1}]){
+    const a=await post(posting({...bill,...wrong}),{reply:'Can you confirm the line?'});
+    assert.equal(a.decision,null);assert.match(a.answer,/confirm/);
+  }
+  assert.equal(first('SELECT count(*) n FROM manager_bills').n,0);
+});
+test('private Telegram and web share conversation, tools, one request id and one memory',async t=>{
+  const {call,send,out,responses,bodies,first}=setup(t);
+  responses.push(plan({kind:'remember',scope:'me',name:'Answers',value:'Russian'},'Запомнить?'));
+  const msg={text:'Отвечай мне по-русски',message_id:17};
+  assert.equal((await send(msg)).status,200);
+  assert.equal(out.length,1);
+  const cb=out[0].reply_markup.inline_keyboard[0][0].callback_data;
+  await send(msg);assert.equal(out.length,1);
+  const a=(await call('manager')).turns[0];
+  assert.equal(a.channel,'telegram');
+  await send({callback_query:{id:'cb',from:{id:123},message:{chat:{id:123,type:'private'}},data:cb}});
+  assert.equal((await call('manager')).memory[0].value,'Russian');
+  responses.push(plan(undefined,'Конечно!'));
+  await call('manager-message',{request:'1',text:'How will you answer?'});
+  assert.match(bodies[1].input[0].content[0].text,/Russian/);
+  assert.equal(first('select count(*) n from manager_memory').n,1);
+  assert.equal((await call('manager')).budget.nanos,2400000);
+});
+test('Telegram image upload, mismatched private accounts and invalid webhook secrets',async t=>{
+  const {send,out,responses,bodies,call}=setup(t);
+  assert.equal((await send({text:'no'},{'X-Telegram-Bot-Api-Secret-Token':'bad'})).status,403);
+  await send({text:'test',chat:{id:-123,type:'group'}});
+  assert.equal(bodies.length,0);
+  responses.push(scan(),posting(),scan());
+  await send({photo:[{file_id:'milk',file_size:123}],caption:'Bought milk'});
+  assert.equal(bodies[0].input[0].content[1].image_url,pic);
+  assert.match(out[0].text,/135,000/);
+  assert.equal((await call('staff-finance')).purchases,135000);
+});
+test('model cannot commit after disconnect, access revocation or across logins',async t=>{
+  const {send,db,out,responses,call}=setup(t);
+  responses.push(()=>{
+    db.exec('DELETE FROM admin_telegram_links');
+    return Response.json({status:'completed',usage:{input_tokens:1,output_tokens:10},
+      output:[{content:[{type:'output_text',text:JSON.stringify(posting())}]}]});
+  });
+  await send({text:'save purchase'});assert.equal(out.length,0);
+  assert.equal((await call('manager')).turns[0].state,'error');
+  assert.equal((await call('staff-finance')).purchases,0);
+  db.exec("INSERT INTO admins(email,password_hash,password_salt,status,created_at) VALUES('two','a','b','approved',1); UPDATE admin_sessions SET admin_id=2");
+  assert.equal((await call('manager')).turns.length,0);
+});
+test('shared $100 cap is reserved atomically, timeouts stay charged and month rolls over',async t=>{
+  const {d,db,first,bodies,responses}=setup(t);
+  responses.push(()=>{throw Error('network');});
+  await assert.rejects(infer(d,1,'manager','test',{},{}),/unavailable/);
+  const held=first('SELECT * FROM manager_usage');
+  assert.equal(held.status,'unknown');assert.ok(held.nanos>300000000);
+  db.prepare('UPDATE manager_usage SET nanos=?').run(LIMIT-held.nanos);
+  responses.push(plan());
+  const results=await Promise.allSettled([1,2].map(i=>infer({...d,admin:i},2,'manager','',{},{})));
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.ok(first('select sum(nanos) n from manager_usage').n<=LIMIT);
+  db.exec("UPDATE manager_usage SET month='2000-01'; UPDATE manager_budget SET month='2000-01'");
+  responses.push(plan());
+  await infer(d,3,'manager','test',{},{});
+  assert.equal(bodies.length,3);
+});
+test('shift close creates a discrepancy task, resolves it, and preserves report versions',async t=>{
+  const {save,first,post,decide,call,d}=setup(t);
+  await save({kind:'open_shift',opening:500000});
+  const a=await post(posting());await decide(a);
+  await save({kind:'close_shift',removed:0,counted:315000,extraCashCosts:0});
+  assert.equal(first('SELECT difference FROM manager_closings').difference,-50000);
+  const task=(await call('manager')).tasks[0];assert.match(task.title,/50,000/);
+  await save({kind:'resolve',task:task.id,resolution:'Found under drawer'});
+  assert.equal((await call('manager')).tasks.length,0);
+  assert.equal((await query(d,read('snapshots'))).data.length,1);
+});
+test('saved custom events, separated venues and opt-in Telegram watches run once',async t=>{
+  const {save,env,out,d,db}=setup(t);
+  await save({kind:'log',venue:'ignored',topic:'downtime',subject:'coffee machine',detail:'test',day:today,unit:'min',value:24});
+  assert.equal((await query(d,read('events','','kind'))).data[0].total,24);
+  assert.equal((await query({...d,env:{...env,MANAGER_VENUE:'two'}},read('events'))).data.length,0);
+  await save({kind:'watch',title:'Downtime',query:read('events','','kind'),cadence:'daily',
+    days:1,time:'00:00',field:'total',condition:'above',threshold:20,telegram:true});
+  await runManager(env);await runManager(env);assert.equal(out.length,1);assert.match(out[0].text,/24/);
+  assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
+});
+test('staff stock tasks, counts, use, waste and pass operations go through existing handlers',async t=>{
+  const {save,first,call,db}=setup(t);
+  await save({kind:'count',item:1,qty:3});
+  await save({kind:'use',item:1,qty:1});
+  await save({kind:'waste',item:1,qty:1,reason:'spill'});
+  assert.equal(first('SELECT on_hand FROM stock_on_hand WHERE item=1').on_hand,1);
+  const c=await call('client-save',{name:'Test Guest'});
+  await save({kind:'pass',client:c.id,plan:'coworking-day',method:'cash',member:0,item:0,unit:0});
+  await save({kind:'benefit',client:c.id,product:'latte:m'});
+  await save({kind:'checkout',client:c.id});
+  assert.equal(first('SELECT count(*) n FROM manager_departures').n,1);
+  assert.equal((await call('staff-finance')).free,1);
+});
+test('a memory edit, expiry, forgotten memory and account boundaries',async t=>{
+  const {save,db,call,post,request}=setup(t);
+  await save({kind:'remember',scope:'me',name:'language',value:'English'});
+  await save({kind:'remember',scope:'me',name:'language',value:'Vietnamese'});
+  const hist=await call('manager');
+  assert.equal(hist.memory.length,1);assert.equal(hist.memory[0].value,'Vietnamese');
+  await call('manager-forget',{id:hist.memory[0].id});
+  const a=await post(plan({kind:'assign',staff:1,title:'Handover',due:today+' 20:30'}));
+  db.exec('UPDATE manager_actions SET expires=1');
+  assert.equal((await request('manager-decision',{id:a.action,accept:true})).status,409);
+  assert.equal((await call('manager')).memory.length,0);
+});
+
+test('a second conflicting image read and a question about a photo cannot auto-post',async t=>{
+  const {post,call,bodies,decide,first,responses}=setup(t);
+  const a=await post(scan(),posting(),scan({...bill,invoice:'R-209'}));
+  assert.equal(a.decision,'pending');
+  assert.equal(bodies[2].text.format.name,'verify_receipt');
+  assert.ok(!bodies[2].input[0].content[0].text.includes('R-208'));
+  assert.equal((await call('staff-finance')).purchases,0);
+  await decide(a,false);
+  responses.push(scan(),posting());
+  const b=await call('manager-message',{image:pic,request:'question',text:'Is this the right price?'});
+  assert.equal(b.turns.at(-1).decision,'pending');
+  assert.equal(first('SELECT count(*) n FROM manager_bills').n,0);
+});
+
+test('web confirms a Telegram draft and a repeated callback or history request never reposts',async t=>{
+  const {call,send,env,responses,first,decide,out,bodies,d}=setup(t);
+  delete env.MANAGER_MODE;
+  assert.equal((await call('manager')).budget.mode,'review');
+  responses.push(scan(),posting());
+  const msg={photo:[{file_id:'sample',file_size:128}],message_id:7,caption:'I bought this'};
+  await send(msg);
+  const a=(await call('manager')).turns.at(-1);
+  assert.equal(a.decision,'pending');
+  assert.equal((await call('staff-finance')).purchases,0);
+  const cb=out.at(-1).reply_markup.inline_keyboard[0][0].callback_data;
+  await decide(a);
+  await send({callback_query:{id:'old',from:{id:123},message:{chat:{id:123,type:'private'}},data:cb}});
+  await send(msg);
+  await send({text:'/history #'+a.action});
+  assert.match(out.at(-1).text,/saved/);
+  assert.equal(first('SELECT count(*) n FROM manager_bills').n,1);
+  assert.equal((await call('staff-finance')).purchases,135000);
+  assert.equal(bodies.length,2);
+  assert.equal((await query(d,read('budget'))).data.byChannel[0].completed,1);
+});
+
+test('a staff member can confirm a web draft in the private bot and inspect or forget its memory',async t=>{
+  const {save,call,send,out,post,bodies,first}=setup(t);
+  const a=await post(plan({kind:'remember',scope:'me',name:'format',value:'Concise English'}));
+  await send({text:'/history'});
+  const cb=out.at(-1).reply_markup.inline_keyboard[0][0].callback_data;
+  await send({callback_query:{id:'apply',from:{id:123},message:{chat:{id:123,type:'private'}},data:cb}});
+  assert.equal((await call('manager')).turns.at(-1).decision,'saved');
+  await send({text:'/memory'});
+  assert.match(out.at(-1).text,/Concise English/);
+  await call('manager-forget',{id:first('SELECT id FROM manager_memory WHERE retired IS NULL').id});
+  await post(plan(undefined,'Good morning.'));
+  assert.doesNotMatch(bodies.at(-1).input[0].content[0].text,/Concise English/);
+  await send({text:'/history #999'});
+  assert.doesNotMatch(out.at(-1).text,/Concise English/);
+});
+
+test('unsupported amounts require live lookup and repeated unsupported claims are withheld',async t=>{
+  const {post,bodies}=setup(t);
+  const a=await post(plan(undefined,'I see 987,654 ₫'),plan(undefined,'',[read('finance')]),plan(undefined,'0 ₫ net'));
+  assert.match(bodies[1].input[0].content[0].text,/amountError/);
+  assert.equal(a.answer,'0 ₫ net');
+  const b=await post(plan(undefined,'1,234,567 VND'),plan(undefined,'1,234,567 VND'));
+  assert.equal(b.state,'error');
+  assert.doesNotMatch(b.answer,/234/);
+});
+
+test('pilot selection, read-only mode and rate changes apply to both channels',async t=>{
+  const {env,call,send,out,bodies,post,request}=setup(t);
+  env.MANAGER_PILOT='2,31';
+  assert.equal((await call('manager')).budget.mode,'off');
+  assert.equal((await request('manager-message',{text:'Hi',request:'abc'})).status,503);
+  await send({text:'Hello'});
+  assert.match(out.at(-1).text,/offline|недоступен/);
+  assert.equal(bodies.length,0);
+  env.MANAGER_PILOT='2, 1';
+  env.MANAGER_MODE='read';
+  const a=await post(posting());
+  assert.equal(a.decision,null);
+  assert.equal((await call('staff-finance')).purchases,0);
+});
+
+test('classifying a legacy cost does not double it and new fixed costs link the actual expense',async t=>{
+  const {db,first,unlock,save,call}=setup(t);
+  await unlock();
+  db.prepare("INSERT INTO office_expenses(day,at,actor,title,amount,kind,paid) VALUES(?,?,'test','Lease',3000000,'fixed',1)").run(day(),now());
+  const old=first("SELECT id FROM office_expenses WHERE title='Lease'").id;
+  const p={kind:'fixed_cost',day:today,name:'rent',title:'Lease',amount:3000000,paid:true,notApplicable:false,existingExpense:old};
+  await save(p);
+  assert.equal(first('SELECT count(*) n FROM office_expenses').n,1);
+  assert.equal((await call('staff-finance')).missingFixed.length,3);
+  await save({...p,existingExpense:0,title:'Internet bill',name:'internet',amount:500000});
+  assert.equal(first("SELECT e.amount FROM manager_costs c JOIN office_expenses e ON c.expense=e.id WHERE c.name='internet'").amount,500000);
+  await save({...p,existingExpense:0,name:'wages',amount:0,notApplicable:true,paid:false});
+  assert.equal((await call('staff-finance')).missingFixed.length,1);
+  assert.equal((await call('staff-finance')).cashChange,-3500000);
+});
+
+test('custom timed observations recompute duration and sales compare matching local cutoffs',async t=>{
+  const {d,db,save,first}=setup(t);
+  const past=date(day()-DAY);
+  await save({kind:'log',venue:'ignored',topic:'downtime',subject:'espresso',detail:'cleaning',day:past,
+    start:past+' 10:10',end:past+' 10:37',value:580,unit:'min'});
+  assert.equal(first('SELECT value FROM manager_events').value,27);
+  for(const hour of [8,20])db.prepare("INSERT INTO visits(name,amount,kind,payment_method,created_at,created_by_email) VALUES('guest',100000,'day','cash',?,'test')").run(day()-DAY+hour*3600);
+  const r=await query({...d,at:day()+10*3600},{...read('sales_to_now','','day'),from:past,to:past});
+  assert.equal(r.localCutoff,'10:00:00');
+  assert.equal(r.data[0].netVnd,100000);
+});
+
+test('a selected pilot runs the auto-save checks without charging the drawer',async t=>{
+  const {post,call,env,d}=setup(t);
+  env.MANAGER_PILOT='1';
+  env.MANAGER_MODE='review';
+  const a=await post(scan(),posting(),scan());
+  assert.equal(a.auto_candidate,1);
+  assert.equal(a.decision,'pending');
+  assert.equal((await call('staff-finance')).cashChange,0);
+  const activity=(await query(d,read('activity'))).data[0];
+  assert.equal(activity.candidates,1);assert.equal(activity.posted,0);
+});
