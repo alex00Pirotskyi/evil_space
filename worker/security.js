@@ -15,19 +15,21 @@ export async function securityGate(request, env) {
     url.pathname === '/api/admin/register'
   ) {
     const body = await readJsonClone(request);
-    const email = normalizeEmail(body?.email);
-    if (!validEmail(email)) return null;
+    const login = url.pathname.endsWith('/login');
+    const identifier = normalizeEmail(login ? body?.login ?? body?.email : body?.email);
+    if (!validEmail(identifier) && !(login && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(identifier))) return null;
     limiter = env.AUTH_RATE_LIMITER;
-    scope = url.pathname.endsWith('/login') ? 'admin-login' : 'admin-register';
-    identity = email;
+    scope = login ? 'admin-login' : 'admin-register';
+    identity = identifier;
   } else if (
     url.pathname === '/api/admin/admins/preset' ||
+    url.pathname === '/api/admin/office/invite' ||
     url.pathname === '/api/admin/password/change'
   ) {
     const session = cookieValue(request, SESSION_COOKIE);
     if (!session) return null;
     limiter = env.AUTH_RATE_LIMITER;
-    scope = url.pathname.endsWith('/preset')
+    scope = url.pathname.endsWith('/preset') || url.pathname.endsWith('/invite')
       ? 'admin-create-preset'
       : 'admin-password-change';
     identity = session;

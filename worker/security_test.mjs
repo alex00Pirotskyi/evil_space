@@ -138,6 +138,12 @@ test('preset admin creation is rate limited per session', async () => {
   assert.equal(response?.status, 429);
   assert.match(auth.calls[0].key, /^admin-create-preset:[a-f0-9]{64}$/);
   assert.equal(auth.calls[0].key.includes('admin-session-token'), false);
+  const invited=await securityGate(
+    request('/api/admin/office/invite',{login:'Shift'},{Cookie:'__Host-evil_admin_session=admin-session-token'}),
+    {AUTH_RATE_LIMITER:auth},
+  );
+  assert.equal(invited.status,429);
+  assert.equal(auth.calls[1].key,auth.calls[0].key);
 });
 
 test('forced password changes are rate limited per session', async () => {
@@ -185,4 +191,14 @@ test('wrangler points production at the security wrapper and binds both limiters
   assert.match(config, /name = "PUBLIC_BOOKING_RATE_LIMITER"/);
   assert.match(config, /limit = 8/);
   assert.match(config, /limit = 6/);
+});
+
+test('short staff logins use the same rate limiter across capitalization and login fields',async()=>{
+  const auth=limiter(false);
+  for(const input of [{login:' Shift.A '},{email:'shift.a'}]){
+    const response=await securityGate(request('/api/admin/login',input),{AUTH_RATE_LIMITER:auth});
+    assert.equal(response.status,429);
+  }
+  assert.equal(auth.calls[0].key,auth.calls[1].key);
+  assert.match(auth.calls[0].key,/^admin-login:[a-f0-9]{64}$/);
 });

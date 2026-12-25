@@ -1,5 +1,6 @@
 import {check,id,str,result,now,DAY,date} from './office_common.js';
 import {allowance,choice,digest,infer,integer,language,mode,obj,string,validateImage,verify} from './office_ai_api.js';
+import {redactPasswords} from './office_invite.js';
 import {voice} from './office_ai_voice.js';
 import {external,research,researchGuide,withCitations} from './office_ai_research.js';
 
@@ -87,7 +88,7 @@ async function think(d,t,lang){
       AND at>? ORDER BY id DESC LIMIT 14`,d.admin,t.id,d.at-7*DAY)
   ]);
   const data={clock:local(d.at),timezone:'Asia/Ho_Chi_Minh',language:lang,notes,
-    recent:history.reverse().map(h=>({question:h.prompt.slice(0,800),answer:h.answer?.slice(0,1100),decision:h.decision})),
+    recent:history.reverse().map(h=>({question:redactPasswords(h.prompt).slice(0,800),answer:redactPasswords(h.answer)?.slice(0,1100),decision:h.decision})),
     message:t.prompt};
   const o=await infer(d,-t.id,'personal',system,data,schema,t.image);
   await privateAccess(d);
@@ -113,7 +114,7 @@ async function think(d,t,lang){
 export async function personalMessage(d,b){
   await privateAccess(d);
   check(mode(d.env,d.admin)!=='off','Chat is offline.',503);
-  const channel=web(d)?'web':'telegram',request=str(b.request,96,true),prompt=str(b.text,4000);
+  const channel=web(d)?'web':'telegram',request=str(b.request,96,true),prompt=redactPasswords(str(b.text,4000));
   const image=validateImage(b.image);
   check(image||prompt,'Enter a message or attach a photo.');
   const hash=await digest(JSON.stringify([prompt,image]));

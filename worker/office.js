@@ -3,11 +3,13 @@ import { sanitizeDeviceProfile } from './customer_account.js';
 import { dbFor, check, fail, json, str, id, oneOf, config, now } from './office_common.js';
 import { people } from './office_people.js';
 import { inventory } from './office_inventory.js';
+import { invitationAccess, issueInvitation } from './office_onboarding.js';
 import { manager } from './office_ai.js';
 import { reports } from './office_reports.js';
 
 async function body(request, path) {
-  const max = ['manager-message','manager-personal-message'].includes(path) ? 940000 : path === 'receive' ? 490000 : 65536;
+  const max = ['login','password/change','invite'].includes(path) ? 16384 :
+    ['manager-message','manager-personal-message'].includes(path) ? 940000 : path === 'receive' ? 490000 : 65536;
   check(Number(request.headers.get('content-length') || 0) <= max, 'Upload too large', 413);
   const text = await request.text();
   check(text.length <= max, 'Upload too large', 413);
@@ -45,6 +47,9 @@ export async function officeDispatch(request, env, next) {
         .run();
       return json({ ok: true });
     }
+    if (request.method==='POST' && (path==='login'||path==='password/change')) {
+      return await invitationAccess(request, env, path, await body(request.clone(),path), next);
+    }
     if (publicPaths.includes(path)) return await next();
     const session = await authenticatedAdmin(request, env);
     check(session, 'Sign in required.', 401);
@@ -61,6 +66,7 @@ export async function officeDispatch(request, env, next) {
         d.need('desk');
         return json({ ok: true, ...(await people(d, 'client-save', { ...b, id: id(b.id) })) });
       }
+      if (action === 'invite') return await issueInvitation(d, session, b);
       if (action === 'manager' || action.startsWith('manager-')) {
         return json({ok:true,...await manager({...d,session},action,b)});
       }

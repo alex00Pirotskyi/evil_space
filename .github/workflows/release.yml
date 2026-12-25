@@ -28,6 +28,7 @@ on:
       - 'migrations/0034_manager.sql'
       - 'migrations/0035_personal.sql'
       - 'migrations/0036_manager_transport.sql'
+      - 'migrations/0037_admin_invitations.sql'
       - 'tool/build_seo.mjs'
       - 'worker/seo_pages.js'
       - 'worker/casso_webhook.js'
@@ -168,6 +169,14 @@ jobs:
               jq -er 'if type != "array" then error("Invalid secret metadata") else
                 [.[] | select(.name == "OPENAI_API_KEY" and .type == "secret_text")] | length end'
           }
+          if git log -1 --format=%B | grep -Fxq 'Verify-Worker-Invite=true'; then
+            if node "$WRANGLER_CLI_PATH" secret list --name evil-space --format json |
+              jq -e 'any(.[]; .name == "SUPER_ADMIN_PASSWORD" and .type == "secret_text")' >/dev/null; then
+              echo 'Owner password binding present.'
+            else
+              echo '::warning::Could not confirm owner password binding. Check SUPER_ADMIN_PASSWORD.'
+            fi
+          fi
           count="$(binding_count)"
           if [ "$count" = 1 ] && [ "$ROTATE" != true ]; then
             echo 'Manager key already configured on the production Worker.'
@@ -222,6 +231,8 @@ jobs:
           verify_admin_asset office_manager.js /tmp/evil-manager.js
           verify_admin_asset office.css /tmp/evil-office.css
           grep -Fq 'manager-message' /tmp/evil-manager.js
+          grep -Fq "api('invite'" /tmp/evil-manager.js
+          test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/invite)" = 401
           grep -Fq '/personal' /tmp/evil-manager.js
           if grep -Eq 'office_inventory.js|[?]classic=1|mgr-quick|mgr-side' /tmp/evil-office.js /tmp/evil-manager.js; then exit 1; fi
           curl -fsS --max-time 20 'https://evils.space/admin?classic=1' -o /tmp/evil-bookmark.html
@@ -274,7 +285,7 @@ jobs:
         run: node tool/living_home_browser_test.cjs
 
       - name: Confirm synthetic manager replies from the deployed Worker
-        if: github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, 'Verify-Worker-Chat=true') || contains(github.event.head_commit.message, 'Verify-Worker-Sales=true'))
+        if: github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, 'Verify-Worker-Chat=true') || contains(github.event.head_commit.message, 'Verify-Worker-Sales=true') || contains(github.event.head_commit.message, 'Verify-Worker-Invite=true'))
         timeout-minutes: 10
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -285,6 +296,8 @@ jobs:
           probe="$GITHUB_RUN_ID"
           if git log -1 --format=%B | grep -Fxq 'Verify-Worker-Sales=true'; then
             probe="sales-$GITHUB_RUN_ID"
+          elif git log -1 --format=%B | grep -Fxq 'Verify-Worker-Invite=true'; then
+            probe="invite-$GITHUB_RUN_ID"
           fi
           check_sql() {
             node "$WRANGLER_CLI_PATH" d1 execute evil-space --remote --command "$1" --json
@@ -295,7 +308,9 @@ jobs:
             case "$state" in
               passed)
                 echo 'Deployed Worker returned a valid OpenAI manager reply.'
-                if [[ "$probe" == sales-* ]]; then
+                if [[ "$probe" == invite-* ]]; then
+                  echo 'OpenAI selected the correct invitation form and login. No account was created.'
+                elif [[ "$probe" == sales-* ]]; then
                   echo 'Russian itemized sales, follow-up, English social turns and topic change passed.'
                   check_sql "SELECT elapsed FROM manager_usage WHERE admin=0 AND turn=0 AND purpose='dialogue' AND at>=(SELECT requested FROM manager_checks WHERE id='$probe') ORDER BY at,rowid" |
                     jq -ec '.[0].results | map(.elapsed) | select(length==8 and all(type=="number")) | {model_call_ms:.}'
