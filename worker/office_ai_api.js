@@ -65,20 +65,20 @@ function conversation(data,photo) {
   return input;
 }
 
-export async function infer(d, turn, purpose, instructions, data, schema, photo = null) {
+// All response formats share the same credential, budget, metering and timeout safeguards.
+async function requestModel(d,turn,purpose,instructions,input,format,photo=false) {
   check(mode(d.env,d.admin) !== 'off','Manager offline. Please try again later.',503);
   const at = now(), month=date(at).slice(0,7), key=crypto.randomUUID();
   const research=purpose==='public_search';
   const max = research ? 1800 : photo ? 5200 : 3000;
   const reserved = CONTEXT * INPUT + max * OUTPUT + (research ? SEARCH : 0);
-  const input=conversation(data,photo);
   const body=JSON.stringify({
     model:MODEL,store:false,service_tier:'default',max_output_tokens:max,reasoning:{effort:research?'low':'none'},
     instructions,input,
     ...(research ? {
       tools:[{type:'web_search',external_web_access:true,search_context_size:'low'}],
       max_tool_calls:1,tool_choice:'required',include:['web_search_call.action.sources'],
-    } : {text:{format:{type:'json_schema',name:purpose,strict:true,schema}}}),
+    } : format),
   });
   // Validate the request locally before reserving any of the monthly budget.
   let request;
@@ -124,8 +124,20 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
   const reason=failure || (!response?.ok ? 'HTTP '+response?.status : !measured ? 'missing usage' : 'incomplete');
   check(response?.ok && packet?.status==='completed' && measured,
     'OpenAI unavailable ('+reason+'). Check Manager history before retrying.',503);
-  const message=packet.output?.flatMap(item=>item.content||[]).find(i=>i.type==='output_text');
-  if(research){
+  return {output:packet.output||[],searches};
+}
+
+export async function chatCompletion(d,turn,instructions,input,tools) {
+  const format=tools.length?{tools,tool_choice:'auto',parallel_tool_calls:false}:{};
+  const {output}=await requestModel(d,turn,'dialogue',instructions,input,format);
+  return output;
+}
+
+export async function infer(d, turn, purpose, instructions, data, schema, photo = null) {
+  const format={text:{format:{type:'json_schema',name:purpose,strict:true,schema}}};
+  const {output,searches}=await requestModel(d,turn,purpose,instructions,conversation(data,photo),format,!!photo);
+  const message=output.flatMap(item=>item.content||[]).find(i=>i.type==='output_text');
+  if(purpose==='public_search'){
     check(searches.some(s=>s.status==='completed')&&message?.text,'No live results. Please try again.',503);
     return {...message,consulted:searches.filter(s=>s.status==='completed').flatMap(s=>s.action?.sources||[])};
   }

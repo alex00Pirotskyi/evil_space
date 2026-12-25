@@ -23,6 +23,9 @@ const {chromium}=require('playwright-core');
         assert.equal(request.redirect,'manual');
         const r=await request.json();
         await holdResponse;
+        if(r.tools?.[0]?.type==='function')return Response.json({status:'completed',usage:{input_tokens:130,output_tokens:90},
+          output:[{type:'function_call',name:'prepare_change',call_id:'browser',
+            arguments:JSON.stringify({reply:'Example <b>response</b>',proposal:{kind:'remember',name:'Style',scope:'me',value:'Short'},sourceTurn:0})}]});
         if(r.tools)return Response.json({status:'completed',usage:{input_tokens:990,output_tokens:90},
           output:[{type:'web_search_call',status:'completed'}, {content:[{type:'output_text',text:'Forecast',annotations:[
             {type:'url_citation',url:'https://example.com/weather'}]}]}]});

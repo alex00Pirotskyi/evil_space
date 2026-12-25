@@ -296,9 +296,9 @@ jobs:
               passed)
                 echo 'Deployed Worker returned a valid OpenAI manager reply.'
                 if [[ "$probe" == sales-* ]]; then
-                  echo 'Russian itemized sales and follow-up passed.'
-                  check_sql "SELECT elapsed FROM manager_usage WHERE admin=0 AND turn=0 AND purpose='sales_answer' AND at>=(SELECT requested FROM manager_checks WHERE id='$probe') ORDER BY at" |
-                    jq -ec '.[0].results | map(.elapsed) | select(length==2 and all(type=="number")) | {model_call_ms:.}'
+                  echo 'Russian itemized sales, follow-up, English social turns and topic change passed.'
+                  check_sql "SELECT elapsed FROM manager_usage WHERE admin=0 AND turn=0 AND purpose='dialogue' AND at>=(SELECT requested FROM manager_checks WHERE id='$probe') ORDER BY at,rowid" |
+                    jq -ec '.[0].results | map(.elapsed) | select(length==8 and all(type=="number")) | {model_call_ms:.}'
                 fi
                 exit 0 ;;
               pending|running) sleep 20 ;;
