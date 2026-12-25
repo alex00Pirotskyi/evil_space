@@ -127,6 +127,9 @@ jobs:
           test -f "$cli"
           echo "WRANGLER_CLI_PATH=$cli" >> "$GITHUB_ENV"
 
+      - name: Check manager requests in the pinned Worker runtime
+        run: node test/worker_transport.mjs
+
       - name: Test Worker against local D1 with an old web build
         run: |
           mkdir -p build/web

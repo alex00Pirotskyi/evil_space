@@ -3,6 +3,7 @@ import { telegramCitations } from './office_ai_research.js';
 import { context, enqueue, runTurn, actionText, evidenceText } from './office_ai.js';
 import { check, now, result, DAY, date, weekDay, dbFor } from './office_common.js';
 import { decide } from './office_ai_actions.js';
+import { providerRequest } from './office_transport.js';
 import { telegramRequest } from './telegram_request.js';
 import { verify, mode, allowance } from './office_ai_api.js';
 import { query } from './office_ai_metrics.js';
@@ -19,8 +20,7 @@ async function getPhoto(env,message) {
   const r=await telegramRequest(env,'getFile',{file_id:image.file_id});
   const path=r.result?.file_path;
   check(/^(photos|documents)\/[A-Za-z0-9_-]+\.(jpe?g|png)$/i.test(path),'Invalid Telegram image');
-  const file=await fetch('https://api.telegram.org/file/bot'+env.TELEGRAM_BOT_TOKEN+'/'+path,
-    {redirect:'error',signal:AbortSignal.timeout(6000)});
+  const file=await fetch(providerRequest('https://api.telegram.org/file/bot'+env.TELEGRAM_BOT_TOKEN+'/'+path,6000));
   check(file.ok,'Could not read image');
   const bytes=new Uint8Array(await file.arrayBuffer());
   check(bytes.length<=660000,'Send a smaller image.');

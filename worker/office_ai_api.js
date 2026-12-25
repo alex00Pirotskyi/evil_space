@@ -1,4 +1,5 @@
 import { check, date, now, oneOf, str } from './office_common.js';
+import { providerRequest } from './office_transport.js';
 
 // Prices in billionths of a US dollar per token. Pin the SKU to its price table.
 // Reserve the entire supported context and maximum output BEFORE any network I/O.
@@ -56,22 +57,31 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
       max_tool_calls:1,tool_choice:'required',include:['web_search_call.action.sources'],
     } : {text:{format:{type:'json_schema',name:purpose,strict:true,schema}}}),
   });
+  // Validate the request locally before reserving any of the monthly budget.
+  let request;
+  try {
+    request=providerRequest('https://api.openai.com/v1/responses',24500,{
+      method:'POST',headers:{Authorization:'Bearer '+openAIKey(d.env),'Content-Type':'application/json'},body,
+    });
+  } catch {
+    check(false,'Could not prepare the OpenAI request. Nothing was sent.',503);
+  }
   const claim=await d.s(`INSERT INTO manager_usage(id,turn,admin,month,at,purpose,model,nanos,status)
     SELECT ?,?,?,?,?,?,?,?,'reserved'
     WHERE coalesce((SELECT nanos FROM manager_budget WHERE month=?),0) + ? <= ?
     AND (SELECT count(*) FROM manager_usage WHERE admin=? AND at>?) < 30`,
     key,turn,d.admin,month,at,purpose,MODEL,reserved,month,reserved,LIMIT,d.admin,at-60).run();
   check(claim.meta.changes,'Monthly AI budget or request limit reached.',429);
-  let response, packet;
+  let response, packet, failure;
   const started=Date.now();
   try {
-    response=await fetch('https://api.openai.com/v1/responses',{
-      method:'POST',headers:{Authorization:'Bearer '+openAIKey(d.env),'Content-Type':'application/json'},
-      body,redirect:'error',signal:AbortSignal.timeout(24500),
-    });
-    packet=await response.json();
-  } catch {
-    // A request timeout may have occurred after generation.
+    response=await fetch(request);
+    if(response.status>=300 && response.status<400) failure='redirect blocked';
+    else packet=await response.json();
+  } catch (error) {
+    // Do not log the exception, URL or body. A dispatched request may be billable.
+    failure=request.signal.aborted || error?.name==='TimeoutError' ? 'timeout' :
+      error?.name==='SyntaxError' ? 'invalid response' : 'network';
   }
   const usage=packet?.usage;
   const measured=Number.isSafeInteger(usage?.input_tokens)&&usage.input_tokens>0&&
@@ -88,8 +98,9 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
     cost,measured?usage.input_tokens:null,measured?usage.output_tokens:null,
     cacheHits,Date.now()-started,
     measured?'metered':rejected?'rejected':'unknown',key).run();
+  const reason=failure || (!response?.ok ? 'HTTP '+response?.status : !measured ? 'missing usage' : 'incomplete');
   check(response?.ok && packet?.status==='completed' && measured,
-    'OpenAI unavailable or incomplete ('+(response?.status || 'timeout')+'). Check Manager history before retrying.',503);
+    'OpenAI unavailable ('+reason+'). Check Manager history before retrying.',503);
   const message=packet.output?.flatMap(item=>item.content||[]).find(i=>i.type==='output_text');
   if(research){
     check(searches.some(s=>s.status==='completed')&&message?.text,'No live results. Please try again.',503);
