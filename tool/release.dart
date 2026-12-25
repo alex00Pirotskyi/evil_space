@@ -218,9 +218,17 @@ String workerReadiness(String json) {
       if (entry is Map && entry['type'] == 'secret_text' && entry['name'] is String)
         entry['name'] as String,
   };
-  final ai = names.contains('OPENAI_API_KEY');
+  const key = 'OPENAI_API_KEY';
+  final candidates = names.where((name) => name.trim() == key).length;
+  final ai = names.contains(key)
+      ? 'present'
+      : switch (candidates) {
+          0 => 'missing',
+          1 => 'present (surrounding whitespace)',
+          _ => 'ambiguous',
+        };
   final bot = names.containsAll({'TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET'});
-  return 'Worker secret bindings | OpenAI ${ai ? "present" : "missing"}'
+  return 'Worker secret bindings | OpenAI $ai'
       ' | Telegram ${bot ? "present" : "incomplete"}';
 }
 

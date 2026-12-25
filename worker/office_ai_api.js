@@ -6,7 +6,19 @@ import { check, date, now, oneOf, str } from './office_common.js';
 export const MODEL = 'gpt-5.4-mini-2026-03-17';
 export const LIMIT = 100_000_000_000;
 const INPUT = 750, CACHED = 75, OUTPUT = 4500, CONTEXT = 400000;
-export const mode = (env,admin) => !env.OPENAI_API_KEY?.trim() || env.MANAGER_MODE === 'off' ||
+// Dashboard pastes can include spaces in the binding name. An explicit binding
+// (even blank) always wins. Only read a unique, case-sensitive match.
+function openAIKey(env) {
+  const key = 'OPENAI_API_KEY';
+  const read = name => typeof env[name] === 'string' ? env[name].trim() : '';
+  if (Object.hasOwn(env, key)) return read(key);
+  const matches = Object.keys(env).filter(name => name.trim() === key);
+  if (matches.length !== 1) return '';
+  const value = read(matches[0]);
+  return value.startsWith('sk-') ? value : '';
+}
+
+export const mode = (env,admin) => env.MANAGER_MODE === 'off' || !openAIKey(env) ||
   (admin!=null && env.MANAGER_PILOT?.trim() && !env.MANAGER_PILOT.split(',').map(v=>v.trim()).includes(String(admin)))
   ? 'off' : (['read','review','auto'].includes(env.MANAGER_MODE) ? env.MANAGER_MODE : 'review');
 
@@ -49,7 +61,7 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
   const started=Date.now();
   try {
     response=await fetch('https://api.openai.com/v1/responses',{
-      method:'POST',headers:{Authorization:'Bearer '+d.env.OPENAI_API_KEY.trim(),'Content-Type':'application/json'},
+      method:'POST',headers:{Authorization:'Bearer '+openAIKey(d.env),'Content-Type':'application/json'},
       body,signal:AbortSignal.timeout(24500),
     });
     packet=await response.json();
