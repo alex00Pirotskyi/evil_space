@@ -372,3 +372,41 @@ test('a selected pilot runs the auto-save checks without charging the drawer',as
   const activity=(await query(d,read('activity'))).data[0];
   assert.equal(activity.candidates,1);assert.equal(activity.posted,0);
 });
+
+test('a uniquely padded OpenAI binding works in web and Telegram, exact name wins and off still wins',async t=>{
+  const {env,post,send,out,responses,mock,call}=setup(t);
+  delete env.OPENAI_API_KEY;
+  delete env.MANAGER_MODE;
+  env['    OPENAI_API_KEY']=' sk-test-fixture ';
+  env.OPENAI_API_KEY_BACKUP='do-not-use';
+  assert.equal((await call('manager')).budget.mode,'review');
+  const reply=await post(plan(undefined,'Ready'));
+  assert.equal(reply.answer,'Ready');
+  assert.equal(mock.mock.calls[0].arguments[1].headers.Authorization,'Bearer sk-test-fixture');
+  responses.push(plan(undefined,'Hello'));
+  await send({text:'Hello'});
+  assert.equal(out.at(-1).text,'Hello');
+  env.OPENAI_API_KEY='fixture';
+  await post(plan(undefined,'OK'));
+  assert.equal(mock.mock.calls.at(-1).arguments[1].headers.Authorization,'Bearer fixture');
+  env.OPENAI_API_KEY=' ';
+  assert.equal((await call('manager')).budget.mode,'off');
+  delete env.OPENAI_API_KEY;
+  env.MANAGER_MODE='off';
+  assert.equal((await call('manager')).budget.mode,'off');
+  assert.doesNotMatch(JSON.stringify(await call('manager')),/sk-test-fixture/);
+});
+
+test('multiple padded names, unrelated values and lookalike names leave chat offline',async t=>{
+  const {env,call,request,bodies}=setup(t);
+  delete env.OPENAI_API_KEY;
+  env['  OPENAI_API_KEY']='sk-test-first';
+  env['OPENAI_API_KEY ']='sk-test-second';
+  assert.equal((await call('manager')).budget.mode,'off');
+  delete env['  OPENAI_API_KEY'];
+  env['OPENAI_API_KEY ']='unrelated';
+  env.openai_api_key='sk-test-other';
+  env.OPENAI_API_KEY_OLD='sk-test-old';
+  assert.equal((await request('manager-message',{text:'Hello',request:'hello'})).status,503);
+  assert.equal(bodies.length,0);
+});
