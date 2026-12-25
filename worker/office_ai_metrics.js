@@ -1,4 +1,5 @@
 import { check, date, day, DAY, monthEnd, number, range, str } from './office_common.js';
+import { soldItems } from './office_ai_sales.js';
 import { finance } from './office_reports.js';
 import { costs, units, menuVariants } from './office_inventory.js';
 import { config } from './office_common.js';
@@ -90,7 +91,7 @@ export async function query(d,q) {
   const rows=(sql,...args)=>d.rows(sql+' LIMIT ? OFFSET ?',...args,limit+1,offset);
   const page=a=>a.slice(offset,offset+limit+1);
   const group=q.group||'none';
-  const info={metric:q.metric,from:date(start),to:date(end-DAY),asOf:d.at,zone:'Asia/Ho_Chi_Minh'};
+  const info={metric:q.metric,group,offset,from:date(start),to:date(end-DAY),asOf:d.at,zone:'Asia/Ho_Chi_Minh'};
   let data;
   switch(q.metric){
     case 'finance': {
@@ -102,6 +103,13 @@ export async function query(d,q) {
     case 'sales_to_now': {
       const cutoff=q.metric==='sales_to_now'?d.at-d.today+1:DAY;
       if(cutoff!==DAY) info.localCutoff=new Date((d.at+25200)*1000).toISOString().slice(11,19);
+      if(group==='item'){
+        const report=await soldItems(d,start,end,cutoff,like,limit,offset);
+        data=report.data;
+        info.periodTotals=report.periodTotals;
+        if(term)info.filter=term;
+        break;
+      }
       data=await rows(`WITH movement AS (
         SELECT at,method,actor,amount,'payment' kind FROM office_sales
         UNION ALL SELECT at,method,actor,-amount,'refund' FROM office_refunds)
@@ -118,7 +126,9 @@ export async function query(d,q) {
         WHERE status='pending' AND deleted_at IS NULL AND expires_at>unixepoch()
         AND lower(order_code||' '||item_name) LIKE ? ORDER BY created_at DESC,id DESC`,like);break;
     case 'orders':
-      data=await rows(`SELECT source,at,title,amount,method,actor FROM office_sales
+      data=await rows(`SELECT source,at,title,amount,method,actor,
+        (SELECT group_concat(item_name||' × '||quantity,' · ') FROM menu_order_items
+          WHERE substr(s.source,1,1)='o' AND order_id=cast(substr(s.source,2) AS INTEGER)) items FROM office_sales s
         WHERE at>=? AND at<? AND lower(title||' '||source) LIKE ? ORDER BY at DESC,source`,start,end,like);
       break;
     case 'product': data=await products(d,start,end,term,offset);break;

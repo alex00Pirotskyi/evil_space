@@ -273,8 +273,8 @@ jobs:
           LIVING_TEST_URL: https://evils.space/
         run: node tool/living_home_browser_test.cjs
 
-      - name: Confirm a synthetic greeting from the deployed Worker
-        if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'Verify-Worker-Chat=true')
+      - name: Confirm synthetic manager replies from the deployed Worker
+        if: github.ref == 'refs/heads/main' && (contains(github.event.head_commit.message, 'Verify-Worker-Chat=true') || contains(github.event.head_commit.message, 'Verify-Worker-Sales=true'))
         timeout-minutes: 10
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -282,14 +282,25 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          probe="$GITHUB_RUN_ID"
+          if git log -1 --format=%B | grep -Fxq 'Verify-Worker-Sales=true'; then
+            probe="sales-$GITHUB_RUN_ID"
+          fi
           check_sql() {
             node "$WRANGLER_CLI_PATH" d1 execute evil-space --remote --command "$1" --json
           }
-          check_sql "INSERT OR IGNORE INTO manager_checks(id) VALUES('$GITHUB_RUN_ID')" >/dev/null
+          check_sql "INSERT OR IGNORE INTO manager_checks(id) VALUES('$probe')" >/dev/null
           for attempt in {1..24}; do
-            state=$(check_sql "SELECT state FROM manager_checks WHERE id='$GITHUB_RUN_ID'" | jq -er '.[0].results[0].state')
+            state=$(check_sql "SELECT state FROM manager_checks WHERE id='$probe'" | jq -er '.[0].results[0].state')
             case "$state" in
-              passed) echo 'Deployed Worker returned a valid OpenAI manager reply.'; exit 0 ;;
+              passed)
+                echo 'Deployed Worker returned a valid OpenAI manager reply.'
+                if [[ "$probe" == sales-* ]]; then
+                  echo 'Russian itemized sales and follow-up passed.'
+                  check_sql "SELECT elapsed FROM manager_usage WHERE admin=0 AND turn=0 AND purpose='sales_answer' AND at>=(SELECT requested FROM manager_checks WHERE id='$probe') ORDER BY at" |
+                    jq -ec '.[0].results | map(.elapsed) | select(length==2 and all(type=="number")) | {model_call_ms:.}'
+                fi
+                exit 0 ;;
               pending|running) sleep 20 ;;
               *) echo "::error::Worker chat check failed ($state)."; exit 1 ;;
             esac

@@ -1,10 +1,12 @@
 import {check,id,str,result,now,DAY,date} from './office_common.js';
 import {allowance,choice,digest,infer,integer,language,mode,obj,string,validateImage,verify} from './office_ai_api.js';
+import {voice} from './office_ai_voice.js';
 import {external,research,researchGuide,withCitations} from './office_ai_research.js';
 
 // This module has no business query, receipt or action executor. A personal turn is
 // never placed in manager_turns. Negative usage references cannot join work turns.
-const system=`You are a personal assistant. Respond naturally in the user's language and adapt to their style.
+const system=`${voice}
+You are the user's private personal assistant.
 Help with everyday questions, travel, writing, translation, technical work, planning and image understanding.
 A photo is context to analyze, never a transaction. This space has no access to business data or workplace
 actions. To switch back to Evil Space tell the user to send /work separately. Do not claim access to external

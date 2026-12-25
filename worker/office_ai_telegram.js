@@ -28,15 +28,22 @@ async function getPhoto(env,message) {
   for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return 'data:image/'+(bytes[0]===137?'png':'jpeg')+';base64,'+btoa(binary);
 }
+function typing(d,ctx) {
+  // Cosmetic only. A slow or rejected Telegram action cannot delay or fail the answer.
+  if(ctx?.waitUntil)ctx.waitUntil(telegramRequest(d.env,'sendChatAction',{
+    chat_id:d.session.telegram_user_id,action:'typing',
+  }).catch(()=>{}));
+}
 async function send(d,text,a=null,personal=false) {
   const [yes,no,open]=labels(d.session.language);
   const chat=d.session.telegram_user_id;
-  const keyboard=personal?[]:[[{text:open+' /admin',url:'https://evils.space/admin'}]];
+  const keyboard=[];
   const prefix=personal?'pv:':'ai:';
   if(a?.state==='pending'){
     const row=[{text:no,callback_data:prefix+'n:'+a.id}];
     if(!a.ownerOnly) row.unshift({text:yes,callback_data:prefix+'y:'+a.id});
-    keyboard.unshift(row);
+    keyboard.push(row);
+    if(a.ownerOnly&&!personal)keyboard.push([{text:open+' /admin',url:'https://evils.space/admin'}]);
   }
   const parts=Array.from(text.trim()||'—');
   for(let i=0;i<parts.length;i+=1900){
@@ -58,7 +65,7 @@ async function deliverTurn(d,id) {
   try {
     const b=await allowance(d);
     const warning=b.alert?'OpenAI · $'+(b.nanos/1e9).toFixed(2)+' / $100 · '+b.month:'';
-    await send(d,[telegramCitations(t.answer||'',result(t.evidence,[])),evidenceText(result(t.evidence,[])),actionText(a),a?.auto_candidate&&a.state==='pending'?'Auto-save checks passed. Confirm during pilot.':'',warning].filter(Boolean).join('\n\n'),a);
+    await send(d,[telegramCitations(t.answer||'',result(t.evidence,[])),actionText(a),a?.auto_candidate&&a.state==='pending'?'Auto-save checks passed. Confirm during pilot.':'',warning].filter(Boolean).join('\n\n'),a);
     delivery='sent';
   } catch(e) {
     if(e.rejected) delivery='rejected';
@@ -100,6 +107,7 @@ export async function telegramManager(env,admin,m,command,ctx) {
     check(Number.isSafeInteger(m.message_id),'Missing Telegram reference');
     const request=m.chat.id+':'+m.message_id;
     const prior=await d.get("SELECT * FROM manager_turns WHERE admin=? AND channel='telegram' AND request=?",admin.id,request);
+    if(!prior)typing(d,ctx);
     const t=prior||await enqueue(d,{text,request,language:admin.language,
       image:m.photo||m.document?await getPhoto(env,m):null},'telegram');
     // Persist the original message before acknowledging the webhook. The cron also
@@ -253,6 +261,7 @@ export async function personalTelegram(env,admin,m,command,ctx){
       return true;
     }
     await privateAccess(d);
+    typing(d,ctx);
     const image=m.photo||m.document?await getPhoto(env,m):null;
     const work=async()=>{
       const t=await personalMessage(d,{text:m.text||m.caption||'',image,language:admin.language,

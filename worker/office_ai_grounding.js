@@ -13,6 +13,7 @@ export function supported(text,evidence,question) {
   const allowed=new Set(amounts(question));
   for(const r of evidence)if(!r.error){
     collect(r.data,allowed);
+    if(r.metric==='sales'||r.metric==='sales_to_now')collect(r.periodTotals,allowed);
     if(r.metric==='web'&&r.sources?.length&&evidence.every(x=>x.metric==='web')){
       for(const n of amounts(r.data?.summary))allowed.add(n);
     }

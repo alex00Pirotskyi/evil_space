@@ -10,6 +10,8 @@ const {chromium}=require('playwright-core');
     for(const [width,height,lang] of [[1366,860,'en'],[390,844,'ru'],[320,680,'en']]){
       const {env,request,db}=fixture();
       const checked=[];
+      let releaseResponse;
+      const holdResponse=new Promise(resolve=>{releaseResponse=resolve;});
       env.OPENAI_API_KEY='test-only';
       const page=await browser.newPage({viewport:{width,height},locale:lang});
       const errors=[];
@@ -20,6 +22,7 @@ const {chromium}=require('playwright-core');
         assert.equal(request.url,'https://api.openai.com/v1/responses');
         assert.equal(request.redirect,'manual');
         const r=await request.json();
+        await holdResponse;
         if(r.tools)return Response.json({status:'completed',usage:{input_tokens:990,output_tokens:90},
           output:[{type:'web_search_call',status:'completed'}, {content:[{type:'output_text',text:'Forecast',annotations:[
             {type:'url_citation',url:'https://example.com/weather'}]}]}]});
@@ -55,7 +58,13 @@ const {chromium}=require('playwright-core');
       };
       await page.locator('.mgr-compose textarea').fill('remember my preference');
       await page.click('[data-do=send]');
+      await page.locator('.mgr-sending .mgr-dots').waitFor();
+      assert.match(await page.locator('.mgr-sending .mgr-user').innerText(),/remember my preference/);
+      assert.equal(await page.locator('textarea').inputValue(),'');
+      assert.equal(await page.locator('[data-do=send]').isDisabled(),true);
+      releaseResponse();
       await page.click('.mgr-thread [data-do=approve]');
+      assert.equal(await page.locator('.mgr-sending').count(),0);
       await page.locator('.mgr-thread .mgr-card').filter({hasText:'saved'}).waitFor();
       assert.equal(await page.locator('.mgr-text b').count(),0);
       assert.equal(db.prepare('SELECT value FROM manager_memory').get().value,'Short');
