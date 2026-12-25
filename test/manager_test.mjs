@@ -809,7 +809,9 @@ test('Russian sales questions and short follow-ups use a single fresh read acros
   assert.match(answer.answer,/440 000/);
   assert.equal(bodies.length,4);
   assert.deepEqual(bodies[2].input.at(-1),{role:'user',content:'А что именно?'});
-  assert.match(bodies[2].input[0].content,/sales/);
+  assert.match(bodies[2].input[0].content,/what we sold.*sales/);
+  assert.ok(bodies[2].input[0].content.includes(today));
+  assert.match(bodies[2].instructions,/even when it doesn't name it/);
   assert.ok(!JSON.stringify(bodies[2].input).includes(out[0].text));
   assert.doesNotMatch(JSON.stringify(bodies[2].input),/300 000|300000|440000/);
   assert.equal(answer.evidence[0].periodTotals.netVnd,440000);
@@ -875,9 +877,15 @@ test('production conversation probe accepts only itemized answers, without readi
   assert.equal(bodies[2].input.at(-1).content,'А что именно?');
   assert.deepEqual(bodies.slice(4,7).map(b=>b.input.at(-1).content),['Dude','How are u?','Hey']);
   db.exec("INSERT INTO manager_checks(id) VALUES('sales-two')");
-  responses.push(salesRequest(),ok,salesRequest(),{reply:'Уточни вопрос.'});
+  const social=['Hey there','Doing well','Hi!','To great friends.'].map(reply=>({reply}));
+  responses.push(salesRequest(),ok,salesRequest(),{reply:'Уточни вопрос.'},...social);
   await runManagerCheck(env);
   assert.equal(first("SELECT state FROM manager_checks WHERE id='sales-two'").state,'follow-up missed items');
+  db.exec("INSERT INTO manager_checks(id) VALUES('sales-three')");
+  responses.push(salesRequest(),ok,{reply:'Уточни вопрос.'},salesRequest(),...social.slice(1));
+  await runManagerCheck(env);
+  assert.equal(first("SELECT state FROM manager_checks WHERE id='sales-three'").state,
+    'follow-up no lookup, unexpected tool on topic change 0');
   assert.equal(first('SELECT count(*) n FROM manager_turns').n,0);
   assert.deepEqual(out,[]);
 });
@@ -912,6 +920,7 @@ test('a new English topic after Russian sales is free conversation on both chann
     assert.deepEqual(req.input.at(-1),{role:'user',content:text});
     assert.doesNotMatch(JSON.stringify(req.input),/150 000|150000|₫|дневной|продали|netVnd/);
     assert.doesNotMatch(req.instructions,/periodTotals|netVnd|₫|WHAT sold/);
+    if(index>0)assert.doesNotMatch(JSON.stringify(req.input),/what we sold/);
     assert.equal(bodies.length,before+index+1);
   }
   assert.equal(sql.some(q=>/office_sales|menu_order_items|office_refunds/.test(q)),false);

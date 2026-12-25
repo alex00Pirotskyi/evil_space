@@ -14,17 +14,24 @@ export async function checkSalesConversation(d) {
       {product:'coworking-day',label:'coworking-day',qty:1,unitVnd:150000,paidVnd:150000}]};
   const previous={message:first,answer:'Сегодня две продажи на 300 000 ₫.',day:today,minutesAgo:1,
     reports:[{metric:'sales',from:today,to:today}]};
+  // Run all independent scenarios even if one fails. Store only fixed
+  // diagnostics, never generated text or model-provided arguments.
+  const failures=[];
   for(const [employeeMessage,recent] of [[first,[]],['А что именно?',[previous]]]){
+    const stage=recent.length?'follow-up':'first';
     const ctx={...base,employeeMessage,recent};
     const request=await dialogue(d,0,ctx);
     const q=request.queries?.[0];
-    if(!request.call||request.queries.length!==1||q.metric!=='sales'||q.group!=='item'||
-      (q.from&&q.from!==today)||(q.to&&q.to!==today))return recent.length?'follow-up lookup failed':'item lookup failed';
+    const problem=!request.call?'no lookup':request.queries.length!==1?'extra queries':
+      q.metric!=='sales'?'wrong metric':q.group!=='item'?'wrong grouping':
+      (q.from&&q.from!==today)||(q.to&&q.to!==today)?'wrong period':
+      q.search||q.offset?'filtered report':'';
+    if(problem){failures.push(stage+' '+problem);continue;}
     const answer=await dialogue(d,0,ctx,toolResult(request.call,[report]),[report]);
     const text=answer.reply;
     const items=/латте|latte/iu.test(text) && /дневн|день|дня|коворкинг|дей[ -]?пас|day[ -]?pass|пропуск|абонемент/iu.test(text);
     if(!items||!/[а-яё]/iu.test(text)||/\bnet\b|уточни|narrow the question/iu.test(text)||!supported(text,[report],employeeMessage)){
-      return recent.length?'follow-up missed items':'first reply missed items';
+      failures.push(stage+' missed items');
     }
   }
 
@@ -32,10 +39,10 @@ export async function checkSalesConversation(d) {
   for(const [index,employeeMessage] of ['Dude','How are u?','Hey','Write a toast to friendship in exactly one sentence.'].entries()){
     if(index===2)previous.minutesAgo=53;
     const answer=await dialogue(d,0,{...base,employeeMessage,recent});
-    if(answer.call||answer.proposal?.kind!=='none')return 'unexpected tool on topic change '+index;
+    if(answer.call||answer.proposal?.kind!=='none'){failures.push('unexpected tool on topic change '+index);continue;}
     if(!answer.reply||!/[a-z]/i.test(answer.reply)||/[а-яё₫]|\b(sales?|revenue|VND|latte|refunds?|orders?|cashier|receipts?|day pass)\b/i.test(answer.reply))
-      return 'unexpected reply on topic change '+index;
+      {failures.push('unexpected reply on topic change '+index);continue;}
     recent.push({message:employeeMessage,answer:answer.reply,day:today,minutesAgo:1,reports:[]});
   }
-  return 'passed';
+  return failures.join(', ')||'passed';
 }
