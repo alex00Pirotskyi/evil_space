@@ -2,6 +2,11 @@ name: Production release
 
 on:
   workflow_dispatch:
+    inputs:
+      rotate_manager_key:
+        description: Replace the existing Worker key with the current GitHub secret
+        type: boolean
+        default: false
   # Publish root search metadata, redirects and sitemap changes on main.
   # Other Flutter app releases remain manual.
   push:
@@ -91,7 +96,6 @@ jobs:
         run: |
           node --check web/client_device.js
           node --check web/office.js
-          node --check web/office_inventory.js
           node --check web/office_manager.js
           node --test test/office_test.mjs test/manager_test.mjs
 
@@ -143,6 +147,36 @@ jobs:
           echo "CHROME_PATH=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
       - name: Test signed-in manager with local fixtures
         run: node test/manager_browser.cjs
+      - name: Configure the manager on the production Worker
+        if: github.ref == 'refs/heads/main'
+        id: manager
+        timeout-minutes: 3
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ROTATE: ${{ inputs.rotate_manager_key }}
+        run: |
+          set -euo pipefail
+          binding_count() {
+            node "$WRANGLER_CLI_PATH" secret list --name evil-space --format json |
+              jq -er 'if type != "array" then error("Invalid secret metadata") else
+                [.[] | select(.name == "OPENAI_API_KEY" and .type == "secret_text")] | length end'
+          }
+          count="$(binding_count)"
+          if [ "$count" = 1 ] && [ "$ROTATE" != true ]; then
+            echo 'Manager key already configured on the production Worker.'
+            exit 0
+          fi
+          if [ -z "${OPENAI_API_KEY//[[:space:]]/}" ]; then
+            echo '::error::Missing GitHub Actions secret OPENAI_API_KEY.'
+            exit 1
+          fi
+          printf '%s' "$OPENAI_API_KEY" | node "$WRANGLER_CLI_PATH" secret put OPENAI_API_KEY --name evil-space
+          test "$(binding_count)" = 1
+          echo 'installed=true' >> "$GITHUB_OUTPUT"
+          echo 'Manager key installed and verified on the production Worker.'
+
       - name: Build, test and deploy Flutter app, Worker and SEO pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -179,23 +213,16 @@ jobs:
             return 1
           }
           verify_admin_asset office.js /tmp/evil-office.js
-          grep -Fq 'Contact check' /tmp/evil-office.js
-          grep -Fq 'office_inventory.js' /tmp/evil-office.js
+          grep -Fq 'office_manager.js' /tmp/evil-office.js
           verify_admin_asset office_manager.js /tmp/evil-manager.js
+          verify_admin_asset office.css /tmp/evil-office.css
           grep -Fq 'manager-message' /tmp/evil-manager.js
-          verify_admin_asset office_inventory.js /tmp/evil-inventory.js
-          grep -Fq 'inventory-save' /tmp/evil-inventory.js
-          grep -Fq 'inventory-items' /tmp/evil-inventory.js
-          grep -Fq 'inventory-recipients' /tmp/evil-inventory.js
-          grep -Fq 'inventory-send' /tmp/evil-inventory.js
-          if grep -Fq 't.me/share/url' /tmp/evil-inventory.js; then exit 1; fi
-          verify_admin_asset office_products.js /tmp/evil-products.js
-          grep -Fq 'stockLabel' /tmp/evil-products.js
+          if grep -Eq 'office_inventory.js|[?]classic=1|mgr-quick|mgr-side' /tmp/evil-office.js /tmp/evil-manager.js; then exit 1; fi
+          curl -fsS --max-time 20 'https://evils.space/admin?classic=1' -o /tmp/evil-bookmark.html
+          cmp /tmp/evil-admin.html /tmp/evil-bookmark.html
           for action in inventory-recipients inventory-send manager manager-message manager-decision staff-finance; do
             test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "https://evils.space/api/admin/office/$action")" = 401
           done
-          grep -Fq 'unitPrice' /tmp/evil-inventory.js
-          if grep -Fq 'Create shopping list' /tmp/evil-inventory.js; then exit 1; fi
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/inventory-items)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/coverage)" = 401
           test "$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST https://evils.space/api/admin/office/finance)" = 401
@@ -239,3 +266,42 @@ jobs:
         env:
           LIVING_TEST_URL: https://evils.space/
         run: node tool/living_home_browser_test.cjs
+
+      - name: Prepare the manager response format without credentials
+        if: steps.manager.outputs.installed == 'true'
+        run: |
+          node --input-type=module - <<'JS' > "$RUNNER_TEMP/manager-format.json"
+          import { schema } from './worker/office_ai.js';
+          import { MODEL } from './worker/office_ai_api.js';
+          console.log(JSON.stringify({schema,model:MODEL}));
+          JS
+
+      - name: Check the new key with one synthetic manager response
+        if: steps.manager.outputs.installed == 'true'
+        timeout-minutes: 2
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          node --input-type=module - <<'JS'
+          import {readFileSync} from 'node:fs';
+          const {model,schema}=JSON.parse(readFileSync(process.env.RUNNER_TEMP+'/manager-format.json'));
+          const r=await fetch('https://api.openai.com/v1/responses',{
+            method:'POST',redirect:'error',signal:AbortSignal.timeout(45000),
+            headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.OPENAI_API_KEY.trim()},
+            body:JSON.stringify({model,store:false,service_tier:'default',max_output_tokens:128,reasoning:{effort:'none'},
+              input:'Integration test. Reply with hello, empty queries, proposal kind none, sourceTurn 0.',
+              text:{format:{type:'json_schema',name:'manager',strict:true,schema}}})
+          });
+          const data=await r.json().catch(()=>({}));
+          if(!r.ok || data.status!=='completed'){
+            const code=String(data.error?.code||'incomplete');
+            console.error('::error::OpenAI manager check HTTP '+r.status+' '+(/^[a-z_]{2,48}$/.test(code)?code:'error'));
+            process.exit(1);
+          }
+          const answer=data.output?.flatMap(i=>i.content||[]).find(i=>i.type==='output_text');
+          let valid=false;
+          try { valid=!!JSON.parse(answer.text)?.reply; } catch {}
+          if(!valid)throw Error('Manager reply failed validation.');
+          console.log('Live OpenAI manager response verified. Input tokens %d, output tokens %d.',
+            data.usage.input_tokens,data.usage.output_tokens);
+          JS

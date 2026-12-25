@@ -37,7 +37,7 @@ const TEXT = {
     customerCancelled: '🚫 <b>BOOKING CANCELLED</b>',
     customerCancelledCopy: 'Your desk is no longer counted as occupied.',
     customerNoBooking: 'You do not have an active desk request for today or tomorrow.',
-    unlinked: 'This Telegram account is not linked.\n\nAdmins: open evils.space/admin → Telegram.\nCustomers: open evils.space and press TG when booking.',
+    unlinked: 'This Telegram account is not linked.\n\nAdmins: open evils.space/admin → /telegram.\nCustomers: open evils.space and press TG when booking.',
     today: 'TODAY',
     tomorrow: 'TOMORROW',
     date: 'Date',
@@ -140,7 +140,7 @@ const TEXT = {
     customerCancelled: '🚫 <b>БРОНЬ ОТМЕНЕНА</b>',
     customerCancelledCopy: 'Стол больше не считается занятым.',
     customerNoBooking: 'У вас нет активной брони на сегодня или завтра.',
-    unlinked: 'Этот Telegram не подключён.\n\nАдминистратор: откройте evils.space/admin → Telegram.\nКлиент: откройте evils.space и при бронировании нажмите TG.',
+    unlinked: 'Этот Telegram не подключён.\n\nАдминистратор: откройте evils.space/admin → /telegram.\nКлиент: откройте evils.space и при бронировании нажмите TG.',
     today: 'СЕГОДНЯ',
     tomorrow: 'ЗАВТРА',
     date: 'Дата',
@@ -243,7 +243,7 @@ const TEXT = {
     customerCancelled: '🚫 <b>ĐÃ HỦY ĐẶT BÀN</b>',
     customerCancelledCopy: 'Bàn của bạn không còn được tính là đang sử dụng.',
     customerNoBooking: 'Hôm nay bạn không có yêu cầu đặt bàn đang hoạt động.',
-    unlinked: 'Tài khoản Telegram này chưa được kết nối.\n\nQuản trị viên: mở evils.space/admin → Telegram.\nKhách: mở evils.space và nhấn TG khi đặt bàn.',
+    unlinked: 'Tài khoản Telegram này chưa được kết nối.\n\nQuản trị viên: mở evils.space/admin → /telegram.\nKhách: mở evils.space và nhấn TG khi đặt bàn.',
     today: 'HÔM NAY',
     tomorrow: 'NGÀY MAI',
     date: 'Ngày',
@@ -598,7 +598,6 @@ export async function notifyAdminsPurchase(env, title) {
         chat_id: link.telegram_chat_id,
         text: `${tr(lang, 'purchaseNotification')}\n\n${escapeHtml(clean)}\n\n${tr(lang, 'purchaseNotificationCopy')}`,
         parse_mode: 'HTML',
-        reply_markup: adminMenuKeyboard(lang),
       }).catch((error) =>
         console.error('Telegram purchase notification failed', safeError(error)),
       );
@@ -668,7 +667,7 @@ async function handleMessage(env, message, ctx) {
     }
     const session = await adminState(env, user.id);
     if (!session) {
-      await sendAdminMenu(env, admin, chatId);
+      await sendAdminWelcome(env, admin, chatId);
       return;
     }
     await handleAdminStateText(env, admin, chatId, session, text);
@@ -696,7 +695,7 @@ async function handleAdminCommand(env, admin, chatId, command) {
     case 'start':
     case 'menu':
       await clearAdminState(env, admin.telegram_user_id);
-      return sendAdminMenu(env, admin, chatId);
+      return sendAdminWelcome(env, admin, chatId);
     case 'today':
       return sendToday(env, admin, chatId);
     case 'bookings':
@@ -725,11 +724,11 @@ async function handleAdminCommand(env, admin, chatId, command) {
       return sendLanguageMenu(env, chatId, lang, 'admin');
     case 'cancel':
       await clearAdminState(env, admin.telegram_user_id);
-      return sendText(env, chatId, tr(lang, 'cancelled'), adminMenuKeyboard(lang));
+      return sendText(env, chatId, tr(lang, 'cancelled'));
     case 'help':
-      return sendText(env, chatId, tr(lang, 'help'), adminMenuKeyboard(lang));
+      return sendText(env, chatId, tr(lang, 'help'));
     default:
-      return sendAdminMenu(env, admin, chatId);
+      return sendAdminWelcome(env, admin, chatId);
   }
 }
 
@@ -746,7 +745,7 @@ async function handleAdminStateText(env, admin, chatId, session, text) {
       return sendCustomerSearch(env, admin, chatId, text);
     default:
       await clearAdminState(env, admin.telegram_user_id);
-      return sendAdminMenu(env, admin, chatId);
+      return sendAdminWelcome(env, admin, chatId);
   }
 }
 
@@ -772,7 +771,7 @@ async function handleCallback(env, callback) {
       const language = normalizeLanguage(data.slice(3));
       await setAdminLanguage(env, admin.id, language);
       await answerCallback(env, callback.id, tr(language, 'languageChanged'));
-      return sendAdminMenu(env, await linkedAdmin(env, userId), chatId);
+      return sendAdminWelcome(env, await linkedAdmin(env, userId), chatId);
     }
 
     if (data.startsWith('cc:') || data.startsWith('cf:') || data.startsWith('ck:') || data.startsWith('cw:')) {
@@ -923,7 +922,7 @@ async function handleCallback(env, callback) {
       case 'op:cancel':
         await answerCallback(env, callback.id, tr(lang, 'cancelled'));
         await clearAdminState(env, admin.telegram_user_id);
-        return sendAdminMenu(env, admin, chatId);
+        return sendAdminWelcome(env, admin, chatId);
       case 'op:day:ok':
         return confirmStateOperation(env, callback, admin, chatId, 'confirm_day');
       case 'op:month:ok':
@@ -937,7 +936,7 @@ async function handleCallback(env, callback) {
         return sendSettings(env, await linkedAdmin(env, userId), chatId);
       default:
         await answerCallback(env, callback.id);
-        return sendAdminMenu(env, admin, chatId);
+        return sendAdminWelcome(env, admin, chatId);
     }
   } catch (error) {
     console.error('Telegram callback failed', safeError(error));
@@ -1054,10 +1053,9 @@ async function pairAdmin(env, user, chatId, token) {
     env,
     chatId,
     `${tr(language, 'adminConnected')}\n\n${escapeHtml(pending.email)}\n\n${tr(language, 'adminConnectedCopy')}`,
-    adminMenuKeyboard(language),
+    null,
     true,
   );
-  await sendAdminMenu(env, admin, chatId);
 }
 
 async function pairCustomer(env, user, chatId, token) {
@@ -1236,40 +1234,8 @@ async function upsertCustomerTelegramLink(env, customerId, user, chatId, languag
   ]);
 }
 
-async function sendAdminMenu(env, admin, chatId) {
-  const lang = normalizeLanguage(admin.language);
-  const summary = await todaySummary(env);
-  await telegramApi(env, 'sendMessage', {
-    chat_id: chatId,
-    text: `🗞 <b>EVIL SPACE ADMIN</b>\n\n${tr(lang, 'today')}: <b>${summary.occupied}/${summary.total}</b>\n${tr(lang, 'pendingBookings')}: <b>${summary.bookings}</b>`,
-    parse_mode: 'HTML',
-    reply_markup: adminMenuKeyboard(lang),
-  });
-}
-
-function adminMenuKeyboard(language) {
-  const lang = normalizeLanguage(language);
-  return {
-    inline_keyboard: [
-      [
-        { text: tr(lang, 'today'), callback_data: 'm:today' },
-        { text: tr(lang, 'bookings'), callback_data: 'm:bookings' },
-      ],
-      [
-        { text: tr(lang, 'dayPass'), callback_data: 'm:day' },
-        { text: tr(lang, 'month'), callback_data: 'm:month' },
-      ],
-      [
-        { text: tr(lang, 'customers'), callback_data: 'm:customers' },
-        { text: tr(lang, 'income'), callback_data: 'm:income' },
-      ],
-      [
-        { text: tr(lang, 'buy'), callback_data: 'm:buy' },
-        { text: tr(lang, 'settings'), callback_data: 'm:settings' },
-      ],
-      [{text:'Склад',callback_data:'stock:menu'}, { text: `🌐 ${tr(lang, 'language')}`, callback_data: 'm:language' }],
-    ],
-  };
+async function sendAdminWelcome(env, admin, chatId) {
+  return sendText(env, chatId, tr(normalizeLanguage(admin.language), 'adminConnectedCopy'));
 }
 
 async function sendToday(env, admin, chatId) {
@@ -1300,7 +1266,7 @@ async function sendToday(env, admin, chatId) {
     '',
     ...(lines.length ? lines : [tr(lang, 'nobody')]),
   ].join('\n');
-  await sendText(env, chatId, text, adminMenuKeyboard(lang), true);
+  await sendText(env, chatId, text, null, true);
 }
 
 async function sendPendingBookings(env, admin, chatId) {
@@ -1319,7 +1285,7 @@ async function sendPendingBookings(env, admin, chatId) {
     .all();
   const bookings = result.results ?? [];
   if (!bookings.length) {
-    await sendText(env, chatId, tr(lang, 'noPending'), adminMenuKeyboard(lang));
+    await sendText(env, chatId, tr(lang, 'noPending'));
     return;
   }
   for (const booking of bookings) {
@@ -1414,7 +1380,7 @@ async function sendActiveMemberships(env, admin, chatId) {
   const rows = (result.results ?? []).map((membership) => [
     { text: `${membership.name} · ${formatLocalDate(membership.expires_at)}`, callback_data: `mi:${membership.id}` },
   ]);
-  if (!rows.length) return sendText(env, chatId, tr(lang, 'noActiveMembers'), adminMenuKeyboard(lang));
+  if (!rows.length) return sendText(env, chatId, tr(lang, 'noActiveMembers'));
   rows.push([{ text: tr(lang, 'back'), callback_data: 'm:month' }]);
   return sendText(env, chatId, tr(lang, 'activeMembers'), { inline_keyboard: rows });
 }
@@ -1474,7 +1440,7 @@ async function confirmStateOperation(env, callback, admin, chatId, expectedState
       await notifyAdminsPurchase(env, payload.title);
     }
     await clearAdminState(env, admin.telegram_user_id);
-    return sendAdminMenu(env, admin, chatId);
+    return sendAdminWelcome(env, admin, chatId);
   } catch (error) {
     return answerCallback(env, callback.id, userMessage(error), true);
   }
@@ -1502,7 +1468,7 @@ async function sendCustomerSearch(env, admin, chatId, raw) {
     .bind(nowSeconds(), like, like, like, like)
     .all();
   const customers = result.results ?? [];
-  if (!customers.length) return sendText(env, chatId, tr(lang, 'noCustomers'), adminMenuKeyboard(lang));
+  if (!customers.length) return sendText(env, chatId, tr(lang, 'noCustomers'));
   return sendText(env, chatId, `${tr(lang, 'customers')} · ${customers.length}`, {
     inline_keyboard: [
       ...customers.map((customer) => [
@@ -1516,7 +1482,7 @@ async function sendCustomerSearch(env, admin, chatId, raw) {
 async function sendCustomer(env, admin, chatId, customerId) {
   const lang = normalizeLanguage(admin.language);
   const customer = await customerById(env, customerId);
-  if (!customer) return sendText(env, chatId, tr(lang, 'noCustomers'), adminMenuKeyboard(lang));
+  if (!customer) return sendText(env, chatId, tr(lang, 'noCustomers'));
   const contact = [customer.phone, customer.telegram, customer.email].filter(Boolean).join(' · ') || tr(lang, 'noContact');
   const membership = customer.active_until
     ? `${tr(lang, 'activeUntil')} ${formatLocalDate(customer.active_until)}`
@@ -1533,9 +1499,10 @@ async function sendCustomer(env, admin, chatId, customerId) {
 }
 
 async function sendIncome(env, admin, chatId) {
-  return sendText(env, chatId, 'Отчёты доступны по суперпаролю в админке.', {
-    inline_keyboard: [[{text:'Открыть таблицы',url:'https://evils.space/admin#sheet'}]]
-  });
+  const lang = normalizeLanguage(admin.language);
+  return sendText(env, chatId, lang === 'ru' ? 'Спросите о доходах прямо в чате. Укажите период.' :
+    lang === 'vi' ? 'Hỏi về doanh thu và cho biết khoảng thời gian.' :
+    'Ask about income here and include the period.');
 }
 
 async function sendBuy(env, admin, chatId) {

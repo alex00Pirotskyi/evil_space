@@ -891,7 +891,7 @@ test('one selected recipient gets current missing names only, in their bot langu
   assert.equal(body.chat_id, 220002);
   assert.equal(body.text, 'Evil Space · Hết hàng\n• Dứa\n• Tea & <Mint>');
   assert.equal(body.parse_mode, undefined);
-  assert.equal(body.reply_markup.inline_keyboard[0][0].url, 'https://evils.space/admin#inventory');
+  assert.equal(body.reply_markup.inline_keyboard[0][0].url, 'https://evils.space/admin');
   assert.equal((await call('inventory-send', { recipient: buyer.key, nonce: 'buyer' })).state, 'sent');
   assert.equal(attempts[1].body.chat_id, 220003);
   assert.equal(attempts[1].body.text, 'Evil Space · Нет в наличии\n• Ананас\n• Tea & <Mint>');

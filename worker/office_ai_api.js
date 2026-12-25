@@ -40,7 +40,7 @@ export async function digest(s) {
 }
 
 export async function infer(d, turn, purpose, instructions, data, schema, photo = null) {
-  check(mode(d.env,d.admin) !== 'off','Manager offline. Use manual tools.',503);
+  check(mode(d.env,d.admin) !== 'off','Manager offline. Please try again later.',503);
   const at = now(), month=date(at).slice(0,7), key=crypto.randomUUID();
   const max = photo ? 5200 : 3000;
   const reserved = CONTEXT * INPUT + max * OUTPUT;
@@ -56,7 +56,7 @@ export async function infer(d, turn, purpose, instructions, data, schema, photo 
     WHERE coalesce((SELECT nanos FROM manager_budget WHERE month=?),0) + ? <= ?
     AND (SELECT count(*) FROM manager_usage WHERE admin=? AND at>?) < 30`,
     key,turn,d.admin,month,at,purpose,MODEL,reserved,month,reserved,LIMIT,d.admin,at-60).run();
-  check(claim.meta.changes,'Monthly AI budget or request limit reached. Manual tools are available.',429);
+  check(claim.meta.changes,'Monthly AI budget or request limit reached.',429);
   let response, packet;
   const started=Date.now();
   try {

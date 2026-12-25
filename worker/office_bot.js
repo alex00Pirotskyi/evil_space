@@ -4,13 +4,13 @@ import { inventory, menuVariants } from './office_inventory.js';
 import { finance } from './office_reports.js';
 
 const catalogButton = (text, key) => ({ text, callback_data: 'stock:' + key });
-const open = (text, tab = 'inventory') => ({ text, url: 'https://evils.space/admin#' + tab });
+const open = text => ({ text, url: 'https://evils.space/admin' });
 const keyboard = {
   inline_keyboard: [
     [catalogButton('Закупка', 'receive'), catalogButton('Остатки', 'counts')],
     [catalogButton('Списание', 'waste'), catalogButton('Нет в наличии', 'plan')],
     [catalogButton('Бесплатный напиток', 'gift'), catalogButton('Мои записи', 'mine')],
-    [open('Склад в админке')],
+    [open('Открыть чат')],
   ],
 };
 const money = (n) => Math.round(n).toLocaleString('ru-RU') + ' ₫';
@@ -217,7 +217,7 @@ async function deliver(d, key, title, body, role, settings) {
             text,
             reply_markup: {
               inline_keyboard: [
-                [open('Открыть', role === 'reports' ? 'sheet' : role === 'buyer' ? 'inventory' : 'stock')],
+                [open('Открыть чат')],
               ],
             },
           }),

@@ -419,6 +419,14 @@ async function markOrderPaid(env, id, actor, revision, currentMessage = null, pa
   return { status: 'paid', order: paidOrder };
 }
 
+// Chat commits the pending order and the matching manager decision in one D1 batch.
+export async function syncConfirmedMenuPayment(env, id) {
+  const order = await orderForAdmin(env, id);
+  if (order?.status !== 'paid') return;
+  await consumePromoForMenuOrder(env, id, Number(order.paid_at));
+  await syncTelegramMenuOrderPaid(env, adminOrder(order));
+}
+
 async function orderForAdmin(env, id) {
   return env.evil_space
     .prepare(`

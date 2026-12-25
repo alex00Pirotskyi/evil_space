@@ -1,7 +1,7 @@
 import { check, str } from './office_common.js';
 import { inventoryItems, missingItems } from './office_shopping.js';
 import { telegramRequest } from './telegram_request.js';
-import { stockLabel } from '../web/office_products.js';
+import { stockLabel } from './office_products.js';
 
 const recipientsSql = `SELECT a.id,a.email,l.telegram_username handle,l.telegram_chat_id chat,
   l.linked_at,l.language,instr(','||a.office_roles||',',',stock,')>0 AS stock
@@ -33,7 +33,7 @@ function messages(items, language) {
 
 async function send(d, recipient, items) {
   const { chat, language, stock } = recipient;
-  const open = language === 'ru' ? 'Открыть склад' : language === 'vi' ? 'Mở kho' : 'Open inventory';
+  const open = language === 'ru' ? 'Открыть чат' : language === 'vi' ? 'Mở chat' : 'Open chat';
   const parts = messages(items, language);
   let delivered = 0;
   try {
@@ -45,7 +45,7 @@ async function send(d, recipient, items) {
         ...(stock && delivered === parts.length - 1
           ? {
               reply_markup: {
-                inline_keyboard: [[{ text: open, url: 'https://evils.space/admin#inventory' }]],
+                inline_keyboard: [[{ text: open, url: 'https://evils.space/admin' }]],
               },
             }
           : {}),

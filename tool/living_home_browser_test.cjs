@@ -54,7 +54,7 @@ async function changed(locator,initial){
    await admin.locator('#app input[autocomplete="username"]').waitFor({state:'visible'});
    assert.ok(await admin.locator('#app input[autocomplete="current-password"]').isVisible());
    await admin.close();
-   console.log('Admin sign-in renders with the inventory and product modules loaded');
+   console.log('Admin sign-in renders on an old inventory bookmark');
    const page=await browser.newPage({viewport:{width:1440,height:960},locale:'en-US',reducedMotion:'no-preference'});
    await page.goto(target,{waitUntil:'domcontentloaded'});
    const iframe=page.locator('iframe[title="Evil Space coworking and café"]');

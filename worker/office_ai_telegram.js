@@ -6,9 +6,9 @@ import { verify, mode, allowance } from './office_ai_api.js';
 import { query } from './office_ai_metrics.js';
 
 function labels(lang) {
-  if(lang==='ru')return ['Подтвердить','Отменить','Открыть','Напишите вопрос или пришлите фото чека.','Сейчас чат недоступен. Откройте админку.'];
-  if(lang==='vi')return ['Xác nhận','Hủy','Mở','Gửi câu hỏi hoặc ảnh hóa đơn.','Trò chuyện tạm dừng. Hãy mở trang quản trị.'];
-  return ['Confirm','Cancel','Open','Send a message or a receipt photo.','Chat is offline. Open the manual tools.'];
+  if(lang==='ru')return ['Подтвердить','Отменить','Открыть','Напишите вопрос или пришлите фото чека.','Сейчас чат недоступен. Повторите позже.'];
+  if(lang==='vi')return ['Xác nhận','Hủy','Mở','Gửi câu hỏi hoặc ảnh hóa đơn.','Trò chuyện tạm dừng. Hãy thử lại sau.'];
+  return ['Confirm','Cancel','Open','Send a message or a receipt photo.','Chat is offline. Try again later.'];
 }
 async function getPhoto(env,message) {
   const image=message.document||[...(message.photo||[])].reverse().find(p=>p.file_size<=660000);
@@ -29,7 +29,7 @@ async function getPhoto(env,message) {
 async function send(d,text,a=null) {
   const [yes,no,open]=labels(d.session.language);
   const chat=d.session.telegram_user_id;
-  const keyboard=[[{text:open+' /admin',url:'https://evils.space/admin#manager'}]];
+  const keyboard=[[{text:open+' /admin',url:'https://evils.space/admin'}]];
   if(a?.state==='pending'){
     const row=[{text:no,callback_data:'ai:n:'+a.id}];
     if(!a.ownerOnly) row.unshift({text:yes,callback_data:'ai:y:'+a.id});
