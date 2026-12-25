@@ -41,17 +41,40 @@ export async function digest(s) {
   return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
 }
 
+// Keep real conversational roles separate from the structured business context.
+// Never carry history into receipt extraction, verification or public search.
+function conversation(data,photo) {
+  const input=[];
+  let context=data;
+  const current=data.employeeMessage??data.message;
+  if(data.recent?.length && typeof current==='string'){
+    const {employeeMessage,message,recent,...rest}=data;
+    const metadata=[];
+    for(const {message,question,answer,...details} of recent){
+      const prior=message??question;
+      if(prior)input.push({role:'user',content:prior});
+      if(answer)input.push({role:'assistant',content:answer});
+      metadata.push(details);
+    }
+    context={...rest,recent:metadata};
+  }
+  const content=[{type:'input_text',text:JSON.stringify(context)}];
+  if(photo)content.push({type:'input_image',image_url:photo,detail:'high'});
+  if(context!==data)content.push({type:'input_text',text:current||'[photo]'});
+  input.push({role:'user',content});
+  return input;
+}
+
 export async function infer(d, turn, purpose, instructions, data, schema, photo = null) {
   check(mode(d.env,d.admin) !== 'off','Manager offline. Please try again later.',503);
   const at = now(), month=date(at).slice(0,7), key=crypto.randomUUID();
   const research=purpose==='public_search';
   const max = research ? 1800 : photo ? 5200 : 3000;
   const reserved = CONTEXT * INPUT + max * OUTPUT + (research ? SEARCH : 0);
-  const content=[{type:'input_text',text:JSON.stringify(data)}];
-  if(photo) content.push({type:'input_image',image_url:photo,detail:'high'});
+  const input=conversation(data,photo);
   const body=JSON.stringify({
     model:MODEL,store:false,service_tier:'default',max_output_tokens:max,reasoning:{effort:research?'low':'none'},
-    instructions,input:[{role:'user', content}],
+    instructions,input,
     ...(research ? {
       tools:[{type:'web_search',external_web_access:true,search_context_size:'low'}],
       max_tool_calls:1,tool_choice:'required',include:['web_search_call.action.sources'],

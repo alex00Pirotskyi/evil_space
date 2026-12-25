@@ -92,7 +92,7 @@ test('all query families use the actual schema and preserve true zero versus mis
   assert.equal(bodies[0].store,false);
   assert.equal(bodies[1].model,MODEL);
   assert.equal(bodies[0].text.format.strict,true);
-  assert.match(bodies[1].input[0].content[0].text,/125000/);
+  assert.match(bodies[1].input.at(-1).content[0].text,/125000/);
 });
 test('verified photo saves once, receipt appears in existing stock records, manual count and correction',async t=>{
   const {post,call,first,save,db}=setup(t);
@@ -170,7 +170,7 @@ test('private Telegram and web share conversation, tools, one request id and one
   assert.equal((await call('manager')).memory[0].value,'Russian');
   responses.push(plan(undefined,'Конечно!'));
   await call('manager-message',{request:'1',text:'How will you answer?'});
-  assert.match(bodies[1].input[0].content[0].text,/Russian/);
+  assert.match(bodies[1].input.at(-1).content[0].text,/Russian/);
   assert.equal(first('select count(*) n from manager_memory').n,1);
   assert.equal((await call('manager')).budget.nanos,2400000);
 });
@@ -181,7 +181,7 @@ test('Telegram image upload, mismatched private accounts and invalid webhook sec
   assert.equal(bodies.length,0);
   responses.push(scan(),posting(),scan());
   await send({photo:[{file_id:'milk',file_size:123}],caption:'Bought milk'});
-  assert.equal(bodies[0].input[0].content[1].image_url,pic);
+  assert.equal(bodies[0].input.at(-1).content[1].image_url,pic);
   assert.match(out[0].text,/135,000/);
   assert.equal((await call('staff-finance')).purchases,135000);
 });
@@ -266,7 +266,7 @@ test('a second conflicting image read and a question about a photo cannot auto-p
   const a=await post(scan(),posting(),scan({...bill,invoice:'R-209'}));
   assert.equal(a.decision,'pending');
   assert.equal(bodies[2].text.format.name,'verify_receipt');
-  assert.ok(!bodies[2].input[0].content[0].text.includes('R-208'));
+  assert.ok(!bodies[2].input.at(-1).content[0].text.includes('R-208'));
   assert.equal((await call('staff-finance')).purchases,0);
   await decide(a,false);
   responses.push(scan(),posting());
@@ -308,7 +308,7 @@ test('a staff member can confirm a web draft in the private bot and inspect or f
   assert.match(out.at(-1).text,/Concise English/);
   await call('manager-forget',{id:first('SELECT id FROM manager_memory WHERE retired IS NULL').id});
   await post(plan(undefined,'Good morning.'));
-  assert.doesNotMatch(bodies.at(-1).input[0].content[0].text,/Concise English/);
+  assert.doesNotMatch(bodies.at(-1).input.at(-1).content[0].text,/Concise English/);
   await send({text:'/history #999'});
   assert.doesNotMatch(out.at(-1).text,/Concise English/);
 });
@@ -316,7 +316,7 @@ test('a staff member can confirm a web draft in the private bot and inspect or f
 test('unsupported amounts require live lookup and repeated unsupported claims are withheld',async t=>{
   const {post,bodies}=setup(t);
   const a=await post(plan(undefined,'I see 987,654 ₫'),plan(undefined,'',[read('finance')]),plan(undefined,'0 ₫ net'));
-  assert.match(bodies[1].input[0].content[0].text,/amountError/);
+  assert.match(bodies[1].input.at(-1).content[0].text,/amountError/);
   assert.equal(a.answer,'0 ₫ net');
   const b=await post(plan(undefined,'1,234,567 VND'),plan(undefined,'1,234,567 VND'));
   assert.equal(b.state,'error');
@@ -525,7 +525,7 @@ test('owner-only personal photos, notes and history are isolated from other logi
   const r=await call('manager-personal-message',msg),a=r.turns[0];
   assert.equal(r.turns.length,1);
   assert.equal(a.decision,'pending',a.answer);
-  assert.equal(bodies.at(-1).input[0].content[1].type,'input_image');
+  assert.equal(bodies.at(-1).input.at(-1).content[1].type,'input_image');
   assert.doesNotMatch(JSON.stringify(bodies.at(-1).input),/Work summary/);
   assert.equal(first('SELECT count(*) n FROM manager_files').n,0);
   assert.equal(first('SELECT count(*) n FROM manager_bills').n,0);
@@ -630,12 +630,12 @@ test('only completed conversations go back to the model after a failed greeting'
   responses.push(plan(undefined,'Hello from Telegram'));
   await send({text:'Hey'});
   assert.equal(out.at(-1).text,'Hello from Telegram');
-  assert.deepEqual(JSON.parse(bodies[1].input[0].content[0].text).recent,[]);
+  assert.deepEqual(JSON.parse(bodies[1].input.at(-1).content[0].text).recent,[]);
   responses.push(plan(undefined,'Hello from the web'));
   const recovered=await call('manager-message',{text:'Hey',request:'fixed'});
   assert.equal(recovered.turns.at(-1).answer,'Hello from the web');
   assert.equal(recovered.turns[0].state,'error');
-  assert.equal(JSON.parse(bodies[2].input[0].content[0].text).recent.length,1);
+  assert.equal(JSON.parse(bodies[2].input.at(-1).content[0].text).recent.length,1);
 });
 test('local request construction failure uses no budget and dispatches nothing',async t=>{
   const {d,env,first,mock}=setup(t);
@@ -677,7 +677,7 @@ test('scheduled check is isolated, budgeted, expires, and never replays even on 
   assert.equal(first("SELECT state FROM manager_checks WHERE id='live'").state,'passed');
   assert.equal(bodies.length,1);
   assert.equal(out.length,0);
-  const data=JSON.parse(bodies[0].input[0].content[0].text);
+  const data=JSON.parse(bodies[0].input.at(-1).content[0].text);
   assert.equal(data.employeeMessage,'Hey');
   assert.deepEqual(data.recent,[]);
   assert.deepEqual(data.facts,[]);
@@ -711,4 +711,158 @@ test('outage migration releases only known local rejections and keeps the usage 
   assert.equal(budget.nanos,3*313500000);
   assert.equal(budget.held,budget.nanos);
   assert.equal(budget.calls,4);
+});
+
+function addPass(db,at=now(),plan='coworking-day',amount=150000) {
+  return db.prepare(`INSERT INTO visits(name,amount,kind,payment_method,created_at,created_by_email,office_plan)
+    VALUES('private guest',?,'day','cash',?,'private staff',?)`).run(amount,at,plan).lastInsertRowid;
+}
+function addCart(db,id,at=now(),paid=140000) {
+  db.prepare(`INSERT INTO menu_orders(id,public_token_hash,order_code,catalog_id,item_id,item_key,item_name,
+    amount_vnd,original_amount_vnd,payment_message,status,created_at,expires_at,paid_at,payment_method)
+    VALUES(?,?,?,1,1,'cart','Cart',?,140000,'test','paid',?,0,?,'qr')`).run(id,'h'+id,'order'+id,paid,at,at);
+  const line=db.prepare(`INSERT INTO menu_order_items(order_id,item_id,item_key,item_name,unit_price_vnd,quantity,
+    line_total_vnd,created_at,selection_summary) VALUES(?,1,?,?,?,?,?,?,?)`);
+  line.run(id,'latte','Latte',45000,2,90000,at,'M');
+  line.run(id,'monitor-rental','Monitor',50000,1,50000,at,'');
+}
+test('sales by item covers cash passes, rental lines, variants and legacy orders without multiplying receipts',async t=>{
+  const {db,d}=setup(t);
+  const request=read('sales','','item');
+  const empty=await query(d,request);
+  assert.equal(empty.periodTotals.netVnd,0);
+  assert.deepEqual(empty.data,[]);
+  addPass(db,day(), 'coworking-four-hours',100000);
+  addPass(db,day()-1);
+  addPass(db,day()+DAY);
+  addPass(db,day(),null,0);
+  addCart(db,1);
+  addCart(db,2);
+  db.exec('UPDATE menu_orders SET deleted_at=1 WHERE id=2');
+  addCart(db,3);
+  db.exec("UPDATE menu_orders SET status='pending' WHERE id=3");
+  db.prepare(`INSERT INTO menu_orders(id,public_token_hash,order_code,catalog_id,item_id,item_key,item_name,
+    amount_vnd,payment_message,status,created_at,expires_at,payment_method)
+    VALUES(4,'h4','P4',1,1,'tea','Tea',35000,'test','paid',?,0,'qr')`).run(now());
+  db.prepare("INSERT INTO office_gifts(at,actor,product,price,qty,reason) VALUES(?,'admin','latte:m',45000,3,'promo')").run(now());
+  const report=await query(d,request);
+  assert.deepEqual(report.periodTotals,{payments:3,collectedVnd:275000,netVnd:275000,refundVnd:0,
+    averagePaid:91667,cashNetVnd:100000,qrNetVnd:175000});
+  assert.equal(report.data.length,4);
+  assert.deepEqual(report.data[0],{product:'latte',label:'Latte',variant:'M',qty:2,unitVnd:45000,paidVnd:90000});
+  assert.equal(report.data.find(x=>x.product==='monitor-rental').qty,1);
+  assert.equal(report.data.find(x=>x.product==='coworking-four-hours').paidVnd,100000);
+  assert.equal(report.data.find(x=>x.product==='tea').paidVnd,35000);
+  assert.doesNotMatch(JSON.stringify(report),/private guest|private staff|order1/);
+  assert.equal((await query(d,read('sales','Latte','item'))).data.length,1);
+  assert.match((await query(d,read('orders'))).data.find(x=>x.source==='o1').items,/Latte × 2/);
+});
+test('discounted and refunded orders do not assign guessed cash or refund amounts to individual items',async t=>{
+  const {db,d}=setup(t);
+  const pass=addPass(db);
+  addCart(db,1,now(),120000);
+  const q=read('sales','','item');
+  const promo=await query(d,q);
+  assert.equal(promo.periodTotals.netVnd,270000);
+  assert.equal(promo.data.find(x=>x.product==='latte').paidVnd,null);
+  const refund=db.prepare("INSERT INTO office_refunds(source,amount,reason,actor,at,method) VALUES(?,?,'test','admin',?,?)");
+  refund.run('o1',10000,now(),'qr');
+  refund.run('v'+pass,150000,now(),'cash');
+  const report=await query(d,q);
+  assert.equal(report.periodTotals.netVnd,110000);
+  assert.equal(report.data.find(x=>x.product==='latte').partialRefund,true);
+  const returned=report.data.find(x=>x.product==='coworking-day');
+  assert.equal(returned.qty,0);
+  assert.equal(returned.fullyRefundedQty,1);
+  assert.equal(report.periodTotals.netVnd,(await query(d,read('sales'))).data[0].netVnd);
+});
+test('Russian sales questions and short follow-ups use a single fresh read across Telegram and web',async t=>{
+  const {db,send,responses,bodies,call,out,mock}=setup(t);
+  addPass(db);
+  addPass(db);
+  responses.push({reply:'Продали два дневных пропуска по 150 000 ₫. Всего 300 000 ₫.'});
+  await send({text:'Че сегодня мы продали?'});
+  assert.equal(out.length,1);
+  assert.equal(out[0].reply_markup,undefined);
+  assert.match(out[0].text,/дневных/);
+  assert.ok(mock.mock.calls.some(c=>String(c.arguments[0]).endsWith('/sendChatAction')));
+  assert.equal(bodies.length,1);
+  assert.equal(bodies[0].text.format.name,'sales_answer');
+  const report=JSON.parse(bodies[0].input.at(-1).content[0].text).report;
+  assert.equal(report.data[0].qty,2);
+  assert.equal(report.periodTotals.netVnd,300000);
+  assert.doesNotMatch(JSON.stringify(bodies[0]),/private staff|private guest|record_payment/);
+  addCart(db,7);
+  responses.push({reply:'Два дневных пропуска, два латте и аренда монитора. Всего 440 000 ₫.'});
+  const answer=(await call('manager-message',{text:'А что именно?',request:'detail'})).turns.at(-1);
+  assert.equal(answer.state,'done',answer.answer);
+  assert.match(answer.answer,/440 000/);
+  assert.equal(bodies.length,2);
+  assert.deepEqual(bodies[1].input.map(x=>x.role),['user','assistant','user']);
+  assert.equal(bodies[1].input[0].content,'Че сегодня мы продали?');
+  assert.equal(bodies[1].input[1].content,out[0].text);
+  assert.equal(bodies[1].input[2].content.at(-1).text,'А что именно?');
+  assert.equal(answer.evidence[0].periodTotals.netVnd,440000);
+  responses.push({reply:'Латте, дневные пропуска и аренда монитора.'});
+  await send({text:'Какой именно товар мы сегодня продали?'});
+  assert.equal(bodies.length,3);
+  assert.equal(out.at(-1).reply_markup,undefined);
+});
+test('follow-ups preserve the reporting date and get a new period on request',async t=>{
+  const {db,call,responses,bodies}=setup(t);
+  addPass(db,day()-1);
+  addPass(db,day(),'coworking-four-hours',100000);
+  for(const [text,reply,expected] of [
+    ['What did we sell yesterday?','A day pass for 150,000 ₫.',150000],
+    ['Which one exactly?','One day pass.',150000],
+    ['А сегодня?','Один пропуск на четыре часа за 100 000 ₫.',100000],
+    ['Hôm qua bán gì?','Một vé ngày.',150000],
+  ]){
+    responses.push({reply});
+    const r=(await call('manager-message',{text,request:text})).turns.at(-1);
+    assert.equal(r.state,'done',r.answer);
+    assert.equal(r.evidence[0].periodTotals.netVnd,expected);
+    assert.equal(bodies.at(-1).text.format.name,'sales_answer');
+  }
+});
+test('sales preload delegates to the full manager when an answer needs another tool or a different period',async t=>{
+  const {call,responses,bodies}=setup(t);
+  responses.push({reply:''},plan(undefined,'',[read('finance')]),plan(undefined,'Расходы пока не внесены.'));
+  const a=(await call('manager-message',{text:'Сравни сегодняшнюю выручку и затраты',request:'more'})).turns.at(-1);
+  assert.equal(a.state,'done',a.answer);
+  assert.deepEqual(bodies.map(r=>r.text.format.name),['sales_answer','manager','manager']);
+  assert.deepEqual(a.evidence.map(x=>x.metric),['sales','finance']);
+});
+test('duplicate lookups finish in read-only mode, never a generic narrowing error',async t=>{
+  const {db,call,responses,bodies}=setup(t);
+  addPass(db);
+  const lookup=read('sales','','item');
+  responses.push(plan(undefined,'',[lookup,lookup]),plan(undefined,'',[{...lookup,from:'',to:''}]),
+    {reply:'Один дневной пропуск за 150 000 ₫.'});
+  const a=(await call('manager-message',{text:'Дай расклад по кассе',request:'repeat'})).turns.at(-1);
+  assert.equal(a.state,'done',a.answer);
+  assert.equal(a.evidence.length,1);
+  assert.equal(bodies.length,3);
+  assert.equal(bodies.at(-1).text.format.name,'manager_answer');
+  assert.deepEqual(Object.keys(bodies.at(-1).text.format.schema.properties),['reply']);
+});
+
+
+test('production conversation probe accepts only itemized answers, without reading staff context',async t=>{
+  const {db,env,responses,first,bodies,out}=setup(t);
+  addPass(db);
+  db.exec("INSERT INTO manager_checks(id) VALUES('sales-one')");
+  const ok={reply:'Два латте и один дневной пропуск.'};
+  responses.push(ok,ok);
+  await runManagerCheck(env);
+  assert.equal(first("SELECT state FROM manager_checks WHERE id='sales-one'").state,'passed');
+  assert.equal(bodies.length,2);
+  assert.doesNotMatch(JSON.stringify(bodies),/private guest|private staff/);
+  assert.match(bodies[1].input[1].content,/две продажи/);
+  db.exec("INSERT INTO manager_checks(id) VALUES('sales-two')");
+  responses.push(ok,{reply:'Уточни вопрос.'});
+  await runManagerCheck(env);
+  assert.equal(first("SELECT state FROM manager_checks WHERE id='sales-two'").state,'follow-up missed items');
+  assert.equal(first('SELECT count(*) n FROM manager_turns').n,0);
+  assert.deepEqual(out,[]);
 });

@@ -236,10 +236,33 @@ export function mountManager(root,state,{tr,esc,me,api,jpeg,cash,time,active,log
       status.textContent=tr('Обрабатываю…','Working…');
       if(cmd==='send'){
         request||=crypto.randomUUID();
-        const updated=await api('manager-message',{text,request,image:photo,language:tr('ru','en')});
-        if(!active())return;
-        input.value='';input.oninput();setPhoto('');
-        draw(updated,true);
+        // A local preview, never a persisted turn. Preserve the draft and its
+        // request id on failure so a retry cannot duplicate a business action.
+        const draft=input.value;
+        status.textContent='';
+        input.value='';input.style.height='auto';
+        attachment.hidden=true;
+        $('.mgr').classList.remove('empty');
+        thread.querySelector('.mgr-empty')?.remove();
+        thread.insertAdjacentHTML('beforeend',`<article class="mgr-sending">
+          <div class="mgr-user"><div class="mgr-text">${esc(text)}${photo?icon('attach'):''}</div></div>
+          <div class="mgr-label">${icon('star')} ${personal?tr('Личный помощник','Personal assistant'):'Evil Manager'}
+            <span aria-label="${tr('Печатает','Typing')}" class="mgr-dots"><i></i><i></i><i></i></span>
+          </div></article>`);
+        thread.scrollTop=thread.scrollHeight;
+        try{
+          const updated=await api('manager-message',{text,request,image:photo,language:tr('ru','en')});
+          if(!active())return;
+          input.oninput();setPhoto('');
+          draw(updated,true);
+        }catch(e){
+          if(active()){
+            input.value=draft;input.style.height=Math.min(input.scrollHeight,140)+'px';
+            attachment.hidden=!photo;
+            draw(state,true);
+          }
+          throw e;
+        }
       }else if(cmd==='approve'||cmd==='cancel'){
         const updated=await api('manager-decision',{id:+v,accept:cmd==='approve'});
         draw(updated);
