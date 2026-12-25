@@ -7,8 +7,8 @@ import { createRequire } from 'node:module';
 const { Miniflare } = createRequire(process.env.WRANGLER_CLI_PATH)('miniflare');
 const compatibilityDate = readFileSync('wrangler.toml','utf8').match(/^compatibility_date\s*=\s*"([^"]+)"/m)[1];
 const helper = readFileSync('worker/office_transport.js','utf8');
-const worker = new Miniflare({
-  compatibilityDate, modules:true,
+const worker = new Miniflare({workers:[{
+  name:'manager-transport', compatibilityDate, modules:true,
   script:helper+`
     export default {
       async fetch() {
@@ -23,7 +23,7 @@ const worker = new Miniflare({
       }
     };
   `,
-});
+}]});
 try {
   const res=await worker.dispatchFetch('https://manager.invalid/');
   assert.equal(res.status,200);
