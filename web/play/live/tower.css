@@ -391,12 +391,6 @@ dialog:has(#directory) {
   #accounts .crewNav button {
     font-size: 11px;
   }
-  #directory .crewNav button:last-child {
-    flex: 1.2;
-  }
-  #directory .crewNav button:nth-child(3) {
-    flex: 0.7;
-  }
   dialog:has(#accounts) {
     padding: 9px 11px 17px;
   }
@@ -717,4 +711,145 @@ dialog .party p {
   color: #6b4335;
   text-align: center;
   padding-top: 8px;
+}
+
+/* The album uses the same sprites, hearts and progress marks as the live roster. */
+#directory .crewNav {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr 0.68fr 1fr 1.27fr;
+}
+.albumTitle,
+.memoryHeader {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 5px 0 14px;
+}
+.album h3 {
+  font: 17px/1.23 var(--font);
+}
+.albumTitle b {
+  margin-left: auto;
+  font: 14px var(--font);
+  color: #216353;
+  white-space: nowrap;
+}
+.portraitGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #362542;
+  border: 3px solid var(--ink);
+}
+.portraitGrid button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  padding: 6px 6px 9px;
+  font: 14px var(--font);
+  background: #fff7dc;
+  box-shadow: 0 3px #130f25;
+  border-radius: 5px;
+  position: relative;
+}
+.portraitGrid .face {
+  width: 100%;
+  height: auto;
+  max-width: 76px;
+  aspect-ratio: 1;
+  border-radius: 2px;
+}
+.portraitGrid .collected {
+  background: #ffdd71;
+}
+.portraitGrid .collected::after {
+  content: '';
+  width: 17px;
+  height: 17px;
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: #fff9bf;
+  clip-path: polygon(50% 0, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+}
+.portraitGrid .faded {
+  color: #5e5471;
+  background: #dad0d8;
+}
+.portraitGrid .faded canvas {
+  filter: grayscale(0.9) opacity(0.55);
+}
+.portraitGrid .hearts {
+  gap: 4px;
+}
+.portraitGrid .hearts i {
+  width: 12px;
+  height: 11px;
+}
+.album .unlock li span {
+  flex: 1;
+}
+.album small {
+  display: block;
+  color: #765041;
+  font-size: 13px;
+}
+.album .unlock b {
+  white-space: nowrap;
+}
+.souvenir {
+  width: 100%;
+  display: block;
+  box-shadow: 0 2px 5px #36254252;
+}
+@media (max-width: 389px) {
+  dialog:has(#directory) {
+    padding-inline: 10px;
+  }
+  #directory .crewNav {
+    gap: 3px;
+  }
+  #directory .crewNav button {
+    font-size: 11px;
+    padding-inline: 0;
+  }
+  .album h3 {
+    font-size: 15px;
+  }
+  .portraitGrid {
+    gap: 7px;
+    padding: 9px;
+  }
+  .portraitGrid .hearts i {
+    width: 10px;
+    height: 9px;
+  }
+}
+
+@media (max-height: 720px) {
+  .portraitGrid .face {
+    max-width: 55px;
+  }
+  .portraitGrid button {
+    padding: 5px 3px 7px;
+    gap: 4px;
+  }
+  .portraitGrid {
+    gap: 7px;
+    padding: 8px;
+  }
+  .album .unlock li {
+    padding-block: 4px;
+  }
+  .album p {
+    font-size: 14px;
+  }
+  .albumTitle,
+  .memoryHeader {
+    margin-bottom: 7px;
+  }
 }

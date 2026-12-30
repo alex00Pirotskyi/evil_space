@@ -364,6 +364,10 @@ function objective() {
     avatar = 'Linh';
     body =
       s.projects.length + ' of 3 launched. Tap the sofa to check friendships or introduce two regulars.';
+  } else if (levelOf(s).locals.some((name) => !tower.account.designs?.[name])) {
+    title = 'People of the bay';
+    avatar = levelOf(s).locals.find((name) => !tower.account.designs?.[name]);
+    body = 'Open Tower / Album to see whose request will unlock your next photo.';
   } else {
     title = 'A place of their own';
     avatar = 'Miso';
@@ -755,7 +759,7 @@ function menu() {
         : 'Both demos are temporary. Your own game stays paused.') +
       '</p>' +
       '<p>Tap the door and choose a green tile, or drag it. Tap rubble to salvage it, water to mop it and empty floor to send Alex there.</p>' +
-      '<p>Guests choose seats and pay on their own. Tap the coins to set pass prices, read reviews and see cash flow. Tap portraits for food and energy. Low needs slow work. Tap the sofa for projects. Open Guests to take special requests and hire staff.</p>' +
+      '<p>Guests choose seats and pay on their own. Tap the coins to set pass prices, read reviews and see cash flow. Tap portraits for food and energy. Low needs slow work. Tap the sofa for projects. Open Guests to take special requests and hire staff. Tower / Album shows how to earn a photo from each regular.</p>' +
       '<p>Use 1, 2 or 3 to switch floors. Space pauses. P takes a postcard. Arrows and Enter select floor tiles. Drag empty floor to pan when zoomed. Esc cancels.</p>' +
       '<p>' +
       (home
@@ -975,6 +979,13 @@ function action(id, arg) {
     case 'repair':
       repair();
       break;
+    case 'follow': {
+      const [name, tab] = arg.split('-');
+      const venue = LEVELS.find((v) => v.locals.includes(name));
+      if (!venue || !tower.floors[venue.id]) return;
+      visit(venue.id);
+      return people(tab, name);
+    }
     case 'inspect':
       inspect(arg);
       break;

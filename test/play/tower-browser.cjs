@@ -290,3 +290,46 @@ test('phone controls pin a desk, style a floor, choose passes, and host a demo p
   assert.equal(await text('#cash'), '0');
   assert.deepEqual(errors, []);
 });
+
+test('the pocket album points to floor goals, follows a guest and prints a demo souvenir without progress', async (t) => {
+  const { page, url, press, button, text, errors } = await launch(t, true);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(url);
+  const album = async () => {
+    await press('tower');
+    await press('tower:album');
+  };
+  await album();
+  assert.equal(await page.locator('[data-memory]').count(), 9);
+  await page.locator('[data-memory=Sol]').tap();
+  assert.equal(await page.locator('[data-preview]').count(), 0);
+  await press('lift:2');
+  assert.ok(await button('expand:2').isDisabled());
+  await press('close');
+  await press('menu');
+  await press('explore');
+  await album();
+  await page.locator('[data-memory=Sol]').tap();
+  await press('follow:Sol-Requests');
+  assert.equal(await page.locator('#panel article').first().getAttribute('data-wish'), 'Sol');
+  await press('close');
+  await album();
+  await page.locator('[data-memory=Kai]').tap();
+  await page.locator('[data-preview]').tap();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('.album a[download]').tap(),
+  ]);
+  const png = await buffer(await file.createReadStream());
+  assert.equal(file.suggestedFilename(), 'nha-trang-kai.png');
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert.equal(png.readUInt32BE(20), 840);
+  await page.locator('[data-back]').tap();
+  assert.equal(await text('.albumTitle b'), '0 / 9');
+  await press('close');
+  await press('exitDemo');
+  await album();
+  assert.equal(await text('.albumTitle b'), '0 / 9');
+  assert.equal(await page.locator('.album .hearts .on').count(), 0);
+  assert.deepEqual(errors, []);
+});

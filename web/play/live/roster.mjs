@@ -266,7 +266,14 @@ export function roster(root, show, tab, focus, s) {
   root.dataset.tab = tab;
   faces(root);
   if (names.includes(focus)) {
-    const card = root.querySelector('[data-name="' + focus + '"]');
+    const selector =
+      tab === 'Projects'
+        ? '[data-project="' +
+          projectsOf(s).findIndex((p, i) => p.pair.includes(focus) && s.bonds[i] < 3) +
+          '"]'
+        : '[data-' + (tab === 'Requests' ? 'wish' : 'name') + '="' + focus + '"]';
+    const card = root.querySelector(selector);
+    if (!card) return;
     card.classList.add('selected');
     card.parentNode.insertBefore(card, root.querySelector('article'));
   }

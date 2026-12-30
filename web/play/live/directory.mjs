@@ -1,5 +1,6 @@
 // The building menu is rendered from a paused snapshot. Spending requires
 // opening a floor's details, so a floor shortcut never spends money.
+import { renderAlbum } from './album.mjs';
 import { LEVELS, ACTIVITY } from './district.mjs';
 import { drawProp } from './props.mjs';
 import { background, loadBay } from './world.mjs';
@@ -9,7 +10,7 @@ import { FESTIVAL_COST, requirements, festivalGoals } from './tower.mjs';
 import { leagueSummary, renderLeague } from './league.mjs';
 
 const money = (n) => n.toLocaleString('en-US') + 'k';
-const tabs = { floors: 'Floors', play: 'Games', cup: 'Cup', festival: 'Festival' };
+const tabs = { floors: 'Floors', play: 'Games', cup: 'Cup', album: 'Album', festival: 'Festival' };
 const badge = (art, alt = '') => '<img data-art="' + art + '" alt="' + alt + '">';
 const action = (id, txt, disabled = false) =>
   '<button class="gold" data-action="' +
@@ -257,6 +258,9 @@ export function directory(root, t, tab = 'floors', onChange, demo = false, detai
   switch (tab) {
     case 'cup':
       renderLeague(body, t.account.league, onChange);
+      break;
+    case 'album':
+      renderAlbum(body, t, demo);
       break;
     case 'festival':
       body.innerHTML = festival(t, demo);

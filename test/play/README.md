@@ -44,6 +44,12 @@ Open a locked floor in **Tower** to see a checklist and confirm the purchase. In
 | Orchard | Trace a nine-step route through eight fruit trees to the requested stall. Hint and Undo are available. | 30–150k |
 | Bay Run | Collect coins and avoid traffic on a scooter. Tap lanes or use A/D or the arrow keys. P pauses the ride. | 15–65k |
 
+### Collect the nine photos
+
+Open **Tower → Album** and pick a regular. Each friend gives you four hearts for three happy visits, one fulfilled request and two projects with their neighbors. A project counts for both collaborators. Tap the gold button to jump to the right floor and see the next request or meetup. Four hearts reveal a personal note and a 1200 × 840 pixel-art photo of the friends and their cat. **Download PNG** saves a local copy. The album counts milestones earned before this update, too.
+
+To see the art in a temporary preview, choose **Settings → Explore three floors → Tower → Album**, pick a portrait and select **Preview photo**.
+
 ### Run the business
 
 Tap the coin balance. **Passes** changes the offer for new arrivals on this floor. Guests already inside keep their quoted terms. Express shortens work and reduces the price by 10k. Day pass keeps the base terms. Club takes longer. It earns an extra 45k if the guest’s seat suits them and they have a coffee, lunch or conversation. Otherwise the guest gets 15k back. **Notes** explains the last twelve visits and walkouts. **Report** keeps today and up to seven prior days of cash flow, including wages, purchases, refunds and prizes.
@@ -135,6 +141,7 @@ PLAY_ROOT=build/web node --test --test-concurrency=1 test/play/*.cjs
 
 - `live/sim.mjs` owns the deterministic 30 Hz simulation, pathfinding, work queue and guest routines. A single serializable state holds the simulation. The rendering code uses a separate seed.
 - `live/community.mjs` manages visit needs, the sofa, projects, saved-state upgrades, demo setup and power failures. `live/host.mjs` handles the barista shift. `live/roster.mjs` renders the community controls. `live/circuit.mjs` generates and solves the power puzzle.
+- `live/album.mjs` derives each album page from existing gifts, requests and completed projects. `live/souvenir.mjs` draws the nine souvenir cards with the existing character sprites.
 - `live/tower.mjs` owns the schema 4 save, floor progression, shared stepping, activity tickets and festival. `live/district.mjs` defines floor and cast data. Each room references the same account. The old single-floor schema is migrated once on load.
 - `live/finance.mjs`, `live/wishes.mjs`, `live/layout.mjs` and `live/league.mjs` handle pricing, cash flow, guest commissions, seating preferences and the weekly standings. The score and receipt logic is independent of rendering.
 - `live/workshop.mjs`, `live/studio.mjs`, `live/orchard.mjs` and `live/arcade.mjs` pair deterministic game rules with a mount function that returns cleanup. Close, cancel and result screens release their animation frames and listeners.
