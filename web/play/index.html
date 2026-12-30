@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#241d38" />
+    <title>Coworking Tycoon · Evil Space</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23251c38' d='M1 1l4 3h6l4-3v11l-4 3H5l-4-3z'/%3E%3Cpath fill='%23ffd448' d='M4 7h2v3H4zm6 0h2v3h-2z'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./game.css" />
+  </head>
+  <body>
+    <main id="game" aria-label="Coworking Tycoon">
+      <div id="land">
+        <div id="world">
+          <canvas id="scene" width="1536" height="1024" aria-hidden="true"></canvas>
+          <div id="points"></div>
+        </div>
+      </div>
+      <header>
+        <h1 aria-label="Evil Space Coworking Tycoon">
+          <span>Evil Space</span>
+          <small>Coworking Tycoon</small>
+        </h1>
+        <div id="stats" class="row">
+          <button class="chip" data-do="journal" title="Week journal" id="day"></button>
+          <button class="chip" data-do="ledger" title="Coin ledger" id="cash"></button>
+        </div>
+        <div id="tools" class="row">
+          <button
+            class="square"
+            data-do="decorate"
+            aria-label="Decorate room"
+            title="Decorate room"
+            id="decorate"
+            hidden
+          ></button>
+          <button class="square" data-do="sound" id="sound" aria-label="Sound"></button>
+          <button class="square" data-do="settings" aria-label="Game settings" id="settings"></button>
+        </div>
+      </header>
+      <div id="zooms">
+        <button data-do="plus" class="square" aria-label="Zoom in"></button>
+        <button data-do="minus" class="square" aria-label="Zoom out"></button>
+      </div>
+      <span id="notice" hidden></span>
+      <section id="tray" class="paper" aria-label="Current task">
+        <h2>The keys are yours…</h2>
+        <noscript>Enable JavaScript to play.</noscript>
+      </section>
+      <div role="status" id="toast"></div>
+    </main>
+    <dialog id="sheet" aria-labelledby="dialogTitle"></dialog>
+    <script type="module" src="./game.mjs"></script>
+  </body>
+</html>
