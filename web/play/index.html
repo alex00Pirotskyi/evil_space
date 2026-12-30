@@ -10,50 +10,69 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23251c38' d='M1 1l4 3h6l4-3v11l-4 3H5l-4-3z'/%3E%3Cpath fill='%23ffd448' d='M4 7h2v3H4zm6 0h2v3h-2z'/%3E%3C/svg%3E"
     />
-    <link rel="stylesheet" href="./game.css" />
+    <link rel="stylesheet" href="./live/view.css" />
   </head>
   <body>
-    <main id="game" aria-label="Coworking Tycoon">
-      <div id="land">
-        <div id="world">
-          <canvas id="scene" width="1536" height="1024" aria-hidden="true"></canvas>
-          <div id="points"></div>
-        </div>
+    <main id="game" aria-label="Evil Space Coworking Tycoon">
+      <div id="port">
+        <canvas
+          id="room"
+          tabindex="0"
+          width="1536"
+          height="1024"
+          aria-label="Live room. Arrow keys select a tile. Enter issues an order. Escape cancels selection."
+        ></canvas>
       </div>
       <header>
-        <h1 aria-label="Evil Space Coworking Tycoon">
-          <span>Evil Space</span>
-          <small>Coworking Tycoon</small>
-        </h1>
-        <div id="stats" class="row">
-          <button class="chip" data-do="journal" title="Week journal" id="day"></button>
-          <button class="chip" data-do="ledger" title="Coin ledger" id="cash"></button>
+        <h1>Evil Space<small>Coworking Tycoon</small></h1>
+        <div class="clock dark">
+          <span id="sky"></span>
+          <div>
+            <div id="day">Day 1</div>
+            <time id="time">07:00</time>
+          </div>
+          <button data-action="pause" title="Pause or play (Space)" aria-label="Pause"></button>
+          <button data-action="speed" title="Simulation speed" aria-label="Simulation speed">1x</button>
         </div>
-        <div id="tools" class="row">
-          <button
-            class="square"
-            data-do="decorate"
-            aria-label="Decorate room"
-            title="Decorate room"
-            id="decorate"
-            hidden
-          ></button>
-          <button class="square" data-do="sound" id="sound" aria-label="Sound"></button>
-          <button class="square" data-do="settings" aria-label="Game settings" id="settings"></button>
-        </div>
+        <nav>
+          <button class="dark" data-action="coins" title="Cash ledger">
+            <i id="coin"></i><span id="cash">0</span>
+          </button>
+          <button class="dark" data-action="sound" aria-label="Enable sound"></button>
+          <button class="dark" data-action="menu" aria-label="Settings and help"></button>
+        </nav>
       </header>
-      <div id="zooms">
-        <button data-do="plus" class="square" aria-label="Zoom in"></button>
-        <button data-do="minus" class="square" aria-label="Zoom out"></button>
+      <div id="info" role="status"></div>
+      <div id="zoom" class="dark">
+        <button aria-label="Zoom in" data-action="zoomIn">+</button
+        ><button aria-label="Zoom out" data-action="zoomOut">−</button>
       </div>
-      <span id="notice" hidden></span>
-      <section id="tray" class="paper" aria-label="Current task">
-        <h2>The keys are yours…</h2>
-        <noscript>Enable JavaScript to play.</noscript>
-      </section>
-      <div role="status" id="toast"></div>
+      <div id="queue">
+        <div id="tasks"></div>
+        <button data-action="sell" class="light" hidden>Sell</button>
+      </div>
+      <aside id="tools" aria-label="Room controls">
+        <section class="dark" id="status">
+          <canvas width="100" height="100" id="avatar" aria-hidden="true"></canvas>
+          <div>
+            <h2 id="objective">Opening the room…</h2>
+            <p id="detail"></p>
+          </div>
+          <button id="back" data-action="cancel" aria-label="Cancel selection" hidden></button>
+        </section>
+        <div id="actions">
+          <button class="gold" data-action="build"><i></i>Build</button>
+          <button class="light" data-action="move"><i></i>Move</button>
+          <button class="light" data-action="people"><i></i>Guests</button>
+          <button class="light" data-action="style"><i></i>Style</button>
+        </div>
+      </aside>
+      <section id="panel" class="light" hidden></section>
+      <div id="events" aria-live="polite"></div>
+      <span id="paused" class="dark" hidden>Paused</span>
+      <noscript>Enable JavaScript to run this game.</noscript>
+      <dialog class="light" aria-labelledby="title"></dialog>
     </main>
-    <dialog id="sheet" aria-labelledby="dialogTitle"></dialog>
-    <script type="module" src="./game.mjs"></script>
+    <script type="module" src="./live/main.mjs"></script>
   </body>
 </html>

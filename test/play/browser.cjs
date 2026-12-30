@@ -57,7 +57,7 @@ async function run(t, browser, url, mobile) {
     assert.equal(await page.locator('#notice').isVisible(), false);
   }
 
-  await page.goto(url);
+  await page.goto(url + 'classic.html');
   await check('wreck', 0, '0');
   await press('salvage', mobile ? '#tray' : '#points');
   await check('fit', 0, '0');

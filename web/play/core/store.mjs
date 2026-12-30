@@ -1,9 +1,9 @@
 // Only this game's database. Opening or resetting a run never touches site data.
 const empty = () => ({ revision: 0, state: null });
 
-function openDatabase() {
+function openDatabase(name) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('evil-space-tycoon', 1);
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => request.result.createObjectStore('saves');
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
@@ -34,8 +34,10 @@ function transact(db, action) {
     const tx = db.transaction('saves', action ? 'readwrite' : 'readonly');
     const saves = tx.objectStore('saves');
     const read = saves.get('current');
-    const key = action && ['receipt', action.id];
-    const last = action && saves.get(key);
+    // Automatic snapshots need only a revision check. Keep permanent receipt
+    // IDs for the original chapter's individually replayable commands.
+    const key = action && !action.snapshot && ['receipt', action.id];
+    const last = key && saves.get(key);
     let result, failure;
 
     // Requests complete in order. Queue writes in the final read's callback
@@ -43,11 +45,11 @@ function transact(db, action) {
     (last || read).onsuccess = () => {
       try {
         const current = read.result ?? empty();
-        result = action ? advance(current, last.result, action.revision, action.state) : current;
+        result = action ? advance(current, last?.result, action.revision, action.state) : current;
         if (result !== current) {
           saves.put(current, 'previous');
           saves.put(result, 'current');
-          saves.add(action.revision, key);
+          if (key) saves.add(action.revision, key);
         }
       } catch (error) {
         failure = error;
@@ -59,10 +61,10 @@ function transact(db, action) {
   });
 }
 
-export async function openStore() {
+export async function openStore(name = 'evil-space-tycoon', { snapshot = false } = {}) {
   let db;
   try {
-    db = await openDatabase();
+    db = await openDatabase(name);
   } catch {
     // Storage may be disabled by the browser. Never redirect a failed write
     // to memory after a persistent session has started.
@@ -87,7 +89,7 @@ export async function openStore() {
         throw new TypeError('Expected a revision, game state and unique command ID');
       }
       const copy = structuredClone(state);
-      if (db) return transact(db, { revision, state: copy, id });
+      if (db) return transact(db, { revision, state: copy, id, snapshot });
       memory = advance(memory, receipts.get(id), revision, copy);
       receipts.set(id, revision);
       return structuredClone(memory);
