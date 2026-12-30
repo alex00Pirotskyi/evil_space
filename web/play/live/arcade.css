@@ -1,0 +1,119 @@
+dialog:has(.bay-run) {
+  padding: 10px 13px 20px;
+  max-height: calc(100dvh - 12px);
+}
+dialog:has(.bay-run) .head {
+  margin-bottom: 6px;
+}
+.bay-run {
+  display: grid;
+  gap: 10px;
+  user-select: none;
+}
+.bay-cabinet {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0 4px 4px;
+  border-radius: 9px;
+  box-shadow: 0 2px #bc744f;
+}
+.bay-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px clamp(4px, 1vw, 12px);
+  font-size: clamp(12px, 3.6vw, 15px);
+  line-height: 1.2;
+}
+.bay-hud b {
+  font: normal 1.08em/1 var(--font);
+  vertical-align: middle;
+}
+.bay-score {
+  color: var(--gold);
+}
+.bay-chain {
+  color: var(--mint);
+}
+.bay-low {
+  color: #ff935f;
+}
+.bay-road {
+  position: relative;
+}
+.bay-road canvas {
+  width: 100%;
+  display: block;
+  image-rendering: pixelated;
+  touch-action: none;
+  border-radius: 2px 2px 5px 5px;
+}
+.bay-road strong {
+  position: absolute;
+  inset: 0;
+  background: #251637aa;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font: normal 19px var(--font);
+}
+.bay-deck {
+  display: grid;
+  gap: 8px;
+  align-content: center;
+}
+.bay-instructions {
+  font-size: 15px;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+}
+.bay-controls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+}
+.bay-run button {
+  font: 15px var(--font);
+  min-height: 49px;
+  padding: 0 10px 3px;
+}
+.bay-controls svg {
+  width: 28px;
+  height: 20px;
+}
+.bay-right svg {
+  transform: scaleX(-1);
+}
+@media (max-height: 620px) {
+  .bay-cabinet {
+    width: min(100%, max(216px, calc((100dvh - 252px) * 1.13)));
+    margin-inline: auto;
+  }
+  .bay-instructions {
+    font-size: 14px;
+  }
+}
+@media (max-height: 500px) and (min-width: 500px) {
+  dialog:has(.bay-run) {
+    width: min(620px, calc(100% - 18px));
+  }
+  .bay-run {
+    grid-template-columns: min(63%, max(194px, calc((100dvh - 140px) * 1.13))) 1fr;
+  }
+  .bay-cabinet {
+    width: 100%;
+  }
+  .bay-hud {
+    font-size: clamp(10px, 3.2dvh, 14px);
+    padding-inline: 3px;
+  }
+  .bay-controls {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .bay-pause {
+    grid-column: span 2;
+    grid-row: 2;
+  }
+}

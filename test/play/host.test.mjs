@@ -152,3 +152,17 @@ test('An finds a new serving spot when a delivery fills the tile they stood on',
   assert.notEqual(s.host.cell, previous);
   assert.equal(distance(s.host.cell, 11), 1);
 });
+
+test('manual drinks wait for a moved bar just like barista orders', () => {
+  const s = cafe();
+  s.visits = 1;
+  customers(s);
+  for (const g of s.guests) g.food = 95;
+  assert.equal(order(s, 'move', 11, 9), '');
+  assert.equal(serveCoffee(s, 1, true), false);
+  until(s, () => s.jobs[0]?.carrying);
+  assert.equal(serveCoffee(s, 1, true), false);
+  until(s, () => !s.jobs.length);
+  assert.equal(serveCoffee(s, 1, true), true);
+  assert.equal(s.guests.find((g) => g.id === 1).coffee, 35);
+});

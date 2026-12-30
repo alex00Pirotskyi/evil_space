@@ -1,5 +1,6 @@
 // The simulation owns the clock and movement. This module manages needs,
 // reservations for shared amenities, friendships and the storm event.
+import { upperProjects } from './district.mjs';
 import {
   at,
   center,
@@ -47,6 +48,7 @@ export const PROJECTS = [
     ],
   },
 ];
+export const projectsOf = (s) => upperProjects[s.level] ?? PROJECTS;
 export const PROJECT_BONUS = 120;
 export function seedCommunity() {
   return {
@@ -129,7 +131,7 @@ export function drainNeeds(s, g, dt) {
   // Needs can slow a visit, never halt it or invalidate a good seat.
   const low = g.food < 30 || g.energy < 30;
   const boost = (g.coffee ? 0.3 : 0) + (g.meal ? 0.3 : 0) + (g.social ? 0.3 : 0);
-  return (s.power ? 0.7 : 1) * (low ? 0.75 : 1) * (1 + boost);
+  return (s.power || s.gridDown ? 0.7 : 1) * (low ? 0.75 : 1) * (1 + boost);
 }
 export function amenity(s, kind) {
   return s.items.find(
@@ -141,7 +143,8 @@ const working = (g) => g.stage === 'work' && !(g.sip > 0);
 const available = (g) => working(g) && !g.social;
 export function pairsReady(s) {
   const free = s.guests.filter(available);
-  return PROJECTS.map((p, i) => (p.pair.every((n) => free.some((g) => g.name === n)) ? i : -1))
+  return projectsOf(s)
+    .map((p, i) => (p.pair.every((n) => free.some((g) => g.name === n)) ? i : -1))
     .filter((i) => i >= 0)
     .sort((a, b) => s.bonds[a] - s.bonds[b]);
 }
@@ -169,7 +172,7 @@ function back(g) {
 // One invitation can be left open until both coworkers are at their desks.
 // The current conversation always finishes before another one can begin.
 export function planMeeting(s, i) {
-  if (!PROJECTS[i]) return 'Choose two regulars.';
+  if (!projectsOf(s)[i]) return 'Choose two regulars.';
   if (s.invite === i) {
     s.invite = null;
     return '';
@@ -188,7 +191,7 @@ export function introduce(s, i) {
   if (!couch) return 'Build a sofa for introductions.';
   if (s.chat || s.guests.some((g) => g.stage === 'lounge')) return 'The sofa is in use.';
   if (!pairsReady(s).includes(i)) return 'Both guests need to be working and free to chat.';
-  const guests = PROJECTS[i].pair.map((n) => s.guests.find((g) => g.name === n));
+  const guests = projectsOf(s)[i].pair.map((n) => s.guests.find((g) => g.name === n));
   s.invite = null;
   s.chat = { pair: i, seconds: 0, ids: guests.map((g) => g.id) };
   guests.forEach((g, k) => send(g, 'lounge', couch.cell, k ? 1 : -1));
@@ -263,7 +266,7 @@ export function socialStep(s, dt) {
     const i = free.find(
       (i) =>
         (s.bonds[i] < 3 || s.projects.length === 3) &&
-        PROJECTS[i].pair.every((n) => s.guests.find((g) => g.name === n).progress >= 2.5),
+        projectsOf(s)[i].pair.every((n) => s.guests.find((g) => g.name === n).progress >= 2.5),
     );
     if (i !== undefined) introduce(s, i);
     return;
@@ -289,7 +292,7 @@ export function socialStep(s, dt) {
     s.bonds[pair]++;
     if (s.bonds[pair] === 3) {
       s.projects.push({ pair, day: day(s), time: clock(s) });
-      post(s, PROJECT_BONUS, PROJECTS[pair].title);
+      post(s, PROJECT_BONUS, projectsOf(s)[pair].title);
       emit(s, 'Project +' + PROJECT_BONUS + 'k', seat);
       return;
     }

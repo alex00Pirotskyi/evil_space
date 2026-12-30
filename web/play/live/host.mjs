@@ -1,4 +1,5 @@
 // A shift is prepaid. All movement, orders and time remaining live in the room save.
+import { account, levelOf } from './district.mjs';
 import {
   cells,
   center,
@@ -25,25 +26,33 @@ function counter(s) {
   );
 }
 
-export function hire(s) {
-  if (s.host) return 'An is already here.';
+export const weeklyWage = (s) => 6 * levelOf(s).wage;
+export function hire(s, weekly = false) {
+  const { wage, barista, brew, tip } = levelOf(s);
+  if (s.host) return barista + ' is already here.';
   if (!counter(s)) return 'Set up a coffee bar first.';
-  if (s.cash < WAGE) return 'Need ' + (WAGE - s.cash) + 'k more.';
-  post(s, -WAGE, 'An · barista shift');
+  if (weekly && !s.projects.length) return 'Launch a project on this floor first.';
+  const cost = weekly ? weeklyWage(s) : wage,
+    duration = weekly ? 7 * SHIFT : SHIFT;
+  if (account(s).cash < cost) return 'Need ' + (cost - account(s).cash) + 'k more.';
+  post(s, -cost, barista + (weekly ? ' · weekly contract' : ' · barista shift'));
   s.host = {
-    ...person('An', 15),
+    ...person(barista, 15),
+    brew,
+    tip,
     x: 1310,
     y: 870,
     stage: 'arrive',
     activity: 'Arriving',
-    until: s.t + SHIFT,
+    duration,
+    until: s.t + duration,
     cups: 0,
     station: null,
     repath: true,
     target: null,
     progress: 0,
   };
-  emit(s, 'An is on the way!', 15);
+  emit(s, barista + ' is on the way!', 15);
   return '';
 }
 
@@ -148,8 +157,8 @@ export function hostStep(s, dt) {
   h.activity = 'Brewing for ' + guest.name;
   h.phase = 'build';
   h.progress += dt;
-  if (h.progress >= BREW) {
-    if (serveCoffee(s, guest.id, false)) h.cups++;
+  if (h.progress >= (h.brew ?? BREW)) {
+    if (serveCoffee(s, guest.id, false, h.tip ?? 15)) h.cups++;
     clearOrder(h);
     h.activity = 'At the bar';
   }

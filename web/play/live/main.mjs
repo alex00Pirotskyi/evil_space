@@ -1,11 +1,18 @@
+import { mountParty } from './festival.mjs';
+import { mountSign } from './sign.mjs';
+import { drawRug, rugs } from './rugs.mjs';
+import { mountPostcard } from './postcard.mjs';
+import { preferred, pinDesk, buildHint } from './layout.mjs';
+import { reserve, wishes } from './wishes.mjs';
+import { mountWorkshop } from './workshop.mjs';
+import { accounts } from './accounts.mjs';
+import { setPass } from './finance.mjs';
 import {
-  createWorld,
   resale,
   STEP,
   clock,
   weather,
   day,
-  tick,
   at,
   tile,
   desks,
@@ -22,7 +29,27 @@ import {
   label,
 } from './sim.mjs';
 import { makeBadges, updateBadges, roster, refreshRoster } from './roster.mjs';
-import { planMeeting, demoRoom, resumeRoom, restorePower } from './community.mjs';
+import {
+  openTower,
+  previewTower,
+  currentRoom,
+  expand,
+  requirements,
+  selectFloor,
+  towerStep,
+  repairTower,
+  restoreInlay,
+  audition,
+  finishActivity,
+  launchFestival,
+} from './tower.mjs';
+import { levelOf, LEVELS, ACTIVITY, offered, uniqueKind } from './district.mjs';
+import { finishes } from './ambience.mjs';
+import { directory, rail, updateRail } from './directory.mjs';
+import { mountStudio } from './studio.mjs';
+import { mountArcade } from './arcade.mjs';
+import { mountOrchard } from './orchard.mjs';
+import { planMeeting } from './community.mjs';
 import { hire } from './host.mjs';
 import { mountCircuit } from './circuit.mjs';
 import { drawPerson } from './actors.mjs';
@@ -52,7 +79,9 @@ const ui = {
   lite: matchMedia('(prefers-reduced-motion:reduce)').matches,
 };
 let home = null;
-let s,
+let tower,
+  disposeGame,
+  s,
   store,
   rev,
   saving = false,
@@ -90,6 +119,9 @@ const clouds = svg(
   '<path fill="#91b5dd" d="M2 10V7h2V5h3V3h6v2h2v2h3v5H2z"/><path fill="#fdf7ed" d="M2 7h2V5h3V3h6v2h-2v1H7v1H5v2H2z"/><path fill="#6bddf6" d="M4 14h2v3H4zM9 15h2v4H9zM14 14h2v3h-2z"/>',
 );
 const sym = {
+  tower: svg(
+    '<path d="M1 18h2V7h4V4h2V1h2v3h2v3h4v11h2v2H1z"/><path fill="#ef8256" d="M5 9h10v9H5zM9 6h2v1H9z"/><path fill="#fff8c8" d="M6 10h3v2H6zM11 10h3v2h-3zM6 13h3v2H6zM11 13h3v2h-3z"/><path fill="#3cb9ab" d="M8 16h4v3H8z"/>',
+  ),
   build: icon('hammer'),
   style: icon('paint'),
   move: svg('<path d="M10 0l4 5h-3v4h4V6l5 4-5 4v-3h-4v4h3l-4 5-4-5h3v-4H5v3l-5-4 5-4v3h4V5H6z"/>'),
@@ -153,14 +185,14 @@ function tone(pay = false) {
 function layout() {
   const w = port.clientWidth,
     h = port.clientHeight;
-  const mobile = w <= 800 && h > w;
+  const mobile = h > w;
   const base = mobile
-    ? Math.min(1.49 * w, Math.max(w, 1.46 * (h - 238)))
+    ? Math.min((w > 800 ? 1.36 : 1.49) * w, Math.max(w, 1.46 * (h - (w > 800 ? 198 : 238))))
     : Math.min(2.16 * h, Math.max(w, 1.5 * h));
   const width = base * (1 + zoom * 0.25);
   const height =
     (mobile
-      ? Math.min(Math.max(base / 1.5, h - 252), base * 0.84)
+      ? Math.min(Math.max(base / 1.5, h - (w > 800 ? 195 : 252)), base * (w > 800 ? 0.8 : 0.84))
       : Math.max(h, Math.min(base / 1.5, h * 1.13))) *
     (1 + zoom * 0.17);
   const max = Math.max(0, (width - w) / 2);
@@ -192,8 +224,8 @@ function portrait(name) {
   const c = $('#avatar').getContext('2d');
   c.clearRect(0, 0, 100, 100);
   c.save();
-  c.translate(50, name === 'Miso' ? 120 : 151);
-  c.scale(name === 'Miso' ? 2.4 : 1.65, name === 'Miso' ? 2.4 : 1.65);
+  c.translate(50, name === s.cat.name ? 120 : 151);
+  c.scale(name === s.cat.name ? 2.4 : 1.65, name === s.cat.name ? 2.4 : 1.65);
   drawPerson(c, { name, x: 0, y: 0, phase: 'idle', dir: 'down' }, 0);
   c.restore();
 }
@@ -201,7 +233,7 @@ function objective() {
   const guest = s.guests.find((g) => g.id === ui.guest);
   let title,
     body,
-    avatar = 'Alex';
+    avatar = s.hero.name;
   const job = s.jobs[0],
     door = s.items.find((o) => o.kind === 'door');
   if (ui.mode === 'salvage') {
@@ -212,7 +244,11 @@ function objective() {
     body = 'Tap a desk, plant or appliance, then a new spot.';
   } else if (ui.mode === 'move' || ui.mode === 'buy') {
     title = (ui.mode === 'move' ? 'Move ' : 'Place ') + catalog[ui.kind].name;
-    body = 'Pick a green spot on the floor.';
+    body = buildHint(s, ui);
+  } else if (ui.mode === 'pin') {
+    avatar = ui.pin;
+    title = 'Pin a desk for ' + avatar;
+    body = profiles[avatar].tip;
   } else if (ui.mode === 'assign' && guest) {
     title = 'Seat ' + guest.name;
     avatar = guest.name;
@@ -233,14 +269,57 @@ function objective() {
   } else if (door) {
     title = 'Your first desk';
     body = 'Drag the teal door onto a dry spot to build a desk.';
+  } else if (s.level && !s.visits) {
+    avatar = levelOf(s).locals[0];
+    title = 'Welcome ' + avatar;
+    body = 'Tap rubble for cash. ' + profiles[avatar].tip;
   } else if (!s.visits) {
     title = 'Your first customer';
     avatar = 'Linh';
     body = 'Linh pays 50k after work. Tap rubble to clear it while you wait.';
-  } else if (s.power) {
+  } else if (tower.floors[0].power) {
     title = 'Storm outage';
     avatar = 'Mai';
     body = 'Work has slowed. Fix the circuit for up to 65k or wait for power to return.';
+  } else if (s.wish) {
+    const goal = wishes[s.wish];
+    title = s.wish + ' · ' + goal.title;
+    avatar = s.wish;
+    body = goal.seat + ' and ' + goal.extra.toLowerCase() + '. Check Guests / Requests for progress.';
+  } else if (s.level === 1 && s.games.studio?.day !== day(s)) {
+    title = 'On air';
+    avatar = 'Vy';
+    body = 'Tap the mixing console to record a show with Bao and Vy. Earn up to 160k.';
+  } else if (s.level === 2 && s.games.garden?.day !== day(s)) {
+    title = 'Fruit is ready';
+    avatar = 'Minh';
+    body = 'Tap the orchard. Pick a route through the trees to fill today’s order.';
+  } else if (
+    tower.floors.length < 3 &&
+    requirements(tower, tower.floors.length).every(([, n, target]) => n >= target)
+  ) {
+    title = LEVELS[tower.floors.length].name + ' awaits';
+    body = 'You can afford a new floor. Open Tower to expand.';
+  } else if (s.level) {
+    if (desks(s).length < 2) {
+      title = 'More seats';
+      body = 'Add a second desk. Put a sofa close by so guests can meet.';
+    } else if (!s.items.some((o) => o.kind === 'sofa')) {
+      title = 'Make a lounge';
+      body = 'Build a sofa. Each new collaboration earns 120k.';
+    } else if (s.level === 1 && tower.floors.length < 3) {
+      title = 'Next stop · Sky Garden';
+      body = Math.min(6, s.visits) + ' of 6 loft passes sold. Save 1,450k to open the rooftop.';
+    } else if (s.night) {
+      title = 'Lantern festival';
+      body = 'Tap Tower, then Festival to return to daylight.';
+    } else if (!tower.account.festival) {
+      title = 'Light up the bay';
+      body = 'Host the lantern festival. See your goals in Tower.';
+    } else {
+      title = levelOf(s).name;
+      body = s.visits + ' passes sold · ' + s.streak + ' happy visits in a row.';
+    }
   } else if (home && !s.host) {
     title = 'Meet your barista';
     avatar = 'An';
@@ -251,13 +330,16 @@ function objective() {
   } else if (desks(s).length < 2) {
     title = 'Make room for two';
     body =
-      s.cash >= 110
+      tower.account.cash >= 110
         ? 'Open Build and place a desk for the next guest.'
         : 'Clear debris and save 110k for another desk.';
   } else if (!s.items.some((o) => o.kind === 'router')) {
     title = 'Get Mai online';
     avatar = 'Mai';
     body = 'Build a router within two tiles of a desk.';
+  } else if (tower.floors.length === 1 && s.visits >= 5) {
+    title = 'Unlock Signal Loft';
+    body = 'Save 650k and open Tower to add a podcast studio upstairs.';
   } else if (!s.items.some((o) => o.kind === 'coffee')) {
     title = 'Coffee break';
     avatar = 'Max';
@@ -300,6 +382,14 @@ function objective() {
   ctrl('sell').hidden = !value;
   if (value) html('[data-action=sell]', 'Sell +' + cash(value));
   const count = s.jobs.length;
+  ctrl('restore').hidden = !!(
+    s.level ||
+    s.inlay ||
+    ui.mode ||
+    ui.panel ||
+    count ||
+    !s.items.some((o) => o.first)
+  );
   if ($('#tasks').dataset.count !== String(count)) {
     $('#tasks').dataset.count = count;
     $('#tasks').innerHTML = count
@@ -310,7 +400,7 @@ function objective() {
 function status() {
   html('#time', clock(s));
   html('#day', 'Day ' + day(s));
-  html('#cash', cash(s.cash));
+  html('#cash', cash(tower.account.cash));
   const sky = weather(s) > 0.1 ? 'rain' : 'sun';
   if ($('#sky').dataset.weather !== sky) {
     $('#sky').dataset.weather = sky;
@@ -318,8 +408,10 @@ function status() {
   }
   objective();
   updateBadges($('#badges'), s);
-  ctrl('repair').hidden = !s.power;
-  if (s.power) html('[data-action=repair]', 'Fix power · ' + Math.ceil(s.power.left) + 's');
+  updateRail($('#floors'), tower);
+  ctrl('repair').hidden = !tower.floors[0].power;
+  if (tower.floors[0].power)
+    html('[data-action=repair]', 'Fix power · ' + Math.ceil(tower.floors[0].power.left) + 's');
   if (ui.panel === 'people') refreshRoster(panel, s);
   if (ui.panel === 'build') prices();
   if (
@@ -354,14 +446,24 @@ function modal(title, body) {
   panel.hidden = true;
   ui.panel = '';
   dialog.innerHTML = shell(title, body);
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
+  if (volume) {
+    volume.gain.cancelScheduledValues(audio.currentTime);
+    volume.gain.value = 0;
+  }
+  dialog.scrollTop = 0;
 }
 function cancel() {
+  if (disposeGame) {
+    disposeGame();
+    disposeGame = null;
+  }
   ui.mode = '';
   ui.panel = '';
   ui.source = -1;
   ui.kind = '';
   ui.guest = null;
+  ui.pin = null;
   ui.hover = -1;
   panel.hidden = true;
   brewTarget = null;
@@ -377,31 +479,42 @@ function choose(mode, source = -1, kind = '') {
 function prices() {
   for (const el of panel.querySelectorAll('[data-item]')) {
     const id = el.dataset.item,
-      owned =
-        id === 'roof'
-          ? s.roof
-          : ['coffee', 'sofa', 'snacks'].includes(id) && s.items.some((o) => o.kind === id);
+      owned = id === 'roof' ? s.roof : uniqueKind(id) && s.items.some((o) => o.kind === id);
     const queued = s.jobs.some((j) => j.kind === id || j.type === id);
-    el.disabled = owned || queued || s.cash < catalog[id].price;
+    el.disabled = owned || queued || tower.account.cash < catalog[id].price;
     const price = owned ? 'Installed' : queued ? 'Queued' : cash(catalog[id].price);
     const label = el.querySelector('strong');
     if (label.textContent !== price) label.textContent = price;
   }
 }
-function build() {
-  const choices = Object.entries(catalog).map(([id, item]) =>
-    button(
-      'buy:' + id,
-      '<canvas width="170" height="114" aria-hidden="true"></canvas>' +
-        item.name +
-        '<strong></strong><small>' +
-        item.info +
-        '</small>',
-      '',
-      'data-item="' + id + '"',
-    ),
-  );
-  show('build', 'Build & repair', '<div id="stock">' + choices.join('') + '</div>');
+const groups = {
+  All: null,
+  Work: ['roof', 'desk', 'router', 'booth', 'divider', 'studio'],
+  Café: ['coffee', 'snacks', 'sofa', 'arcade'],
+  Decor: ['plant', 'books', 'garden'],
+};
+function build(group = 'All') {
+  const filter =
+    '<nav class="crewNav" aria-label="Build categories">' +
+    Object.keys(groups)
+      .map((key) => button('stock:' + key, key, 'light', 'aria-pressed="' + (group === key) + '"'))
+      .join('') +
+    '</nav>';
+  const choices = Object.entries(catalog)
+    .filter(([id]) => offered(s, id) && (!groups[group] || groups[group].includes(id)))
+    .map(([id, item]) =>
+      button(
+        'buy:' + id,
+        '<canvas width="170" height="114" aria-hidden="true"></canvas>' +
+          item.name +
+          '<strong></strong><small>' +
+          item.info +
+          '</small>',
+        '',
+        'data-item="' + id + '"',
+      ),
+    );
+  show('build', 'Build & repair', filter + '<div id="stock">' + choices.join('') + '</div>');
   for (const el of panel.querySelectorAll('[data-item]')) {
     const c = el.querySelector('canvas').getContext('2d'),
       id = el.dataset.item;
@@ -413,24 +526,23 @@ function build() {
   prices();
 }
 function people(tab = 'Guests', focus = '') {
-  roster(panel, show, tab, focus);
+  roster(panel, show, tab, focus, s);
   refreshRoster(panel, s);
 }
 function inspect(n) {
   cancel();
-  people(n === 'An' ? 'Staff' : 'Guests', n);
+  people(n === levelOf(s).barista ? 'Staff' : 'Guests', n);
 }
-const row = (a, b) => '<div class="item"><span>' + a + '</span><strong>' + b + '</strong></div>';
 function repair() {
-  if (!s.power) return;
-  const seed = s.power.seed;
+  if (!tower.floors[0].power) return;
+  const seed = tower.floors[0].power.seed;
   cancel();
   modal(
     'Restore power',
     '<div id="circuit"></div><p class="bonus">Earn 45k for a repair or 65k at the target. The clock is paused.</p>',
   );
   mountCircuit($('#circuit'), seed, ({ moves, par }) => {
-    const reward = restorePower(s, seed, moves, par);
+    const reward = repairTower(tower, seed, moves, par);
     if (!reward) return;
     tone(true);
     checkpoint();
@@ -441,23 +553,116 @@ function repair() {
     dialog.querySelector('.tools button').focus();
   });
 }
-function toggleDemo(save = true) {
+function roomIdentity() {
+  drag = null;
+  focusCell = 8;
+  ui.catUntil = 0;
+  html('#brand small', s.level ? s.level + 1 + ' · ' + levelOf(s).name : 'Coworking Tycoon');
+  makeBadges($('#badges'), s);
+  rail($('#floors'), tower);
+}
+function visit(id) {
+  if (!LEVELS[id]) return;
+  if (!selectFloor(tower, id)) return showTower('floors', id);
+  cancel();
+  s = currentRoom(tower);
+  roomIdentity();
+  zoom = pan = 0;
+  layout();
+  status();
+  paint(ctx, s, ui);
+  checkpoint();
+  tell(id + 1 + ' · ' + levelOf(s).name);
+}
+function showTower(tab = 'floors', detail = 0) {
+  cancel();
+  modal('Tower · ' + cash(tower.account.cash), '<div id="directory"></div>');
+  directory($('#directory'), tower, tab, checkpoint, !!home, detail);
+}
+function workshop() {
+  if (!tower.floors[0].items.some((o) => o.first)) return;
+  if (tower.active !== 0) visit(0);
+  cancel();
+  const practice = !!s.inlay;
+  modal('Brass inlay' + (practice ? ' · Practice' : ''), '<div id="challenge"></div>');
+  disposeGame = mountWorkshop(
+    $('#challenge'),
+    1729,
+    () => {
+      const reward = restoreInlay(tower);
+      cancel();
+      if (reward) {
+        tone(true);
+        checkpoint();
+        tell('Brass trim restored · +35k');
+      } else tell('Trim complete!');
+      status();
+    },
+    { sound, practice },
+  );
+}
+function play(kind) {
+  const ticket = audition(tower, kind);
+  if (!ticket) return tell('Wait for the builder to finish.');
+  cancel();
+  const meta = ACTIVITY[kind];
+  modal(meta.title + (ticket.practice ? ' · Practice' : ''), '<div id="challenge"></div>');
+  const mount = { studio: mountStudio, garden: mountOrchard, arcade: mountArcade }[kind];
+  disposeGame = mount(
+    $('#challenge'),
+    ticket.seed,
+    ({ score }) => {
+      const result = finishActivity(tower, ticket, score);
+      if (!result) return cancel();
+      disposeGame();
+      disposeGame = null;
+      tone(true);
+      checkpoint();
+      status();
+      const headline = result.reward ? '+' + cash(result.reward) : 'Practice';
+      const next = result.reward
+        ? 'Play again for a high score. The next paid round starts tomorrow.'
+        : 'Your best score is saved. Come back tomorrow for another payout.';
+      modal(
+        meta.title,
+        '<div class="gameResult dark"><canvas width="170" height="124"></canvas><strong>' +
+          headline +
+          '</strong><span>Score ' +
+          result.score +
+          ' / 100 · Best ' +
+          result.best +
+          '</span></div><p>' +
+          next +
+          '</p><div class="row">' +
+          button('game:' + ticket.level + '-' + kind, 'Practice', 'light') +
+          button('close', 'Back to work') +
+          '</div>',
+      );
+      drawProp(dialog.querySelector('canvas').getContext('2d'), kind, 85, 72, { time: 1 });
+      dialog.querySelector('.row [data-action="close"]').focus();
+    },
+    { sound: kind === 'arcade' ? tone : sound },
+  );
+}
+function toggleDemo(save = true, all = false) {
   cancel();
   clearTimeout(infoTimer);
   html('#info', '');
   ui.catUntil = 0;
   if (home) {
-    ({ s, paused, speed, pan, zoom, lastSave, accum } = home);
+    ({ tower, s, paused, speed, pan, zoom, lastSave, accum } = home);
     home = null;
-    if (location.hash === '#demo') location.hash = '';
+    if (['#demo', '#tower'].includes(location.hash)) location.hash = '';
   } else {
     if (save) checkpoint();
-    home = { s, paused, speed, pan, zoom, lastSave, accum };
-    s = demoRoom();
+    home = { tower, s, paused, speed, pan, zoom, lastSave, accum };
+    tower = previewTower(all);
+    s = currentRoom(tower);
     speed = 1;
     pan = zoom = accum = lastSave = 0;
     paused = false;
   }
+  roomIdentity();
   $('#brand').classList.toggle('demo', !!home);
   ctrl('exitDemo').hidden = !home;
   previous = 0;
@@ -467,6 +672,25 @@ function toggleDemo(save = true) {
   paint(ctx, s, ui);
 }
 function style() {
+  const collection = Object.entries(rugs).filter(([name]) => tower.account.designs?.[name]);
+  const samples = collection
+    .map(([name, design]) =>
+      button(
+        'wear:' + name,
+        '<canvas width="268" height="96" aria-hidden="true"></canvas>' + design.title,
+        'light',
+        'aria-label="' +
+          name +
+          ' · ' +
+          design.title +
+          '" data-design="' +
+          name +
+          '" aria-pressed="' +
+          (s.rug === name) +
+          '"',
+      ),
+    )
+    .join('');
   const opts = (values, key) =>
     '<div class="row">' +
     Object.entries(values)
@@ -487,20 +711,31 @@ function style() {
       opts({ teal: '#248c8c', oak: '#c36c31', charcoal: '#444054' }, 'finish') +
       '<p>Floor rug</p>' +
       opts({ bare: '#f8ca80', coral: '#af4651', lagoon: '#217875' }, 'rug') +
-      '<p>Change the look any time for free.</p>',
+      '<p>Wall panels</p>' +
+      opts(Object.fromEntries(Object.entries(finishes).map(([k, v]) => [k, v[0]])), 'paint') +
+      '<p>Guest rugs · ' +
+      collection.length +
+      '/9</p><div class="designs">' +
+      samples +
+      '</div>' +
+      (collection.length < 9
+        ? '<p>Complete a request in Guests to add a rug to your collection.</p>'
+        : '') +
+      '<div class="row">' +
+      button('sign', 'Neon sign') +
+      button('photo', 'Postcard', 'light') +
+      '</div>',
   );
+  for (const swatch of panel.querySelectorAll('[data-design]')) {
+    const c = swatch.querySelector('canvas').getContext('2d');
+    c.scale(0.5, 0.5);
+    c.translate(-501, -498);
+    drawRug(c, swatch.dataset.design);
+  }
 }
-function ledger() {
-  modal(
-    'Day ' + day(s) + ' · ' + cash(s.cash),
-    row('Visits', s.visits) +
-      row('Today’s pass income', cash(s.today)) +
-      row('Yesterday', cash(s.yesterday)) +
-      '<p>Recent activity</p>' +
-      (s.ledger
-        .map((e) => row(e.time + ' · ' + e.title, (e.amount > 0 ? '+' : '') + cash(e.amount)))
-        .join('') || '<p>No payments yet. Reuse the old door to start for free.</p>'),
-  );
+function ledger(tab = 'ledger') {
+  modal('Day ' + day(s) + ' · ' + cash(tower.account.cash), '<div id="accounts"></div>');
+  accounts($('#accounts'), tower, tab);
 }
 function menu() {
   const classic =
@@ -510,16 +745,18 @@ function menu() {
   modal(
     'Room controls',
     '<div class="row">' +
-      (home ? button('demo', 'Return to my room') : button('demo', 'Try a busy room')) +
+      (home
+        ? button('demo', 'Return to my room')
+        : button('explore', 'Explore three floors') + button('demo', 'Try a busy room', 'light')) +
       '</div>' +
       '<p>' +
       (home
         ? 'You’re in a temporary demo. Exit to resume your room.'
-        : 'The demo starts with a furnished room. Your own game stays paused.') +
+        : 'Both demos are temporary. Your own game stays paused.') +
       '</p>' +
       '<p>Tap the door and choose a green tile, or drag it. Tap rubble to salvage it, water to mop it and empty floor to send Alex there.</p>' +
-      '<p>Guests choose seats and pay on their own. Tap portraits for food and energy. Low needs slow work. Tap the sofa for projects, or open Guests to hire staff.</p>' +
-      '<p>Space pauses. Arrows and Enter select floor tiles. Drag empty floor to pan when zoomed. Esc cancels.</p>' +
+      '<p>Guests choose seats and pay on their own. Tap the coins to set pass prices, read reviews and see cash flow. Tap portraits for food and energy. Low needs slow work. Tap the sofa for projects. Open Guests to take special requests and hire staff.</p>' +
+      '<p>Use 1, 2 or 3 to switch floors. Space pauses. P takes a postcard. Arrows and Enter select floor tiles. Drag empty floor to pan when zoomed. Esc cancels.</p>' +
       '<p>' +
       (home
         ? 'Demo progress is temporary.'
@@ -528,6 +765,7 @@ function menu() {
           : 'Temporary session. Browser storage is disabled.') +
       '</p>' +
       '<div class="row">' +
+      button('photo', 'Postcard', 'light') +
       button('lite', ui.lite ? 'Show rain' : 'Hide rain', 'light') +
       (home ? '' : button('restart', 'New game', 'light')) +
       '</div>' +
@@ -579,7 +817,7 @@ async function checkpoint() {
     do {
       pending = false;
       const id = 'snapshot-' + rev;
-      ({ revision: rev } = await store.commit(rev, home?.s || s, id));
+      ({ revision: rev } = await store.commit(rev, home?.tower || tower, id));
     } while (pending);
   } catch (error) {
     blocked = true;
@@ -609,6 +847,16 @@ function add(type, cell, dest = cell, kind = '') {
   if (paused) tell('Queued. Press play to start.');
 }
 function tap(pos, point) {
+  if (ui.mode === 'pin') {
+    const name = ui.pin,
+      error = pinDesk(s, name, pos);
+    if (error) return tell(error);
+    cancel();
+    tell(name + ' prefers ' + label(pos) + ' next visit.');
+    tone();
+    checkpoint();
+    return;
+  }
   if (ui.mode === 'assign') {
     const g = s.guests.find((a) => a.id === ui.guest);
     if (!g) {
@@ -630,6 +878,7 @@ function tap(pos, point) {
   }
   if (obj?.kind === 'door') return choose('salvage', pos, 'desk');
   if (obj?.kind === 'rubble') return add('clear', pos);
+  if (ACTIVITY[obj?.kind]) return play(obj.kind);
   if (obj?.kind === 'sofa') return people('Projects');
   if (obj?.kind === 'snacks') return people();
   if (obj?.kind === 'coffee')
@@ -640,7 +889,7 @@ function tap(pos, point) {
   if (wet(s, pos)) return add('mop', pos);
   if (point) {
     const near = (a) => Math.abs(a.x - point.x) < 42 && point.y < a.y + 15 && point.y > a.y - 119;
-    if (s.host && near(s.host)) return inspect('An');
+    if (s.host && near(s.host)) return inspect(s.host.name);
     if (near(s.cat)) {
       ui.catUntil = s.t + 1.8;
       tone();
@@ -662,6 +911,63 @@ function action(id, arg) {
     return;
   }
   switch (id) {
+    case 'restore':
+    case 'workshop':
+      return workshop();
+    case 'tower':
+      return showTower(arg);
+    case 'lift':
+      return visit(Number(arg));
+    case 'expand': {
+      const problem = expand(tower, Number(arg));
+      if (problem) {
+        cancel();
+        return tell(problem);
+      }
+      tone(true);
+      return visit(tower.active);
+    }
+    case 'game': {
+      const [id, kind] = arg.split('-');
+      visit(Number(id));
+      return play(kind);
+    }
+    case 'party': {
+      if (!tower.floors[2] || !(tower.account.festival || home)) return;
+      cancel();
+      const roof = tower.floors[2];
+      modal('Lantern festival', '<div id="party"></div>');
+      disposeGame = mountParty(
+        $('#party'),
+        roof,
+        () => {
+          cancel();
+          modal('Group photo', '<div id="camera"></div>');
+          disposeGame = mountPostcard($('#camera'), roof, tower, true);
+        },
+        tone,
+        ui.lite,
+      );
+      return;
+    }
+    case 'festival': {
+      const problem = launchFestival(tower);
+      if (problem) {
+        cancel();
+        return tell(problem);
+      }
+      tone(true);
+      visit(2);
+      return action('party');
+    }
+    case 'lights':
+      if ((home || tower.account.festival) && tower.floors[2]) {
+        tower.floors[2].night = !tower.floors[2].night;
+        return visit(2);
+      }
+      break;
+    case 'explore':
+      return toggleDemo(true, true);
     case 'demo':
     case 'exitDemo':
       toggleDemo();
@@ -675,14 +981,30 @@ function action(id, arg) {
     case 'tab':
       people(arg);
       break;
+    case 'contract':
     case 'hire': {
-      const error = hire(s);
+      const error = hire(s, id === 'contract');
       if (error) return tell(error);
       cancel();
       tone();
       checkpoint();
       break;
     }
+    case 'reserve':
+      if (reserve(s, arg)) {
+        people('Requests');
+        checkpoint();
+        tone();
+      }
+      return;
+    case 'wear':
+      if (tower.account.designs?.[arg]) {
+        s.rug = arg;
+        cancel();
+        tell(arg + '’s rug · Change it in Style');
+        checkpoint();
+      }
+      return;
     case 'intro': {
       const error = planMeeting(s, Number(arg));
       if (error) return tell(error);
@@ -722,6 +1044,16 @@ function action(id, arg) {
       ui.lite = !ui.lite;
       cancel();
       break;
+    case 'finance':
+      return ledger(arg);
+    case 'rate':
+      if (setPass(s, arg)) {
+        checkpoint();
+        tone();
+      }
+      ledger('rates');
+      dialog.querySelector('[aria-pressed=true].rateChoice').focus({ preventScroll: true });
+      return;
     case 'coins':
       cancel();
       ledger();
@@ -738,14 +1070,44 @@ function action(id, arg) {
       if (ui.mode) cancel();
       else choose('relocate');
       break;
+    case 'sign':
+      cancel();
+      modal('Neon sign', '<div id="sign"></div>');
+      mountSign($('#sign'), s, (sign) => {
+        s.sign = sign;
+        cancel();
+        tone();
+        checkpoint();
+        tell(sign ? 'Sign installed' : 'Sign removed');
+      });
+      return;
+    case 'photo':
+      cancel();
+      modal('Postcard', '<div id="camera"></div>');
+      disposeGame = mountPostcard($('#camera'), s, tower);
+      return;
+    case 'pin': {
+      const pin = preferred(s, arg);
+      if (pin) {
+        pinDesk(s, arg, pin.cell);
+        checkpoint();
+      } else {
+        choose('pin');
+        ui.pin = arg;
+      }
+      return;
+    }
     case 'guest':
       customer(s.guests.find((a) => a.name === arg));
       break;
+    case 'stock':
+      return build(arg);
     case 'buy':
       if (arg === 'roof') return add('roof', 4);
       choose('buy', -1, arg);
       break;
     case 'finish':
+    case 'paint':
     case 'rug':
       s[id] = arg;
       style();
@@ -755,14 +1117,16 @@ function action(id, arg) {
       cancel();
       modal(
         'Start from zero?',
-        '<p>This replaces the live room and its earnings. Your original chapter is separate.</p><div class="row">' +
+        '<p>This replaces every floor, project and trophy in this game. Your original chapter is separate.</p><div class="row">' +
           button('close', 'Cancel', 'light') +
           button('reset', 'Start over') +
           '</div>',
       );
       break;
     case 'reset':
-      s = createWorld();
+      tower = openTower();
+      s = currentRoom(tower);
+      roomIdentity();
       paused = false;
       speed = 1;
       accum = 0;
@@ -856,6 +1220,16 @@ function events() {
   };
   document.addEventListener('keydown', (e) => {
     if (blocked || dialog.open) return;
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && ['1', '2', '3'].includes(e.key)) {
+      e.preventDefault();
+      visit(Number(e.key) - 1);
+      return;
+    }
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP') {
+      e.preventDefault();
+      action('photo');
+      return;
+    }
     if (e.key === 'Escape') {
       cancel();
       return;
@@ -883,28 +1257,43 @@ function events() {
     previous = 0;
     accum = 0;
     if (document.hidden) {
-      if (volume) volume.gain.value = 0;
+      if (volume) {
+        volume.gain.cancelScheduledValues(audio.currentTime);
+        volume.gain.value = 0;
+      }
       checkpoint();
     }
   });
   window.addEventListener('pagehide', checkpoint);
 }
 function frame(now) {
+  // Dialogs own their animation callbacks. Leave the room canvas untouched
+  // while a mini-game runs, including the expensive particle passes.
+  if (dialog.open || document.hidden) {
+    previous = 0;
+    requestAnimationFrame(frame);
+    return;
+  }
   const elapsed = previous ? Math.min((now - previous) / 1000, 0.2) : 0;
   previous = now;
-  if (!paused && !blocked && !document.hidden && !dialog.open && ui.panel !== 'coffee') {
+  if (!paused && !blocked && ui.panel !== 'coffee') {
     accum += speed * elapsed;
-    const balance = s.cash,
-      jobs = s.jobs.length;
+    const balance = tower.account.cash,
+      jobs = s.jobs.length,
+      collectionSize = Object.keys(tower.account.designs ?? {}).length;
     while (accum >= STEP) {
-      tick(s);
+      towerStep(tower);
       accum -= STEP;
     }
-    if (s.cash > balance && now - lastTone > 250) {
+    if (tower.account.designs) {
+      const owned = Object.keys(tower.account.designs);
+      if (owned.length > collectionSize) tell(owned.at(-1) + ' sent a rug · Open Style');
+    }
+    if (tower.account.cash > balance && now - lastTone > 250) {
       tone(true);
       lastTone = now;
     }
-    if (s.t - lastSave > 4 || s.cash !== balance || jobs !== s.jobs.length) {
+    if (s.t - lastSave > 4 || tower.account.cash !== balance || jobs !== s.jobs.length) {
       lastSave = s.t;
       checkpoint();
     }
@@ -916,7 +1305,7 @@ function frame(now) {
     } else $('#needle').style.left = needle(now) * 98 + '%';
   }
   // Render at 30 fps even when time runs faster. Browser throttling never grants money.
-  if (now - lastDraw > (paused || dialog.open ? 80 : 31)) {
+  if (now - lastDraw > (paused ? 80 : 31)) {
     lastDraw = now;
     status();
     paint(ctx, s, ui);
@@ -927,13 +1316,14 @@ async function start() {
   store = await openStore('evil-space-live-room', { snapshot: true });
   const previous = await store.load();
   rev = previous.revision;
-  s = resumeRoom(previous.state);
-  makeBadges($('#badges'));
+  tower = openTower(previous.state);
+  s = currentRoom(tower);
+  roomIdentity();
   controls();
   layout();
   events();
   status();
-  if (location.hash === '#demo') toggleDemo(false);
+  if (['#demo', '#tower'].includes(location.hash)) toggleDemo(false, location.hash === '#tower');
   requestAnimationFrame(frame);
 }
 start().catch((e) => {

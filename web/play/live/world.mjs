@@ -1,4 +1,10 @@
-import { PROJECTS } from './community.mjs';
+import { drawSign } from './sign.mjs';
+import { drawRug, rugs } from './rugs.mjs';
+import { planning } from './layout.mjs';
+import { workload } from './finance.mjs';
+import { levelOf, ACTIVITY } from './district.mjs';
+import { upperDetails, paneling, cupDisplay } from './ambience.mjs';
+import { projectsOf } from './community.mjs';
 import { BREW } from './host.mjs';
 import { drawPerson } from './actors.mjs';
 import { drawProp } from './props.mjs';
@@ -26,7 +32,8 @@ export const background = {};
 export function loadBay(name) {
   if (background[name]) return;
   const img = new Image();
-  img.src = './art/bay-' + name + '.webp';
+  // The optional offline pack stores each image in a non-executable data block.
+  img.src = document.getElementById('bay-' + name)?.textContent || './art/bay-' + name + '.webp';
   background[name] = img;
 }
 const box = (c, x, y, w, h, fill) => {
@@ -154,7 +161,8 @@ function guide(c, x, y, color, fill) {
     }
 }
 function floor(c, s, ui) {
-  if (s.rug && s.rug !== 'bare') {
+  if (Object.hasOwn(rugs, s.rug)) drawRug(c, s.rug);
+  else if (s.rug && s.rug !== 'bare') {
     const color = s.rug === 'coral' ? '#af4450' : '#1b7878';
     for (const [n, clr] of [
       [0, '#753a37'],
@@ -198,7 +206,7 @@ function floor(c, s, ui) {
     const blocked = placing && placementError(s, ui.hover, ui.source);
     guide(c, x, y, blocked ? '#fc7c7c' : cream, blocked ? '#ed393a44' : '#fff5ae33');
   }
-  if (s.jobs.length) {
+  if (!ui.photo && s.jobs.length) {
     c.save();
     c.setLineDash([5, 9]);
     c.lineWidth = 4;
@@ -227,6 +235,15 @@ function drawItem(c, s, o) {
       finish: o.finish || s.finish,
       first: o.first,
     });
+    if (s.inlay && o.first) {
+      box(c, x - 63, y + 21, 126, 5, ink);
+      box(c, x - 62, y + 22, 124, 3, gold);
+      for (const dx of [-50, 0, 50]) {
+        box(c, x + dx - 5, y + 18, 11, 11, ink);
+        box(c, x + dx - 3, y + 20, 7, 7, gold);
+        box(c, x + dx - 1, y + 21, 3, 3, '#ffffc9');
+      }
+    }
   } else if (o.kind === 'booth') {
     drawProp(c, 'booth', x, y);
     if (guest?.stage === 'work') {
@@ -238,11 +255,22 @@ function drawItem(c, s, o) {
       c.restore();
     }
   } else {
-    drawProp(c, o.kind, x, y);
+    drawProp(c, o.kind, x, y, { time: s.t });
+    if (ACTIVITY[o.kind] && s.games?.[o.kind]?.day !== 1 + Math.floor(s.t / DAY)) {
+      const a = (s.t % 2) * Math.PI;
+      const size = Math.round(4 + 2 * Math.sin(a));
+      for (const [px, py] of [
+        [x - 50, y - 36],
+        [x + 47, y - 48],
+      ]) {
+        box(c, px - size, py - 1, 2 * size, 3, '#ffffa8');
+        box(c, px - 1, py - size, 3, 2 * size, '#ffffa8');
+      }
+    }
     if (o.kind === 'sofa') {
       for (const g of s.guests) {
         if (g.stage === 'lounge' && g.arrived && g.destination === o.cell) {
-          drawPerson(c, { ...g, phase: 'drink' }, s.t);
+          drawPerson(c, { ...g, phase: 'drink', chatSeconds: s.chat?.seconds }, s.t);
         }
       }
     }
@@ -280,7 +308,7 @@ function chatBubble(c, s) {
       c,
       x + (turn ? 28 : -28),
       y - 66,
-      PROJECTS[s.chat.pair].lines[s.bonds[s.chat.pair]][turn],
+      projectsOf(s)[s.chat.pair].lines[s.bonds[s.chat.pair]][turn],
       turn ? '#bfebff' : cream,
       18,
     );
@@ -305,9 +333,12 @@ function popups(c, s, ui) {
   chatBubble(c, s);
   const h = s.host;
   if (h) {
-    if (h.phase === 'build') bar(c, h.x, h.y - 101, h.progress / BREW, gold);
-    else if (!['exit', 'gone'].includes(h.stage))
-      bubble(c, h.x, h.y - (h.y > 792 ? 126 : 94), 'An', mint, 17);
+    if (h.phase === 'build') bar(c, h.x, h.y - 101, h.progress / (h.brew ?? BREW), gold);
+    else if (
+      !['exit', 'gone'].includes(h.stage) &&
+      !s.guests.some((g) => g.stage === 'break' && Math.abs(g.x - h.x) < 115 && Math.abs(g.y - h.y) < 58)
+    )
+      bubble(c, h.x, h.y - (h.y > 792 ? 126 : 94), h.name, mint, 17);
   }
   const door = s.items.find((o) => o.kind === 'door');
   if (door && !s.jobs.some((j) => j.type === 'salvage') && !ui.mode) {
@@ -322,14 +353,24 @@ function popups(c, s, ui) {
     }
   }
   for (const g of s.guests) {
+    if (g.name === s.wish && g.seat != null && g.stage === 'work') {
+      const x = g.x - 57,
+        y = g.y - 104;
+      for (let i = -2; i <= 2; i++) {
+        const d = (2 - Math.abs(i)) * 4;
+        box(c, x - d - 2, y + 4 * i, d * 2 + 4, 4, gold);
+      }
+    }
     if (g.stage === 'work') {
-      bar(c, g.x, g.y - 107, g.progress / (s.visits ? 17 : 9), mint);
+      bar(c, g.x, g.y - 107, g.progress / workload(s, g), mint);
       const issue = comfort(s, g).problem;
       if (wantsCoffee(s, g)) bubble(c, g.x, g.y - 116, 'Coffee?', gold, 17);
       else if (g.food < 30) bubble(c, g.x, g.y - 116, 'Hungry', gold, 17);
       else if (g.energy < 30) bubble(c, g.x, g.y - 116, 'Tired', gold, 17);
       else if (issue) bubble(c, g.x, g.y - 116, issue, '#ffd8af', 17);
     }
+    if (g.feedback && s.t - g.checkout > 1.65 && s.t - g.checkout < 3.6 && g.stage === 'leaving')
+      bubble(c, g.x, g.y - 94, g.feedback, cream, 16);
     if (g.stage === 'lunch') bubble(c, g.x, g.y - 95, g.arrived ? 'Yum!' : 'Lunch!', cream, 17);
     if (g.stage === 'break') bubble(c, g.x, g.y - 94, g.coffee ? 'Thanks!' : 'Coffee?', gold, 18);
     if (g.stage === 'waiting') {
@@ -378,19 +419,26 @@ const walkers = [
 export function paint(c, s, ui) {
   const t = s.t,
     rain = weather(s);
-  if (s.roof) loadBay('sun');
-  const bg = background[s.roof && background.sun?.naturalWidth ? 'sun' : 'rain'];
+  const art = s.level === 2 && s.night ? 'night' : s.roof ? levelOf(s).art : 'rain';
+  loadBay(art);
+  const bg = background[art];
   if (bg?.naturalWidth) c.drawImage(bg, 0, 0, 1536, 1024);
   else box(c, 0, 0, 1536, 1024, '#725973');
-  clock(c, t);
+  if (s.level !== 2) clock(c, t);
   const dusk = Math.pow(Math.abs(Math.cos(((t % DAY) / DAY) * Math.PI)), 8);
   box(c, 0, 0, 1536, 1024, 'rgba(21,26,83,' + (0.13 * rain + 0.17 * dusk) + ')');
   const light = c.createRadialGradient(768, 533, 41, 768, 551, 562);
   light.addColorStop(0, '#ffca6f20');
   light.addColorStop(1, '#ffcc7400');
   box(c, 260, 365, 1016, 365, light);
-  gifts(c, s);
-  drawStreet(c, t, rain);
+  paneling(c, s);
+  cupDisplay(c, s);
+  drawSign(c, s);
+  if (s.level) upperDetails(c, s, ui.lite);
+  else {
+    gifts(c, s);
+    drawStreet(c, t, rain);
+  }
   floor(c, s, ui);
   const current = s.jobs[0];
   const carried = current?.carrying ? at(s, current.cell) : null;
@@ -412,7 +460,7 @@ export function paint(c, s, ui) {
     ...s.guests.filter((g) => g.stage !== 'work' && !(g.stage === 'lounge' && g.arrived)),
   ];
   if (s.host) people.push(s.host);
-  for (let i = 0; i < walkers.length; i++) {
+  for (let i = 0; i < (s.level ? 0 : walkers.length); i++) {
     const [direction, offset, speed, y] = walkers[i];
     const dx = ((offset + t * speed) % 1696) - 80;
     people.push({
@@ -428,7 +476,15 @@ export function paint(c, s, ui) {
   for (const o of objects.sort((a, b) => a.depth - b.depth)) {
     if (o.item) drawItem(c, s, o.item);
     else {
-      drawPerson(c, { ...o.actor, umbrella: o.actor.y > 792 && rain > 0.15 }, t);
+      drawPerson(
+        c,
+        {
+          ...o.actor,
+          petting: o.actor === s.cat && ui.catUntil > t,
+          umbrella: !s.level && o.actor.y > 792 && rain > 0.15,
+        },
+        t,
+      );
       if (carried && o.actor === s.hero && current.progress === 0) {
         c.save();
         c.translate(s.hero.x, s.hero.y - 31 + Math.round(2 * Math.sin(12 * t)));
@@ -438,7 +494,7 @@ export function paint(c, s, ui) {
       }
     }
   }
-  if (s.power) {
+  if (s.power || s.gridDown) {
     // Grid failure leaves the street lit and a little battery light on each laptop.
     box(c, 274, 193, 986, 553, '#171b4a65');
     for (const g of s.guests) {
@@ -448,9 +504,12 @@ export function paint(c, s, ui) {
       halo.addColorStop(1, '#4ce2ff00');
       box(c, g.x - 105, g.y - 135, 210, 210, halo);
     }
-    if (!ui.lite && s.power.left > 44.74)
+    if (!ui.lite && s.power?.left > 44.74)
       box(c, 0, 0, 1536, 1024, 'rgba(203,230,255,' + (s.power.left - 44.74) + ')');
   }
   if (!ui.lite) drawRain(c, t, rain);
-  popups(c, s, ui);
+  if (!ui.photo) {
+    popups(c, s, ui);
+    if (ui.mode) planning(c, s, ui);
+  }
 }

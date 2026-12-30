@@ -1,0 +1,76 @@
+dialog:has(.postcard) {
+  width: min(960px, calc(100% - 24px), calc(150dvh - 255px));
+  max-height: calc(100dvh - 20px);
+}
+.postcard canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.postcard .post-tools {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+.postcard .post-tools > * {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  font: 17px var(--font);
+  min-height: 50px;
+  padding: 6px 8px 10px;
+}
+.postcard [data-frame]::before {
+  content: '';
+  border: 3px solid var(--ink);
+  background: #e8c68c;
+  box-shadow: inset 0 0 0 3px var(--paper);
+  width: 14px;
+  height: 14px;
+  border-radius: 5px;
+}
+.postcard [data-frame][aria-pressed='true']::before {
+  background: #178d72;
+}
+.postcard [aria-disabled='true'] {
+  opacity: 0.65;
+  cursor: wait;
+}
+.postcard p {
+  text-align: center;
+}
+@media (max-width: 480px), (max-height: 480px) {
+  dialog:has(.postcard) {
+    padding: 12px 12px 18px;
+  }
+  .postcard .post-tools > * {
+    font-size: 14px;
+    gap: 6px;
+    padding-inline: 3px;
+  }
+}
+@media (min-width: 430px) and (max-height: 480px) {
+  dialog:has(.postcard) {
+    width: min(calc(100% - 20px), calc(150dvh + 2px));
+  }
+  .postcard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 138px;
+    gap: 14px;
+    align-items: center;
+  }
+  .postcard .post-tools {
+    grid-template-columns: 1fr;
+    margin: 0;
+  }
+  .postcard p {
+    grid-column: span 2;
+  }
+}
+.postcard [data-download] {
+  text-decoration: none;
+}

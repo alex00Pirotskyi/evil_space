@@ -629,7 +629,553 @@ function toolbox({ r, cut, box, shadow }) {
   r(15, 18, 5, 2, cream);
 }
 
+// Sound booth desk. Lamps, faders and signal display share the same four beats.
+function studio({ r, cut, box, shadow }, _, beat) {
+  const shell = ['#281d40', '#43305a', '#63508a', '#9880bf', '#d9bde8'];
+  const aqua = '#91ffe3',
+    ice = '#dcffea',
+    carmine = '#ff4164';
+  shadow(3, 47, 66, 7);
+  for (const x of [5, 57]) box(x, 42, 10, 11, charcoal);
+  box(3, 28, 66, 22, shell);
+  box(5, 39, 62, 10, walnut);
+  // Acoustic slots on the front cabinet.
+  for (const x of [8, 11, 14, 17, 20, 51, 54, 57, 60, 63]) {
+    r(x, 41, 2, 5, walnut[0]);
+    r(x, 41, 1, 4, ink);
+    r(x, 46, 2, 1, walnut[4]);
+  }
+  box(0, 21, 72, 18, shell);
+  r(2, 23, 68, 11, charcoal[1]);
+  r(2, 35, 68, 1, shell[4]);
+  for (const x of [0, 68]) box(x, 21, 4, 17, walnut);
+
+  // Recessed enamel ON AIR lamp in a brass bezel.
+  cut(22, 38, 28, 12, ink, 2);
+  cut(23, 39, 26, 10, gold);
+  r(24, 40, 24, 8, '#992541');
+  r(24, 40, 24, 7, carmine);
+  const letters = [
+    '111010001000100010110',
+    '101011001001010010101',
+    '101010101001110010110',
+    '101010011001010010101',
+    '111010001001010010101',
+  ];
+  for (const [dy, line] of letters.entries()) {
+    for (let x = 0; x < line.length; x++) if (line[x] === '1') r(25 + x, 41 + dy, 1, 1, ivory);
+  }
+
+  // Shock-mounted brass microphone.
+  cut(5, 23, 14, 4, ink);
+  r(7, 24, 9, 1, steel[3]);
+  box(10, 15, 5, 10, steel);
+  for (const x of [3, 19]) box(x, 9, 3, 9, steel);
+  cut(4, 16, 17, 4, ink);
+  r(5, 17, 14, 1, steel[3]);
+  cut(5, 0, 15, 17, ink, 3);
+  cut(6, 1, 13, 15, bronze, 3);
+  cut(6, 1, 12, 13, gold, 3);
+  cut(7, 1, 10, 10, sun, 2);
+  r(9, 2, 6, 1, cream);
+  for (let j = 4; j <= 10; j += 2) {
+    r(7, j, 4, 1, plum);
+    r(14, j, 4, 1, bronze);
+  }
+  r(11, 4, 1, 7, ivory);
+  r(7, 12, 11, 1, bronze);
+  r(10, 13, 5, 1, cream);
+
+  // CRT monitor with a rolling voice waveform and a thin level strip.
+  box(22, 3, 31, 22, shell);
+  cut(24, 5, 27, 16, '#152539');
+  r(25, 6, 25, 1, '#285467');
+  r(25, 13, 25, 1, '#308581');
+  r(26, 7, 4, 1, '#3f7683');
+  for (let n = 0; n < 12; n++) {
+    const h = [1, 2, 4, 1, 2, 5, 3, 2, 1, 0, 2, 0][(n + beat * 3) % 12];
+    r(26 + n * 2, 13 - h, 1, h * 2 + 1, aqua);
+    r(26 + n * 2, 13 - h, 1, 1, ice);
+  }
+  r(26, 22, 21, 1, ink);
+  r(26, 22, [13, 21, 8, 16][beat], 1, teal[4]);
+  r(49, 22, 2, 1, beat === 1 ? carmine : sun);
+
+  // Studio monitor with a gold cone and tweeter.
+  box(54, 5, 15, 21, charcoal);
+  r(56, 7, 11, 17, steel[0]);
+  cut(59, 8, 5, 5, ink);
+  cut(60, 9, 3, 3, steel[3]);
+  cut(56, 13, 11, 11, ink, 3);
+  cut(57, 14, 9, 9, gold, 2);
+  cut(58, 14, 7, 7, sun, 2);
+  cut(59, 16, 5, 5, ink);
+  r(59, 15, 3, 1, cream);
+  r(60, 17, 2, 1, steel[3]);
+
+  // Console faders, backlit channel buttons and VU meters.
+  for (let n = 0; n < 7; n++) {
+    const x = 7 + n * 5,
+      y = 28 + [1, 3, 0, 4, 1, 2, 0][n];
+    r(x, 28, 2, 6, ink);
+    r(x + 1, 28, 1, 6, steel[2]);
+    cut(x - 1, y, 4, 3, ink);
+    r(x, y + 1, 2, 1, n === 3 ? carmine : ivory);
+  }
+  for (let i = 0; i < 5; i++) {
+    const h = 1 + ((i * 3 + beat * 2) % 6);
+    r(42 + i * 2, 27, 2, 7, ink);
+    r(42 + i * 2, 34 - h, 1, h, aqua);
+    r(42 + i * 2, 34 - h, 1, 1, h === 6 ? carmine : sun);
+  }
+  for (let n = 0; n < 6; n++) {
+    const x = 54 + (n % 3) * 4,
+      y = n < 3 ? 27 : 31;
+    r(x, y, 3, 3, ink);
+    r(x, y, 2, 2, [aqua, carmine, sun][(n + beat) % 3]);
+  }
+}
+
+const foliage = ['#173a42', '#16604b', '#289352', '#75c553', '#cbe864'];
+function blossom(r, x, y) {
+  r(x - 1, y - 2, 3, 5, ivory);
+  r(x - 2, y - 1, 5, 3, cream);
+  r(x - 1, y - 1, 2, 2, red[4]);
+  r(x, y, 1, 1, gold);
+}
+
+// A flowering dragon fruit vine growing from a glazed, painted ceramic pot.
+function garden({ r, cut, box, shadow }, _, beat) {
+  const porcelain = ['#2d3156', '#3d5091', '#4f85bd', '#91daed', '#e2faf3'];
+  shadow(8, 47, 41, 7);
+  for (const x of [15, 36]) box(x, 46, 5, 7, porcelain);
+  // Tapered vessel with a row of little gold diamonds.
+  for (let dy = 0; dy < 12; dy++) {
+    const inset = Math.floor(dy / 3);
+    const x = 10 + inset,
+      y = 39 + dy,
+      w = 56 - 2 * x;
+    r(x, y, w, 1, ink);
+    if (dy === 11) break;
+    r(x + 1, y, w - 2, 1, porcelain[1]);
+    r(x + 2, y, w - 6, 1, porcelain[2]);
+    r(x + 3, y, 4, 1, porcelain[3]);
+    if (dy === 2 || dy === 9) r(x + 1, y, w - 2, 1, ivory);
+  }
+  for (let x = 16; x <= 40; x += 6) {
+    for (let i = -2; i <= 2; i++) {
+      const h = 2 - Math.abs(i);
+      r(x + i, 45 - h, 1, h * 2 + 1, i < 0 ? ivory : cream);
+    }
+    r(x - 1, 44, 3, 3, bronze);
+    r(x - 1, 44, 2, 2, sun);
+  }
+  box(7, 35, 42, 6, porcelain);
+  r(9, 39, 37, 1, gold);
+  cut(10, 35, 36, 4, walnut[0]);
+  r(13, 36, 28, 1, walnut[2]);
+  // Winged cactus stems spill over a central trellis. Draw the silhouette
+  // first, then the lighter rib at the top left of every segment.
+  box(24, 11, 8, 26, walnut);
+  box(10, 11, 36, 5, walnut);
+  function arm(points, shade) {
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 1; i < points.length; i++) {
+        const [x, y] = points[i - 1],
+          [u, v] = points[i];
+        const n = Math.max(Math.abs(u - x), Math.abs(v - y));
+        for (let j = 0; j <= n; j++) {
+          const a = x + Math.round((j * (u - x)) / n),
+            b = y + Math.round((j * (v - y)) / n);
+          const z = 2 + (j % 4 === 2 ? 1 : 0);
+          if (!pass) cut(a - z - 1, b - z - 1, z * 2 + 3, z * 2 + 3, foliage[0], 2);
+          else {
+            cut(a - z, b - z, z * 2 + 1, z * 2 + 1, foliage[shade]);
+            r(a - z + 1, b - z + 1, 2, 2, foliage[shade + 1]);
+            if (j % 5 === 2) r(a - z, b - 1, 1, 1, foliage[4]);
+          }
+        }
+      }
+    }
+  }
+  arm(
+    [
+      [22, 34],
+      [20, 25],
+      [25, 12],
+    ],
+    1,
+  );
+  arm(
+    [
+      [31, 34],
+      [32, 24],
+      [29, 13],
+    ],
+    2,
+  );
+  for (const x of [21, 31]) {
+    r(x - 3, 29, 7, 2, walnut[0]);
+    r(x - 3, 29, 7, 1, walnut[4]);
+  }
+  arm(
+    [
+      [27, 14],
+      [18, 6],
+      [8, 10],
+      [4, 18],
+    ],
+    1,
+  );
+  arm(
+    [
+      [25, 15],
+      [37, 6],
+      [46, 10],
+      [50, 21],
+    ],
+    2,
+  );
+  arm(
+    [
+      [28, 13],
+      [24, 4],
+      [16, 4],
+      [11, 9],
+    ],
+    2,
+  );
+  arm(
+    [
+      [26, 14],
+      [38, 12],
+      [41, 21],
+    ],
+    1,
+  );
+  arm(
+    [
+      [28, 14],
+      [20, 10],
+      [15, 19],
+    ],
+    2,
+  );
+  arm(
+    [
+      [27, 12],
+      [31, 4],
+      [36, 5],
+    ],
+    2,
+  );
+  arm(
+    [
+      [26, 10],
+      [28, 19],
+      [26, 22],
+    ],
+    1,
+  );
+
+  function pitaya(x, y) {
+    cut(x - 5, y - 4, 11, 11, ink, 3);
+    cut(x - 4, y - 4, 9, 10, '#b12356', 3);
+    cut(x - 4, y - 4, 8, 8, '#ff3972', 2);
+    r(x - 2, y - 3, 3, 2, '#ffab97');
+    // Green scales and the leaflike tips at the base of each fruit.
+    for (const side of [-1, 1]) {
+      r(x + side * 4 - 1, y - 5, 3, 2, foliage[0]);
+      r(x + side * 4, y - 5, 1, 3, foliage[4]);
+      r(x + side * 3, y - 3, 1, 2, foliage[3]);
+      r(x + side * 4 - 1, y + 1, 3, 2, foliage[0]);
+      r(x + side * 4, y + 1, 2, 1, foliage[4]);
+      r(x + side * 3, y + 2, 1, 2, foliage[3]);
+    }
+    r(x - 1, y + 2, 2, 1, '#ffe772');
+    r(x, y + 3, 1, 1, foliage[4]);
+    r(x - 1, y + 5, 3, 2, foliage[2]);
+    r(x, y + 6, 2, 2, foliage[4]);
+  }
+  for (const [x, y] of [
+    [10, 13],
+    [39, 8],
+    [14, 23],
+    [25, 19],
+    [43, 24],
+  ])
+    pitaya(x, y);
+  for (const [x, y] of [
+    [4, 21],
+    [19, 5],
+    [32, 11],
+    [33, 22],
+    [49, 15],
+  ]) {
+    cut(x - 3, y - 3, 7, 7, foliage[0], 2);
+    r(x - 3, y - 1, 7, 3, ivory);
+    r(x - 1, y - 3, 3, 7, ivory);
+    blossom(r, x, y);
+  }
+  for (const x of [14, 33, 39]) {
+    cut(x, 33, 7, 5, foliage[0]);
+    cut(x + 1, 33, 4, 3, foliage[3]);
+    r(x + 2, 33, 2, 1, foliage[4]);
+  }
+  const [x, y] = [
+    [10, 10],
+    [39, 5],
+    [25, 17],
+    [44, 22],
+  ][beat];
+  r(x - 2, y, 5, 1, cream);
+  r(x, y - 2, 1, 5, ivory);
+}
+
+function divider({ r, box, cut, shadow }) {
+  shadow(0, 43, 68, 7);
+  // Three panels. Short feet and metal hinges keep each fold legible at a distance.
+  function pane(x, y, w, h) {
+    box(x, y, w, h, walnut);
+    r(x + 2, y + 2, w - 4, h - 8, walnut[0]);
+    r(x + 3, y + 3, w - 6, h - 10, '#5b9098');
+    r(x + 4, y + 4, w - 8, h - 13, '#b3d8c9');
+    r(x + 4, y + 4, w - 8, 1, '#e6ffdf');
+    for (let u = 0; u < w - 9; u++) {
+      r(x + w - u - 6, y + 6 + u, 2, 2, '#e7fae2');
+      r(x + w - u - 6, y + 10 + u, 2, 1, '#e7fae2');
+    }
+    r(x + 4, y + h - 13, w - 8, 4, '#8cbdb8');
+    r(x + 2, y + 12, w - 4, 2, walnut[1]);
+    r(x + 2, y + 12, w - 4, 1, walnut[4]);
+    r(x + 3, y + h - 6, w - 6, 3, walnut[1]);
+    r(x + 5, y + h - 5, w - 10, 1, walnut[3]);
+  }
+  for (const [x, y] of [
+    [0, 39],
+    [15, 41],
+    [43, 41],
+    [56, 39],
+  ]) {
+    box(x + 3, y, 6, 8, walnut);
+    box(x, y + 5, 12, 4, walnut);
+  }
+  pane(2, 6, 19, 36);
+  pane(47, 6, 19, 36);
+  pane(19, 3, 30, 41);
+  for (const x of [18, 47])
+    for (const y of [13, 31]) {
+      cut(x, y, 4, 6, ink);
+      r(x + 1, y + 1, 2, 4, gold);
+      r(x + 1, y + 2, 1, 2, cream);
+    }
+  // Pothos trails from the top rail and catches the window light.
+  for (const [x, y, n] of [
+    [6, 4, 4],
+    [14, 5, 2],
+    [22, 2, 5],
+    [30, 2, 2],
+    [38, 2, 1],
+    [44, 3, 2],
+    [54, 5, 3],
+    [62, 5, 1],
+  ]) {
+    r(x, y, 2, n * 4, foliage[0]);
+    for (let i = 0; i < n; i++) {
+      const left = x - (i % 2 ? 4 : 1),
+        top = y + 4 * i;
+      cut(left, top, 7, 6, foliage[0], 2);
+      cut(left + 1, top, 5, 5, foliage[i % 2 ? 2 : 1]);
+      r(left + 2, top + 1, 3, 2, foliage[i === 0 ? 4 : 3]);
+      r(left + 3, top + 3, 1, 2, foliage[2]);
+    }
+  }
+  for (const x of [10, 25, 50]) blossom(r, x, x === 25 ? 3 : 7);
+}
+
+// A tabletop arcade cabinet. A tiny courier glides over a moonlit skyline.
+function arcade({ r, box, cut, shadow }, _, beat) {
+  const berry = ['#471850', '#7f205e', '#ca3266', '#fa7486', '#ffce92'];
+  const aqua = '#65ffe1',
+    neon = '#f6fe90';
+  shadow(2, 49, 42, 6);
+  box(3, 6, 40, 48, berry);
+  box(5, 6, 36, 46, charcoal);
+  r(6, 7, 34, 43, '#36265b');
+  for (const x of [4, 41]) r(x, 9, 1, 32, aqua);
+  // Starburst marquee with a central lightning bolt and illuminated edge.
+  box(0, 0, 46, 12, berry);
+  r(2, 2, 42, 7, ink);
+  r(4, 3, 38, 5, '#653385');
+  for (const x of [7, 14, 31, 38]) {
+    r(x - 2, 5, 5, 1, aqua);
+    r(x, 3, 1, 5, aqua);
+    r(x, 5, 1, 1, ivory);
+  }
+  for (let i = 0; i < 4; i++) {
+    r(22 - i, 2 + i, 6, 1, sun);
+    r(21 - i, 5 + i, 6, 1, neon);
+  }
+  r(2, 10, 41, 1, berry[0]);
+  cut(6, 12, 34, 21, ink, 2);
+  cut(8, 13, 30, 17, '#282f75');
+  r(9, 22, 28, 6, '#5c3b98');
+  r(9, 24, 28, 4, '#de578c');
+  cut(26, 15, 9, 8, sun, 2);
+  r(26, 19, 9, 1, '#ffa941');
+  r(27, 21, 8, 1, '#f38867');
+  for (const [x, h] of [
+    [9, 4],
+    [12, 6],
+    [15, 2],
+    [18, 4],
+    [21, 7],
+    [24, 4],
+    [27, 2],
+    [30, 3],
+    [33, 5],
+    [36, 3],
+  ]) {
+    r(x, 29 - h, x === 36 ? 1 : 3, h, ink);
+    r(x, 30 - h, 1, 1, beat % 2 ? berry[3] : aqua);
+  }
+  for (const n of [0, 1, 2, 3, 4]) {
+    r(10 + ((n * 8 + 24 - beat * 2) % 25), 14 + ((n * 3) % 5), 1, 1, ivory);
+  }
+  // Bay Run's scooter and helmeted rider, with a moving road stripe.
+  r(10, 27, 26, 2, steel[1]);
+  for (const u of [11, 22]) r(u + (((3 - beat) * 3) % 11), 28, 3, 1, cream);
+  for (const u of [13, 21]) {
+    cut(u, 24, 4, 4, ink);
+    r(u + 1, 25, 2, 2, steel[2]);
+  }
+  const y = beat % 2;
+  r(12, 22, 9, 3, ink);
+  r(13, 22, 12, 2, '#f45266');
+  r(14, 23, 4, 1, '#ffb065');
+  r(21, 20, 3, 4, '#ff7168');
+  r(24, 21, 2, 1, ivory);
+  cut(14, 18 + y, 6, 5, ink);
+  r(15, 19 + y, 3, 3, aqua);
+  r(18, 20 + y, 4, 1, aqua);
+  cut(13, 14 + y, 7, 6, ink);
+  r(14, 15 + y, 5, 3, aqua);
+  r(17, 17 + y, 3, 2, cream);
+  r(9, 13, 9, 1, '#7c8bdd');
+  r(10, 30, 26, 1, aqua);
+  // Two large buttons and a red ball stick.
+  box(0, 32, 46, 10, berry);
+  r(2, 33, 42, 6, steel[1]);
+  r(2, 37, 42, 2, steel[0]);
+  box(7, 35, 11, 4, charcoal);
+  r(11, 30, 3, 7, ink);
+  r(12, 32, 1, 5, steel[3]);
+  cut(8, 28, 9, 7, ink, 2);
+  cut(9, 29, 7, 5, red[2], 2);
+  r(10, 29, 4, 3, red[3]);
+  r(11, 29, 2, 1, ivory);
+  for (const [x, c] of [
+    [24, teal],
+    [33, red],
+  ]) {
+    cut(x, 32, 7, 6, ink);
+    cut(x + 1, 33, 5, 4, c[1]);
+    r(x + 1, 33, 5, 2, c[3]);
+    r(x + 2, 33, 3, 1, c[4]);
+  }
+  // Coin acceptor and kick plate.
+  box(15, 41, 16, 10, charcoal);
+  r(18, 43, 10, 4, berry[2]);
+  r(19, 44, 8, 2, ink);
+  r(22, 48, 3, 1, beat === 1 ? neon : gold);
+  for (const x of [7, 34]) {
+    r(x, 44, 5, 1, berry[3]);
+    r(x, 46, 5, 1, berry[2]);
+    r(x, 48, 5, 1, berry[1]);
+  }
+  r(5, 52, 36, 1, ink);
+}
+
+function books(b) {
+  const { r, box, cut, shadow } = b;
+  const colors = [
+    teal,
+    red,
+    steel,
+    [ink, '#805a40', gold, sun, ivory],
+    ['#352139', '#512f67', '#785492', '#c686bb', '#ffb7be'],
+  ];
+  shadow(0, 47, 57, 6);
+  for (const x of [3, 47]) box(x, 44, 7, 8, walnut);
+  box(1, 8, 55, 41, walnut);
+  r(4, 10, 49, 36, walnut[0]);
+  for (const y of [10, 23, 36]) {
+    r(5, y, 47, 8, '#663644');
+    r(5, y + 5, 47, 4, '#864336');
+    r(4, y, 49, 2, '#41263c');
+    r(4, y + 10, 49, 2, walnut[2]);
+    r(4, y + 10, 49, 1, walnut[4]);
+  }
+  // Clothbound spines with gold rules and paper title plates.
+  function volumes(left, y, order) {
+    let x = left;
+    for (const [i, index] of order.entries()) {
+      const c = colors[index],
+        w = i % 3 === 0 ? 5 : 4,
+        h = 10 - ((i * 2 + index) % 4);
+      r(x, y - h, w, h, ink);
+      r(x + 1, y - h + 1, w - 1, h - 1, c[2]);
+      r(x + 1, y - h + 1, 1, h - 2, c[3]);
+      r(x + 1, y - h + 2, w - 2, 1, c[4]);
+      if (h > 7) r(x + 1, y - 2, w - 2, 1, sun);
+      x += w;
+    }
+  }
+  function stack(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      const left = x + (i % 2 ? 1 : -1),
+        top = y - i * 3 - 3;
+      const c = colors[(i * 2 + 1) % colors.length];
+      r(left - 1, top, 15, 3, ink);
+      r(left, top, 13, 1, c[3]);
+      r(left, top + 1, 13, 1, c[1]);
+      r(left + 3, top + 1, 9, 1, cream);
+    }
+  }
+  volumes(5, 20, [0, 1, 3, 2, 0, 4, 3]);
+  stack(38, 20, 3);
+  stack(7, 33, 2);
+  volumes(23, 33, [4, 2, 1, 1, 0, 3]);
+  volumes(5, 46, [3, 1, 0]);
+  volumes(35, 46, [2, 4, 1, 0]);
+  // A tiny hilly seascape in a frame.
+  box(19, 35, 15, 11, oak);
+  r(21, 37, 11, 7, '#ffad74');
+  r(21, 41, 11, 3, teal[2]);
+  r(21, 39, 3, 4, teal[0]);
+  r(24, 40, 2, 3, teal[0]);
+  cut(26, 37, 5, 4, cream);
+  r(27, 42, 4, 1, sun);
+  box(0, 7, 57, 5, walnut);
+  r(1, 8, 54, 2, walnut[3]);
+  r(3, 8, 50, 1, walnut[4]);
+  pot(b, 6, 6);
+  stack(20, 9, 2);
+  // Tiny frosted globe on a brass base.
+  cut(38, 6, 13, 4, ink);
+  r(40, 7, 9, 2, gold);
+  cut(39, -3, 11, 11, ink, 3);
+  cut(40, -2, 9, 9, '#ffad5e', 3);
+  cut(40, -2, 8, 8, sun, 2);
+  cut(41, -1, 5, 5, ivory);
+}
+
 const recipes = {
+  studio: [72, 54, studio, 6],
+  garden: [56, 54, garden, 2],
+  divider: [68, 50, divider],
+  arcade: [46, 55, arcade, 4],
+  books: [57, 53, books],
   door: [73, 41, door],
   desk: [68, 38, desk],
   rubble: [57, 41, rubble],
@@ -648,9 +1194,15 @@ const cache = new Map();
 // Bake once per appearance. Margin includes cast shadows and the open laptop.
 export function drawProp(ctx, kind, x, y, opts = {}) {
   if (!Object.hasOwn(recipes, kind)) return;
-  const [w, h, paint] = recipes[kind];
+  const [w, h, paint, fps] = recipes[kind];
+  // A fixed four-frame loop bounds the sprite cache even on long-running floors.
+  const frame = fps ? Math.floor((opts.time || 0) * fps) & 3 : 0;
   const key =
-    kind === 'desk' ? [kind, opts.finish || 'teal', !!opts.occupied, !!opts.first].join('/') : kind;
+    kind === 'desk'
+      ? [kind, opts.finish || 'teal', !!opts.occupied, !!opts.first].join('/')
+      : fps
+        ? kind + '/' + frame
+        : kind;
   let image = cache.get(key);
   if (!image) {
     image = document.createElement('canvas');
@@ -658,7 +1210,7 @@ export function drawProp(ctx, kind, x, y, opts = {}) {
     image.height = h + 12;
     const art = image.getContext('2d');
     art.translate(1, 8);
-    paint(brush(art), opts);
+    paint(brush(art), opts, frame);
     cache.set(key, image);
   }
   ctx.save();

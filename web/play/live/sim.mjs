@@ -1,8 +1,13 @@
 // The entire simulation is serializable. Positions use 1536 × 1024 world units.
 // The UI advances it in fixed 1/30-second steps, never from a wall clock.
+import { grantWish, wishes } from './wishes.mjs';
+import { account, extraProfiles, levelOf, uniqueKind, offered } from './district.mjs';
+import { reviewVisit, workload, logTransaction, invoice } from './finance.mjs';
+import { recordVisit } from './league.mjs';
 import { hostStep } from './host.mjs';
 import {
-  PROJECTS,
+  projectsOf,
+  amenity,
   arriveAtAmenity,
   beginBreak,
   drainNeeds,
@@ -22,11 +27,17 @@ export const catalog = {
   coffee: { name: 'Coffee bar', price: 155, info: 'Brew for regulars during work.' },
   snacks: { name: 'Snack stand', price: 95, info: 'Hungry guests buy a 20k lunch.' },
   sofa: { name: 'Sofa', price: 135, info: 'Friends meet and start projects.' },
+  divider: { name: 'Partition', price: 65, info: 'Privacy for adjacent desks.' },
+  books: { name: 'Bookcase', price: 80, info: 'Reading bonus within two steps.' },
+  arcade: { name: 'Arcade', price: 240, info: 'Ride a scooter in Bay Run.' },
+  studio: { name: 'Mixer', price: 250, info: 'Record a podcast each day.' },
+  garden: { name: 'Orchard', price: 280, info: 'Harvest fruit each day.' },
   booth: { name: 'Call booth', price: 220, info: 'Quiet seat for private calls.' },
 };
 export const GIFT_VISITS = 3;
-export const names = ['Linh', 'Mai', 'Max'];
+export const names = levelOf({}).locals;
 export const profiles = {
+  ...extraProfiles,
   Linh: {
     gift: 'Bay painting',
     job: 'Illustrator',
@@ -74,11 +85,12 @@ export const clock = (s) => {
 export function person(name, cell) {
   return { name, cell, ...center(cell), dir: 'down', phase: 'idle', walking: false, wait: 0, route: [] };
 }
-function visitor(s, who) {
+export function visitor(s, who) {
   const side = s.nextId % 2 === 0 ? 1 : -1;
   return {
     ...person(who, 14),
     ...needs(who, s.nextId),
+    pass: s.rate ?? 'day',
     id: s.nextId++,
     x: 768 + side * 706,
     y: 871,
@@ -171,9 +183,11 @@ export function emit(s, text, cell = 14, tone = 'good') {
   if (s.events.length > 10) s.events.shift();
 }
 export function post(s, amount, title) {
-  s.cash += amount;
-  s.ledger.unshift({ day: day(s), time: clock(s), amount, title });
-  s.ledger.length = Math.min(40, s.ledger.length);
+  const book = account(s);
+  logTransaction(s, amount);
+  book.cash += amount;
+  book.ledger.unshift({ day: day(s), time: clock(s), floor: s.level ?? 0, amount, title });
+  book.ledger.length = Math.min(40, book.ledger.length);
 }
 function invalidate(s) {
   if (s.host) s.host.repath = true;
@@ -191,6 +205,7 @@ export function resale(s, i) {
   if (
     !o ||
     o.first ||
+    o.included ||
     !catalog[o.kind] ||
     amenityBusy(s, i) ||
     occupant(s, i) ||
@@ -222,7 +237,7 @@ export function cancelJobs(s) {
 export function order(s, type, cell, dest = cell, kind = '') {
   if (!cells.includes(cell) || !cells.includes(dest)) return 'Pick a spot inside the room.';
   const source = at(s, cell);
-  if (s.jobs.length >= 6) return 'Alex has six jobs. Let one finish first.';
+  if (s.jobs.length >= 6) return s.hero.name + ' has six jobs. Let one finish first.';
   if (s.jobs.some((j) => [j.cell, j.dest].includes(cell) || [j.cell, j.dest].includes(dest)))
     return 'Already in the work queue.';
   let cost = 0,
@@ -247,10 +262,10 @@ export function order(s, type, cell, dest = cell, kind = '') {
     if (type === 'move' && amenityBusy(s, cell)) return 'Wait until this break finishes.';
     if (type === 'move' && source.cell === dest) return 'Choose a different tile.';
     if (type === 'buy') {
-      if (!Object.hasOwn(catalog, kind) || kind === 'roof' || cell !== dest)
+      if (!Object.hasOwn(catalog, kind) || kind === 'roof' || cell !== dest || !offered(s, kind))
         return 'Select a building item.';
       if (
-        ['snacks', 'sofa', 'coffee'].includes(kind) &&
+        uniqueKind(kind) &&
         (s.items.some((o) => o.kind === kind) || s.jobs.some((j) => j.kind === kind))
       )
         return 'One ' + catalog[kind].name.toLowerCase() + ' serves the whole room.';
@@ -260,7 +275,7 @@ export function order(s, type, cell, dest = cell, kind = '') {
     if (error) return error;
     duration = type === 'salvage' ? 2.7 : 1.7;
   } else return 'Unknown job.';
-  if (cost > s.cash) return 'Need ' + (cost - s.cash) + 'k more.';
+  if (cost > account(s).cash) return 'Need ' + (cost - account(s).cash) + 'k more.';
   const job = { type, cell, dest, kind, cost, duration, progress: 0, started: false };
   if (!s.jobs.length) {
     s.hero.route = [];
@@ -415,9 +430,11 @@ export function comfort(s, g, seat = g.seat) {
   if (seat === null) return { score: 0, met: false, cozy: false, problem: 'Needs a desk' };
   const isBooth = at(s, seat)?.kind === 'booth';
   const within = (kind, d) => s.items.some((o) => o.kind === kind && distance(o.cell, seat) <= d);
-  const cozy = within('plant', 1);
+  const cozy = within('plant', 1) || within('garden', 2);
+  const privateDesk = isBooth || within('divider', 1);
+  const library = within('books', 2);
   const noise =
-    !isBooth &&
+    !privateDesk &&
     s.guests.some(
       (other) =>
         other !== g &&
@@ -425,19 +442,47 @@ export function comfort(s, g, seat = g.seat) {
         at(s, other.seat)?.kind !== 'booth' &&
         distance(other.seat, seat) <= 1,
     );
-  const met =
-    g.name === 'Linh'
-      ? seat === 1 || seat === 2
-      : g.name === 'Mai'
-        ? within('router', 2)
-        : isBooth || !noise;
+  let met;
+  switch (g.name) {
+    case 'Linh':
+      met = seat === 1 || seat === 2;
+      break;
+    case 'Mai':
+    case 'Kai':
+      met = within('router', 2);
+      break;
+    case 'Max':
+      met = privateDesk || !noise;
+      break;
+    case 'Bao':
+      met = privateDesk;
+      break;
+    case 'Vy':
+      met = within('studio', 2);
+      break;
+    case 'Nina':
+      met = seat < 6;
+      break;
+    case 'Minh':
+      met = cozy;
+      break;
+    case 'Sol':
+      met = library;
+      break;
+    default:
+      met = false;
+  }
   const problem = wet(s, seat) ? 'Leaking' : met ? '' : profiles[g.name].want;
   return {
     met,
     cozy,
     problem,
     score:
-      (met ? 2 : 0) + (cozy ? 1 : 0) + (isBooth && g.name === 'Max' ? 2 : 0) - (wet(s, seat) ? 4 : 0),
+      (met ? 2 : 0) +
+      (cozy ? 1 : 0) +
+      (library ? 1 : 0) +
+      (isBooth && ['Max', 'Bao'].includes(g.name) ? 2 : 0) -
+      (wet(s, seat) ? 4 : 0),
   };
 }
 export function assign(s, g, seat) {
@@ -456,16 +501,11 @@ export function assign(s, g, seat) {
   return '';
 }
 export const wantsCoffee = (s, g) =>
-  (g.stage === 'work' || g.stage === 'break') &&
-  g.progress > 2 &&
-  !g.coffee &&
-  s.items.some(
-    (o) => o.kind === 'coffee' && !s.jobs.some((j) => j.type === 'sell' && j.cell === o.cell),
-  );
-export function serveCoffee(s, id, perfect) {
+  (g.stage === 'work' || g.stage === 'break') && g.progress > 2 && !g.coffee && !!amenity(s, 'coffee');
+export function serveCoffee(s, id, perfect, amount = 15) {
   const g = s.guests.find((a) => a.id === id);
   if (!g || !wantsCoffee(s, g)) return false;
-  g.coffee = perfect ? 35 : 15;
+  g.coffee = perfect ? 35 : amount;
   g.energy = Math.min(100, g.energy + 50);
   g.phase = 'drink';
   g.sip = 2;
@@ -481,13 +521,35 @@ function leave(s, g) {
 }
 function settle(s, g) {
   const c = comfort(s, g);
-  const base = s.visits === 0 ? 50 : Math.max(25, 40 + c.score * 10);
-  const revenue = base + g.coffee + (g.meal || 0);
+  const bill = invoice(s, g, c);
+  const { revenue } = bill;
+  reviewVisit(s, g, bill, day(s));
+  g.feedback = c.problem
+    ? 'Could be better'
+    : bill.change === 45
+      ? 'Worth it!'
+      : g.coffee
+        ? 'Loved the brew!'
+        : 'See you soon!';
+  g.checkout = s.t;
   post(
     s,
     revenue,
-    g.name + ' · ' + (g.coffee ? 'desk & coffee' : 'day pass') + (g.meal ? ' + lunch' : ''),
+    g.name +
+      ' · ' +
+      (bill.plan === 'day' ? 'day pass' : bill.plan === 'club' ? 'Club' : 'Express') +
+      (g.coffee ? ' + coffee' : '') +
+      (g.meal ? ' + lunch' : ''),
   );
+  if (s.account?.league)
+    recordVisit(s.account.league, {
+      happy: !c.problem,
+      coffee: g.coffee,
+      lunch: g.meal,
+      booth: at(s, g.seat)?.kind === 'booth',
+      floor: s.level,
+      amount: revenue,
+    });
   s.visits++;
   s.earned += revenue;
   s.today += revenue;
@@ -496,6 +558,11 @@ function settle(s, g) {
     s.streak++;
     if (s.stamps[g.name] === GIFT_VISITS) emit(s, profiles[g.name].gift + ' from ' + g.name + '!', 8);
   } else s.streak = 0;
+  const commission = grantWish(s, g, c, day(s));
+  if (commission) {
+    post(s, commission, wishes[g.name].title);
+    emit(s, g.name + ' · Rug +' + commission + 'k', 8);
+  }
   emit(s, '+' + revenue + 'k', g.seat);
   leave(s, g);
 }
@@ -519,9 +586,11 @@ function guestStep(s, g, dt) {
       // Preserve scarce window and booth seats when the guest has another
       // suitable option. A direct assignment by the player always wins.
       const value = (d) =>
-        comfort(s, g, d.cell).score -
-        (g.name !== 'Linh' && [1, 2].includes(d.cell) ? 1.5 : 0) -
-        (g.name !== 'Max' && d.kind === 'booth' ? 1.5 : 0);
+        comfort(s, g, d.cell).score +
+        (d.favorite === g.name ? 12 : d.favorite ? -8 : 0) -
+        (!s.level && g.name !== 'Linh' && [1, 2].includes(d.cell) ? 1.5 : 0) -
+        (s.level === 2 && g.name !== 'Nina' && d.cell < 6 ? 1 : 0) -
+        (!['Max', 'Bao'].includes(g.name) && d.kind === 'booth' ? 1.5 : 0);
       free.sort((a, b) => value(b) - value(a));
       if (free.length) {
         assign(s, g, free[0].cell);
@@ -533,6 +602,7 @@ function guestStep(s, g, dt) {
       g.cell = slot ? 15 : 14;
       g.patience -= dt;
       if (g.patience <= 0) {
+        reviewVisit(s, g, { lost: true }, day(s));
         emit(s, 'No free seat', g.cell, 'warn');
         leave(s, g);
       }
@@ -595,7 +665,7 @@ function guestStep(s, g, dt) {
       break;
     case 'work':
       g.progress += dt * drainNeeds(s, g, dt);
-      if (s.visits && g.progress < 15 && beginBreak(s, g)) break;
+      if (s.visits && g.progress < workload(s, g) - 2 && beginBreak(s, g)) break;
       if (
         g.progress > 6 &&
         !g.tookBreak &&
@@ -613,7 +683,7 @@ function guestStep(s, g, dt) {
         g.sip -= dt;
         if (g.sip <= 0) g.phase = 'work';
       }
-      if (g.progress >= (s.visits ? 17 : 9)) settle(s, g);
+      if (g.progress >= workload(s, g)) settle(s, g);
       break;
     case 'exit':
       if (glide(g, 768, 873, 159, dt)) g.stage = 'gone';
@@ -637,16 +707,19 @@ export function tick(s, dt = STEP) {
   for (const g of s.guests) guestStep(s, g, dt);
   socialStep(s, dt);
   hostStep(s, dt);
-  powerStep(s, dt);
+  if (!s.level) powerStep(s, dt);
   s.guests = s.guests.filter((g) => !g.done);
   if (desks(s).length) {
     if (!Number.isFinite(s.nextArrival)) s.nextArrival = s.t + 8;
     if (s.t >= s.nextArrival) {
+      const names = levelOf(s).locals;
       const free = names.filter((name) => !s.guests.some((g) => g.name === name));
       if (free.length) {
-        const invited = PROJECTS[s.invite]?.pair.find((n) => free.includes(n));
+        const invited = projectsOf(s)[s.invite]?.pair.find((n) => free.includes(n));
         const who =
-          invited ?? (free.includes(names[(s.nextId - 1) % 3]) ? names[(s.nextId - 1) % 3] : free[0]);
+          invited ??
+          (free.includes(s.wish) ? s.wish : null) ??
+          (free.includes(names[(s.nextId - 1) % 3]) ? names[(s.nextId - 1) % 3] : free[0]);
         s.guests.push(visitor(s, who));
         s.nextArrival = s.t + 10;
       }

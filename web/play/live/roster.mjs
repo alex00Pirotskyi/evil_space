@@ -1,19 +1,23 @@
+import { preferred } from './layout.mjs';
+import { wishes, WISH_FEE, wishState } from './wishes.mjs';
+import { planOf } from './finance.mjs';
 // Portraits on the floor HUD and in the inspector use the same pixel art as the actors.
 import { drawPerson } from './actors.mjs';
-import { desks, comfort, GIFT_VISITS, names, profiles, wantsCoffee } from './sim.mjs';
-import { PROJECTS, PROJECT_BONUS, amenity, pairsReady } from './community.mjs';
-import { WAGE, SHIFT } from './host.mjs';
+import { desks, label, comfort, GIFT_VISITS, profiles, wantsCoffee } from './sim.mjs';
+import { projectsOf, PROJECT_BONUS, amenity, pairsReady } from './community.mjs';
+import { account, levelOf, palettes } from './district.mjs';
+import { weeklyWage, SHIFT } from './host.mjs';
 
-const colors = { Linh: '#ffc552', Mai: '#a994ea', Max: '#6ecac4', An: '#fa907a' };
-const face = (n) =>
+const colors = { ...palettes, Linh: '#ffc552', Mai: '#a994ea', Max: '#6ecac4', An: '#fa907a' };
+export const face = (n) =>
   '<canvas class="face" data-face="' +
   n +
   '" width="96" height="96" aria-hidden="true" style="background:' +
   colors[n] +
   '"></canvas>';
 const member = (s, n) => s.guests.find((g) => g.name === n);
-const tabs = ['Guests', 'Projects', 'Staff'];
-function faces(root) {
+const tabs = ['Guests', 'Requests', 'Projects', 'Staff'];
+export function faces(root) {
   for (const canvas of root.querySelectorAll('canvas[data-face]')) {
     const c = canvas.getContext('2d');
     c.translate(48, 145);
@@ -56,8 +60,9 @@ const status = (s, g) => {
       return 'Heading out';
   }
 };
-export function makeBadges(root) {
-  root.innerHTML = [...names, 'An']
+export function makeBadges(root, s) {
+  const cfg = levelOf(s);
+  root.innerHTML = [...cfg.locals, cfg.barista]
     .map(
       (n) =>
         '<button class="dark" data-action="inspect:' +
@@ -72,7 +77,7 @@ export function makeBadges(root) {
 export function updateBadges(root, s) {
   for (const b of root.children) {
     const n = b.firstElementChild.dataset.face,
-      h = n === 'An',
+      h = n === levelOf(s).barista,
       a = h ? s.host : member(s, n);
     b.hidden = !a || (!h && a.seat === null);
     if (b.hidden) continue;
@@ -83,12 +88,12 @@ export function updateBadges(root, s) {
     }
     level(
       b.lastElementChild,
-      h ? (Math.max(0, a.until - s.t) * 100) / SHIFT : Math.min(a.food, a.energy),
+      h ? (Math.max(0, a.until - s.t) * 100) / (a.duration ?? SHIFT) : Math.min(a.food, a.energy),
     );
   }
 }
 
-function guestCards() {
+function guestCards(names) {
   return names
     .map(
       (n) =>
@@ -111,54 +116,125 @@ function guestCards() {
         '<div class="needs"><label>Energy <progress max="100"></progress></label><label>Food <progress max="100"></progress></label></div>' +
         '<p>' +
         profiles[n].tip +
-        '</p><div class="reward" id="g' +
+        '</p><div class="guestFoot"><div class="reward" id="g' +
         n +
-        'Gift"></div></article>',
+        'Gift"></div><button class="light" data-action="pin:' +
+        n +
+        '">Pin desk</button></div></article>',
     )
     .join('');
 }
-function projects() {
+function requests(s) {
+  return (
+    '<p>Take one request on this floor. Meet both wishes in a single visit for a custom rug and ' +
+    WISH_FEE +
+    'k. Your guest will keep coming back until you do.</p>' +
+    levelOf(s)
+      .locals.map((name) => {
+        const w = wishes[name];
+        const done = s.account.designs?.[name];
+        const selected = s.wish === name;
+        return (
+          '<article class="regular request" data-wish="' +
+          name +
+          '"><div class="person">' +
+          face(name) +
+          '<div><h3>' +
+          w.title +
+          '</h3><small>' +
+          name +
+          '</small></div></div>' +
+          '<p>“' +
+          w.line +
+          '”</p><div class="wishList"><span>' +
+          w.seat +
+          '</span><span>' +
+          w.extra +
+          '</span></div>' +
+          '<button class="' +
+          (done || selected ? 'light' : 'gold') +
+          '" data-action="reserve:' +
+          name +
+          '"></button></article>'
+        );
+      })
+      .join('') +
+    '<p>Switch requests any time. Best scores in the Games tab count, even in practice. A leaking seat never qualifies.</p>'
+  );
+}
+function refreshRequests(panel, s) {
+  for (const card of panel.querySelectorAll('[data-wish]')) {
+    const name = card.dataset.wish,
+      done = s.account.designs?.[name],
+      selected = s.wish === name;
+    const g = member(s, name);
+    const goals = wishState(s, name, g, g?.seat != null ? comfort(s, g) : null);
+    card
+      .querySelectorAll('.wishList span')
+      .forEach((el, i) => el.classList.toggle('met', !!done || goals[i]));
+    const b = card.querySelector('button');
+    if (done) {
+      b.dataset.action = 'wear:' + name;
+      b.className = 'light';
+      set(b, s.rug === name ? 'Using this rug' : 'Use ' + name + '’s rug');
+    } else set(b, selected ? 'Cancel request' : s.wish ? 'Switch to ' + name : 'Accept request');
+    card.classList.toggle('selected', selected);
+  }
+}
+function projects(s) {
   return (
     '<p id="socialNote"></p>' +
-    PROJECTS.map(
-      ({ pair, title }, i) =>
-        '<article class="regular project" data-project="' +
-        i +
-        '"><div class="person">' +
-        '<div class="pair">' +
-        pair.map(face).join('') +
-        '</div><div><h3>' +
-        title +
-        '</h3><span>' +
-        pair.join(' + ') +
-        '</span></div></div>' +
-        '<div class="bond"><div class="hearts">' +
-        [0, 1, 2].map(() => '<i></i>').join('') +
-        '</div><button class="gold" data-action="intro:' +
-        i +
-        '">Introduce</button></div></article>',
-    ).join('') +
+    projectsOf(s)
+      .map(
+        ({ pair, title }, i) =>
+          '<article class="regular project" data-project="' +
+          i +
+          '"><div class="person">' +
+          '<div class="pair">' +
+          pair.map(face).join('') +
+          '</div><div><h3>' +
+          title +
+          '</h3><span>' +
+          pair.join(' + ') +
+          '</span></div></div>' +
+          '<div class="bond"><div class="hearts">' +
+          [0, 1, 2].map(() => '<i></i>').join('') +
+          '</div><button class="gold" data-action="intro:' +
+          i +
+          '">Introduce</button></div></article>',
+      )
+      .join('') +
     '<p>Each chat adds a heart. At three hearts, the pair launches their project and pays ' +
     PROJECT_BONUS +
     'k. Friends keep meeting to recharge.</p>'
   );
 }
-function staff() {
+function staff(s) {
+  const info = levelOf(s);
   return (
     '<article class="regular crew"><div class="person">' +
-    face('An') +
-    '<div><h3>An <small>Barista</small></h3><span id="anActivity"></span></div></div>' +
+    face(info.barista) +
+    '<div><h3>' +
+    info.barista +
+    ' <small>' +
+    info.trait +
+    '</small></h3><span id="anActivity"></span></div></div>' +
     '<progress id="shiftLeft" max="' +
     SHIFT +
     '"></progress><p id="shiftText"></p><button class="gold" data-action="hire">Hire for ' +
-    WAGE +
-    'k</button></article>' +
-    '<p>One prepaid shift lasts ' +
+    info.wage +
+    'k</button><button class="light" data-action="contract">7 shifts · ' +
+    weeklyWage(s) +
+    'k</button><p class="terms"></p></article>' +
+    '<p>' +
+    info.pitch +
+    '</p><p>Each prepaid shift lasts ' +
     SHIFT +
-    ' game seconds. An walks to the bar and makes coffee automatically. Five paid cups at 15k each cover the wage.</p><p>You can still take an order and aim for a perfect 35k pour. Shifts never renew automatically.</p>'
+    ' game seconds. You can still aim for a perfect 35k manual pour. Shifts never renew automatically.</p>'
   );
 }
-export function roster(root, show, tab, focus) {
+export function roster(root, show, tab, focus, s) {
+  const names = levelOf(s).locals;
   const nav =
     '<nav class="crewNav" aria-label="People and projects">' +
     tabs
@@ -178,12 +254,14 @@ export function roster(root, show, tab, focus) {
     'people',
     'Community',
     nav +
-      (tab === 'Staff'
-        ? staff()
-        : tab === 'Projects'
-          ? projects()
-          : guestCards() +
-            '<p>Low food or energy slows work. Coffee, lunch and time on the sofa help guests finish sooner.</p>'),
+      (tab === 'Requests'
+        ? requests(s)
+        : tab === 'Staff'
+          ? staff(s)
+          : tab === 'Projects'
+            ? projects(s)
+            : guestCards(names) +
+              '<p>A pin gives a regular first choice on future visits. Other guests can use that seat if it’s the only one left. Food, coffee and sofa breaks speed up work.</p>'),
   );
   root.dataset.tab = tab;
   faces(root);
@@ -197,18 +275,26 @@ export function refreshRoster(panel, s) {
   const $ = (q) => panel.querySelector(q);
   switch (panel.dataset.tab) {
     case 'Guests':
-      for (const n of names) {
+      for (const n of levelOf(s).locals) {
         const g = member(s, n);
         const count = s.stamps[n];
         set(
           $('#g' + n),
-          status(s, g) + ' · ' + count + (count === 1 ? ' happy visit' : ' happy visits'),
+          status(s, g) +
+            (g && g.pass && g.pass !== 'day' ? ' · ' + planOf(g).name : '') +
+            ' · ' +
+            count +
+            (count === 1 ? ' happy visit' : ' happy visits'),
         );
         set(
           $('#g' + n + 'Gift'),
           profiles[n].gift +
             (count >= GIFT_VISITS ? ' · Gift received' : ' · ' + count + '/' + GIFT_VISITS),
         );
+        const pin = $('[data-action="pin:' + n + '"]');
+        const seat = preferred(s, n);
+        pin.disabled = !desks(s).length;
+        set(pin, seat ? 'Unpin ' + label(seat.cell) : 'Pin desk');
         const el = $('[data-person="' + n + '"]');
         const brew = g && wantsCoffee(s, g);
         el.disabled = !g || (!brew && !['waiting', 'seating', 'work'].includes(g.stage));
@@ -222,6 +308,8 @@ export function refreshRoster(panel, s) {
         }
       }
       break;
+    case 'Requests':
+      return refreshRequests(panel, s);
     case 'Projects': {
       const free = pairsReady(s);
       const built = amenity(s, 'sofa');
@@ -235,7 +323,7 @@ export function refreshRoster(panel, s) {
             ? 'Add a second seat so people can work together.'
             : s.invite !== null
               ? 'Next up · ' +
-                PROJECTS[s.invite].pair.join(' and ') +
+                projectsOf(s)[s.invite].pair.join(' and ') +
                 '. Plan another pair to replace this invitation.'
               : busy
                 ? 'The sofa is in use. Plan the next meetup now.'
@@ -269,25 +357,41 @@ export function refreshRoster(panel, s) {
       break;
     }
     case 'Staff': {
+      const { barista, wage } = levelOf(s),
+        balance = account(s).cash;
       const h = s.host,
         bar = amenity(s, 'coffee'),
         b = $('[data-action=hire]');
+      const weekly = $('[data-action=contract]');
+      weekly.hidden = !!h;
+      weekly.disabled = !s.projects.length || !bar || balance < weeklyWage(s);
+      const terms = $('.terms');
+      terms.hidden = !!h;
+      set(
+        terms,
+        s.projects.length
+          ? 'Pay for six shifts and get a seventh free.'
+          : 'Launch a project here to unlock a weekly contract.',
+      );
       b.hidden = !!h;
-      b.disabled = !bar || s.cash < WAGE;
-      set($('#anActivity'), h ? h.activity + ' · ' + h.cups + ' served' : 'Available for one shift');
+      b.disabled = !bar || balance < wage;
+      set($('#anActivity'), h ? h.activity + ' · ' + h.cups + ' served' : 'Available');
       const left = $('#shiftLeft');
       left.hidden = !h;
-      if (h) left.value = Math.max(0, h.until - s.t);
+      if (h) {
+        left.max = h.duration ?? SHIFT;
+        left.value = Math.max(0, h.until - s.t);
+      }
       set(
         $('#shiftText'),
         h
           ? h.until <= s.t
             ? 'Heading home'
-            : clockLabel(h.until - s.t) + ' left on shift'
+            : clockLabel(h.until - s.t) + (h.duration > SHIFT ? ' left this week' : ' left on shift')
           : !bar
-            ? 'Build a coffee bar before hiring An.'
-            : s.cash < WAGE
-              ? 'Save another ' + (WAGE - s.cash) + 'k to hire An.'
+            ? 'Build a coffee bar before hiring ' + barista + '.'
+            : balance < wage
+              ? 'Save another ' + (wage - balance) + 'k to hire ' + barista + '.'
               : 'Your coffee bar is ready.',
       );
       break;

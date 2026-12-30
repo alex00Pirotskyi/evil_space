@@ -1,0 +1,263 @@
+/* Compact club scoreboard for the shared game dialog. */
+.cup {
+  line-height: 1.25;
+  font-size: 14px;
+}
+.cup svg {
+  display: block;
+  height: 100%;
+  width: 100%;
+  shape-rendering: crispEdges;
+}
+.cup .cup-board {
+  padding: 8px 12px 13px;
+  font: 16px/1.2 var(--font);
+  margin-bottom: 15px;
+  background: linear-gradient(145deg, #443653, #252541 75%);
+}
+.cup-label,
+.cup-lead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.cup-label svg {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.cup-label small {
+  display: block;
+  font: 12px/1.25 var(--font);
+  color: #ebe4fc;
+  margin-top: 4px;
+}
+.cup-label strong {
+  font: 14px/1.2 var(--font);
+  color: var(--gold);
+  margin-left: auto;
+}
+.cup-board ol {
+  list-style: none;
+  margin: 7px 0;
+  padding: 6px 0;
+  border-block: 2px dashed #685472;
+}
+.cup-board li {
+  --team: #75f0c9;
+  display: grid;
+  grid-template-columns: 15px 32px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  color: var(--team);
+}
+.cup-board [data-team='1'] {
+  --team: #ffbf8d;
+}
+.cup-board [data-team='2'] {
+  --team: #c4bbfe;
+}
+.cup-place {
+  color: #fff2d3;
+  text-align: center;
+  font-size: 14px;
+}
+.cup-icon {
+  display: block;
+  background: var(--team);
+  border: 2px solid #16142b;
+  box-shadow:
+    inset 0 2px #ffffff75,
+    inset 0 -3px #11152d32,
+    0 2px #151329;
+  border-radius: 7px;
+  padding: 1px;
+  width: 32px;
+  height: 32px;
+}
+.cup-team {
+  overflow-wrap: anywhere;
+}
+.cup-team i {
+  background: linear-gradient(to right, var(--team) var(--fill), #141629 var(--fill));
+  border: 1px solid #141629;
+  border-radius: 3px;
+  height: 7px;
+  margin-top: 4px;
+}
+.cup-score {
+  display: inline-block;
+  text-align: right;
+  min-width: 64px;
+}
+.cup-score small {
+  font-size: 12px;
+}
+.cup-lead {
+  font-size: 13px;
+  justify-content: space-between;
+}
+.cup-lead span:first-child {
+  color: var(--mint);
+}
+dialog .cup p {
+  margin: 7px 0 11px;
+  font-size: 14px;
+}
+.cup h3 {
+  font: 16px/1.25 var(--font);
+  margin-bottom: 6px;
+}
+.cup-focus {
+  display: grid;
+  gap: 4px;
+}
+.cup-focus button {
+  display: grid;
+  grid-template-columns: 16px auto 1fr;
+  gap: 7px;
+  text-align: left;
+  min-height: 44px;
+  background: #fff9e9;
+  padding: 5px 10px;
+  border: 2px solid #ab7851;
+  border-radius: 7px;
+  box-shadow: inset 0 -3px #ba713a26;
+}
+.cup-focus button i {
+  height: 15px;
+  width: 15px;
+  border: 2px solid #ab7851;
+  background: #fff0c7;
+  border-radius: 4px;
+}
+.cup-focus b {
+  font: normal 15px var(--font);
+}
+.cup-focus span {
+  text-align: right;
+  color: #674332;
+}
+.cup-focus button[aria-pressed='true'] {
+  border-color: #352032;
+  background: #ffd355;
+  box-shadow:
+    inset 0 3px #fff293,
+    inset 0 -4px #e79636;
+}
+.cup-focus button[aria-pressed='true'] i {
+  background: #262440;
+  border-color: #262440;
+}
+.cup-focus button[aria-pressed='true'] i::after {
+  content: '';
+  display: block;
+  background: #8cfddb;
+  height: 100%;
+  clip-path: polygon(5% 42%, 35% 65%, 78% 8%, 100% 25%, 38% 95%, 0% 67%);
+}
+.cup-focus button[aria-pressed='true'] span {
+  color: #382338;
+}
+.cup :is(summary, button):focus-visible {
+  outline: 3px solid #177c72;
+  outline-offset: -2px;
+}
+dialog .cup .cup-note {
+  color: #632f27;
+  text-align: center;
+  margin-bottom: 10px;
+}
+.cup-day {
+  font: 14px/1.4 var(--font);
+  border-top: 2px dashed #ba804665;
+  padding: 8px 0;
+}
+.cup-day small {
+  margin-top: 3px;
+  display: block;
+  font:
+    700 14px/1.3 Nunito,
+    sans-serif;
+  color: #664636;
+}
+.cup details {
+  border-top: 2px dashed #ba804665;
+}
+.cup summary {
+  padding: 14px 0;
+  cursor: pointer;
+  color: #175755;
+  font: 14px/1.2 var(--font);
+}
+.cup-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 6px 0;
+}
+.cup-result strong {
+  margin-left: auto;
+  color: #674332;
+}
+@media (max-width: 380px) {
+  .cup .cup-board {
+    padding: 7px 8px 12px;
+    font-size: 14px;
+  }
+  .cup-board li {
+    grid-template-columns: 12px 28px minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .cup-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .cup-score {
+    min-width: 54px;
+  }
+  .cup-lead,
+  .cup-label strong,
+  .cup-label small {
+    font-size: 12px;
+  }
+  .cup-focus button {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .cup-focus b,
+  .cup-day {
+    font-size: 13px;
+  }
+  .cup-focus span {
+    font-size: 13px;
+  }
+}
+@media (max-height: 670px) {
+  dialog:has(.cup) .head {
+    margin-bottom: 5px;
+  }
+  #directory:has(.cup) .crewNav {
+    margin-bottom: 9px;
+  }
+  .cup .cup-board {
+    padding-block: 5px 10px;
+    margin-bottom: 8px;
+  }
+  .cup-label svg {
+    width: 30px;
+    height: 30px;
+  }
+  .cup-board ol {
+    margin-block: 4px;
+    padding-block: 2px;
+  }
+  .cup-board li {
+    padding-block: 1px;
+  }
+  dialog .cup p {
+    margin-block: 6px;
+    font-size: 13px;
+  }
+}
