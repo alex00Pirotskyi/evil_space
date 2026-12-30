@@ -8,6 +8,8 @@ const pink = ['#883258', '#d65178', '#fc80a0', '#ffc1b5'];
 const yellow = ['#a34434', '#e9832e', '#ffbd35', '#ffea84'];
 const blue = ['#2b376b', '#3d60a4', '#6297df', '#a5daff'];
 const lilac = ['#57306d', '#8251b2', '#ae85e7', '#f3b7f6'];
+const oat = ['#8c443b', '#d77b46', '#ffd190', '#fff6d4'];
+const poppy = ['#912341', '#d43349', '#ff6746', '#ffa56d'];
 const cocoa = ['#372036', '#613042', '#985148'];
 const black = ['#27233e', '#3f364f', '#675570'];
 const copper = ['#612835', '#ad4938', '#ef8045'];
@@ -16,6 +18,7 @@ const peach = ['#c3645e', '#ffaf79', '#ffdfad'];
 const brown = ['#763444', '#b76043', '#e39160'];
 const cast = {
   Alex: [teal, black, tan, 'hat'],
+  An: [oat, cocoa, tan, 'barista'],
   Linh: [yellow, cocoa, peach, 'bun'],
   Mai: [pink, black, peach, 'glasses'],
   Max: [blue, copper, tan, 'phones'],
@@ -156,6 +159,25 @@ function portrait(b, palette, dir, blink) {
       rect(white, x - 1, 6, 2, 2);
     }
   }
+  if (style === 'barista') {
+    // A bright, dotted kerchief with knotted tails at the nape.
+    box(poppy[1], -10, 4, 20, 6);
+    box(poppy[2], -8, 2, 16, 5);
+    rect(poppy[2], -8, 4, 16, 4);
+    rect(poppy[3], -6, 3, 8);
+    rect(poppy[0], -8, 8, 16);
+    for (const i of [-7, -3, 1, 5]) rect(white, i, 6, 2);
+    for (const i of [-5, 3]) rect(white, i, 4);
+    const knot = back ? 0 : side ? -9 : -10;
+    for (const sign of [-1, 1]) {
+      const end = knot + sign * 3 - (back || side ? 0 : 2);
+      b.line(ink, knot - 1, 8, end - 1, 12, 4);
+      b.line(poppy[1], knot, 9, end, 13, 2);
+      rect(poppy[2], end, 13);
+    }
+    box(poppy[2], knot - 2, 6, 5, 5);
+    rect(poppy[3], knot - 1, 7, 2);
+  }
   if (style === 'phones') {
     rect(ink, -6, 2, 12, 2);
     rect(blue[2], -5, 2, 9);
@@ -212,6 +234,27 @@ function outfit(b, palette, dir, seated, stride) {
     rect(shirt[2], -3, 19, 6);
     rect(shirt[3], -2, 20, 4);
   }
+  if (palette[3] === 'barista') {
+    const apron = '#743c38';
+    box(apron, l, 24, width, 6);
+    rect('#cb7548', l + 1, 27, width - 2);
+    if (dir === 'up') {
+      for (const sign of [-1, 1]) {
+        b.line(apron, 3 * sign, 19, -4 * sign, 24, 2);
+        rect(gold, 2 * sign - 1, 25, 2);
+      }
+    } else {
+      const u = side ? 3 : 0;
+      rect(apron, u - 4, 19, side ? 5 : 8, 8);
+      rect(gold, u - 4, 20, 2);
+      if (!side) {
+        rect(gold, 2, 20, 2);
+        rect(white, -2, 22, 4, 3);
+        rect(white, 2, 23);
+        rect(gold, -3, 25, 6);
+      }
+    }
+  }
 }
 
 function tool(b, frame) {
@@ -238,6 +281,20 @@ function tool(b, frame) {
   return [x, y];
 }
 
+function serve({ rect, box }, x, y, frame) {
+  box(teal[2], x - 7, y - 2, 15, 4);
+  rect(teal[3], x - 5, y - 1, 10);
+  box(white, x + 2, y - 7, 5, 5);
+  box(white, x - 4, y - 8, 9, 7);
+  rect(cocoa[1], x - 3, y - 7, 7, 2);
+  rect(oat[2], x - 1, y - 7, 3);
+  rect('#ecc593', x - 2, y - 3, 5);
+  for (const i of [-2, 1]) {
+    rect(white, x + i, y - 11, 1, 2);
+    rect(white, x + i + (frame % 2 ? 1 : -1), y - 13, 1, 2);
+  }
+}
+
 function sleeves(b, palette, dir, phase, frame, stride, umbrella) {
   const { box, line, rect } = b;
   const [shirt, , skin] = palette;
@@ -255,7 +312,10 @@ function sleeves(b, palette, dir, phase, frame, stride, umbrella) {
       rect(ink, x - 1, 0, 2, 27);
       rect('#8d7390', x - 1, 7, 1, 19);
     } else if (sign === 1 && phase === 'build') {
-      [x, y] = tool(b, frame);
+      if (palette === cast.An) {
+        x = [10, 12, 14, 12][frame];
+        y = [25, 24, 23, 24][frame];
+      } else [x, y] = tool(b, frame);
     } else if (sign === 1 && phase === 'drink') {
       x = frame < 2 ? 7 : 5;
       y = frame < 2 ? 24 : 21;
@@ -266,6 +326,7 @@ function sleeves(b, palette, dir, phase, frame, stride, umbrella) {
     rect(shirt[3], start - 2, 19, 3);
     box(skin[1], x - 2, y - 1, 5, 5);
     rect(skin[2], x - 1, y, 2, 2);
+    if (sign === 1 && phase === 'build' && palette === cast.An && !umbrella) serve(b, x, y, frame);
     if (sign === 1 && phase === 'drink' && !umbrella) {
       box(white, x - 5, y - 5, 7, 7);
       rect('#75403b', x - 4, y - 4, 5);

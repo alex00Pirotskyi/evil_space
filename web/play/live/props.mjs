@@ -396,6 +396,141 @@ function coffee(b) {
   }
 }
 
+function snacks({ r, cut, box, shadow }) {
+  const basil = ['#214743', '#537f31', '#8ec44b', '#d3e566', '#eff58a'];
+  shadow(1, 43, 65, 7);
+  for (const x of [4, 57]) {
+    box(x, 8, 6, 41, walnut);
+    r(x + 1, 12, 4, 7, walnut[1]);
+  }
+  box(3, 30, 61, 15, teal);
+  box(0, 26, 68, 10, oak);
+  r(1, 27, 66, 6, walnut[4]);
+  // A checked picnic cloth draped over the near edge.
+  r(7, 34, 53, 8, red[1]);
+  for (let i = 0; i < 13; i++) {
+    const x = i * 4 + 7;
+    r(x, 34, 4, 4, i % 2 ? '#ffab83' : ivory);
+    r(x, 38, 4, 3, i % 2 ? red[3] : '#ffab83');
+  }
+  // Split baguettes with cucumber, herbs and tomato.
+  function roll(x, y) {
+    cut(x, y + 3, 26, 9, ink, 2);
+    cut(x + 1, y + 6, 24, 5, bronze);
+    r(x + 2, y + 8, 22, 2, gold);
+    r(x + 2, y + 8, 11, 1, cream);
+    for (const offset of [1, 8, 16]) {
+      cut(x + offset, y + 4, 8, 4, basil[2]);
+      r(x + offset, y + 6, 3, 1, basil[4]);
+      r(x + offset + 4, y + 6, 4, 2, red[3]);
+    }
+    cut(x, y, 26, 6, ink, 2);
+    cut(x + 1, y + 1, 24, 4, gold);
+    r(x + 3, y + 1, 19, 2, sun);
+    for (const i of [6, 12, 18]) {
+      r(x + i, y + 2, 3, 2, cream);
+      r(x + i - 1, y + 3, 2, 1, cream);
+    }
+  }
+  roll(9, 15);
+  roll(5, 22);
+  // Fresh fruit in a wicker basket.
+  function fruit(x, y, colors) {
+    cut(x, y, 10, 10, ink, 2);
+    cut(x + 1, y + 1, 8, 8, colors[1], 2);
+    cut(x + 1, y + 1, 7, 6, colors[3], 2);
+    r(x + 2, y + 3, 2, 2, colors[4]);
+    r(x + 5, y - 2, 1, 4, plum);
+    r(x + 6, y - 2, 4, 2, basil[2]);
+    r(x + 6, y - 1, 2, 2, basil[1]);
+  }
+  fruit(40, 18, red);
+  fruit(48, 15, basil);
+  fruit(54, 19, red);
+  fruit(36, 22, basil);
+  fruit(45, 21, [ink, bronze, gold, sun, ivory]);
+  box(36, 28, 26, 6, walnut);
+  r(35, 27, 28, 2, plum);
+  for (let x = 36; x < 62; x += 4) {
+    r(x, 27, 3, 1, sun);
+    r(x + 1, 30, 2, 2, walnut[4]);
+  }
+  // Each alternating stripe ends in a scallop.
+  r(4, 0, 63, 1, ink);
+  r(3, 1, 65, 3, ink);
+  r(2, 4, 65, 3, ink);
+  for (let i = 0; i < 9; i++) {
+    const x = 2 + 7 * i;
+    const light = i % 2 ? ivory : red[4];
+    const mid = i % 2 ? cream : red[3];
+    const dark = i % 2 ? '#d4a278' : red[1];
+    cut(x - 1, 6, 9, 9, ink, 2);
+    cut(x, 7, 7, 7, dark, 2);
+    r(x + 2, 1, 7, 3, light);
+    r(x + 1, 4, 7, 3, mid);
+    r(x, 7, 7, 3, mid);
+    r(x, 8, 7, 1, light);
+    r(x + 2, 10, 3, 2, mid);
+  }
+}
+
+function sofa({ r, cut, box, shadow }) {
+  const fabric = ['#252943', '#225069', '#217883', '#34a79d', '#72e1bd'];
+  shadow(2, 35, 66, 8);
+  for (const x of [5, 59]) {
+    box(x, 32, 6, 10, walnut);
+    r(x + 1, 39, 4, 2, gold);
+  }
+  cut(3, 0, 64, 34, ink, 3);
+  cut(4, 1, 62, 31, fabric[1], 3);
+  cut(5, 1, 60, 25, fabric[3], 2);
+  r(7, 1, 55, 1, fabric[4]);
+  for (const x of [7, 35]) {
+    // Separate upholstered backs with indented button tufts.
+    cut(x, 3, 28, 20, fabric[0], 2);
+    cut(x + 1, 4, 26, 18, fabric[2], 2);
+    cut(x + 1, 4, 25, 14, fabric[3], 2);
+    r(x + 3, 4, 21, 1, fabric[4]);
+    for (const pin of [x + 7, x + 19]) {
+      r(pin - 1, 9, 1, 5, fabric[2]);
+      r(pin + 2, 9, 1, 5, fabric[2]);
+      r(pin, 10, 2, 2, fabric[1]);
+      r(pin, 12, 2, 1, fabric[4]);
+    }
+    cut(x, 19, 28, 14, ink, 2);
+    cut(x + 1, 20, 26, 12, fabric[2], 2);
+    cut(x + 1, 20, 26, 8, fabric[3], 2);
+    r(x + 2, 27, 23, 2, fabric[4]);
+    r(x + 2, 21, 10, 1, fabric[4]);
+  }
+  // Contrasting throw pillows with a woven diamond motif.
+  for (const [x, colors] of [
+    [7, [ink, bronze, gold, sun, cream]],
+    [49, red],
+  ]) {
+    cut(x, 11, 14, 14, ink, 2);
+    cut(x + 1, 12, 12, 12, colors[1], 2);
+    cut(x + 1, 12, 11, 10, colors[3], 2);
+    r(x + 2, 12, 9, 1, colors[4]);
+    for (let dy = -3; dy <= 3; dy++) {
+      const d = 3 - Math.abs(dy);
+      r(x + 6 - d, 17 + dy, d * 2 + 2, 1, cream);
+    }
+    r(x + 6, 16, 2, 3, colors[2]);
+  }
+  box(3, 32, 64, 6, walnut);
+  r(6, 33, 58, 1, sun);
+  for (const x of [0, 60]) {
+    cut(x, 15, 10, 21, ink, 2);
+    cut(x + 1, 16, 8, 19, fabric[1], 2);
+    cut(x + 1, 16, 7, 16, fabric[2], 2);
+    cut(x + 1, 16, 8, 11, fabric[3], 2);
+    r(x + 3, 16, 4, 1, fabric[4]);
+    r(x + 2, 18, 1, 6, fabric[4]);
+    r(x + 2, 26, 6, 1, fabric[4]);
+  }
+}
+
 function booth({ r, cut, box, shadow }) {
   shadow(1, 48, 39, 7);
   box(1, 3, 39, 51, teal);
@@ -500,6 +635,8 @@ const recipes = {
   rubble: [57, 41, rubble],
   router: [34, 34, router],
   plant: [43, 49, plant],
+  snacks: [68, 50, snacks],
+  sofa: [70, 43, sofa],
   coffee: [68, 52, coffee],
   booth: [41, 55, booth],
   bucket: [25, 24, bucket],

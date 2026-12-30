@@ -1,5 +1,17 @@
 // The entire simulation is serializable. Positions use 1536 × 1024 world units.
 // The UI advances it in fixed 1/30-second steps, never from a wall clock.
+import { hostStep } from './host.mjs';
+import {
+  PROJECTS,
+  arriveAtAmenity,
+  beginBreak,
+  drainNeeds,
+  needs,
+  seedCommunity,
+  socialStep,
+  powerStep,
+} from './community.mjs';
+
 export const STEP = 1 / 30,
   DAY = 120;
 export const catalog = {
@@ -8,6 +20,8 @@ export const catalog = {
   router: { name: 'Wi-Fi', price: 85, info: 'Signal reaches two tiles.' },
   plant: { name: 'Palm', price: 30, info: 'Comfort for nearby guests.' },
   coffee: { name: 'Coffee bar', price: 155, info: 'Brew for regulars during work.' },
+  snacks: { name: 'Snack stand', price: 95, info: 'Hungry guests buy a 20k lunch.' },
+  sofa: { name: 'Sofa', price: 135, info: 'Friends meet and start projects.' },
   booth: { name: 'Call booth', price: 220, info: 'Quiet seat for private calls.' },
 };
 export const GIFT_VISITS = 3;
@@ -64,6 +78,7 @@ function visitor(s, who) {
   const side = s.nextId % 2 === 0 ? 1 : -1;
   return {
     ...person(who, 14),
+    ...needs(who, s.nextId),
     id: s.nextId++,
     x: 768 + side * 706,
     y: 871,
@@ -77,7 +92,8 @@ function visitor(s, who) {
 }
 export function createWorld() {
   const s = {
-    schema: 2,
+    schema: 3,
+    ...seedCommunity(),
     t: 0,
     seed: 41,
     nextId: 1,
@@ -119,7 +135,7 @@ function random(s) {
 }
 const near = cells.map((i) => cells.filter((j) => distance(i, j) === 1));
 // Find a walking route to a free square, or beside an occupied one.
-function path(blocked, from, to, beside = false) {
+export function path(blocked, from, to, beside = false) {
   const queue = [[from]],
     seen = new Set([from]);
   for (const p of queue) {
@@ -150,21 +166,25 @@ export function placementError(s, dest, source = -1) {
     if (path(blocked, 14, p, blocked.has(p)) === null) return 'Leave a walking path to every spot.';
   return '';
 }
-function emit(s, text, cell = 14, tone = 'good') {
+export function emit(s, text, cell = 14, tone = 'good') {
   s.events.push({ text, cell, tone, born: s.t });
   if (s.events.length > 10) s.events.shift();
 }
-function post(s, amount, title) {
+export function post(s, amount, title) {
   s.cash += amount;
   s.ledger.unshift({ day: day(s), time: clock(s), amount, title });
   s.ledger.length = Math.min(40, s.ledger.length);
 }
 function invalidate(s) {
+  if (s.host) s.host.repath = true;
   for (const a of [s.hero, s.cat, ...s.guests]) {
     a.route = [];
     a.walking = false;
-    if (a.stage === 'seating' || a.stage === 'leaving' || a.stage === 'break') a.repath = true;
+    if (['seating', 'leaving', 'break', 'lunch', 'lounge'].includes(a.stage)) a.repath = true;
   }
+}
+function amenityBusy(s, i) {
+  return s.guests.some((g) => g.destination === i && ['lounge', 'lunch'].includes(g.stage));
 }
 export function resale(s, i) {
   const o = at(s, i);
@@ -172,6 +192,7 @@ export function resale(s, i) {
     !o ||
     o.first ||
     !catalog[o.kind] ||
+    amenityBusy(s, i) ||
     occupant(s, i) ||
     s.jobs.some((j) => j.cell === i || j.dest === i)
   )
@@ -223,15 +244,16 @@ export function order(s, type, cell, dest = cell, kind = '') {
     if (type === 'salvage' && source?.kind !== 'door') return 'Select the old door first.';
     if (type === 'move' && (!source || ['door', 'rubble'].includes(source.kind)))
       return 'Select furniture to move.';
+    if (type === 'move' && amenityBusy(s, cell)) return 'Wait until this break finishes.';
     if (type === 'move' && source.cell === dest) return 'Choose a different tile.';
     if (type === 'buy') {
       if (!Object.hasOwn(catalog, kind) || kind === 'roof' || cell !== dest)
         return 'Select a building item.';
       if (
-        kind === 'coffee' &&
+        ['snacks', 'sofa', 'coffee'].includes(kind) &&
         (s.items.some((o) => o.kind === kind) || s.jobs.some((j) => j.kind === kind))
       )
-        return 'One coffee bar serves the whole room.';
+        return 'One ' + catalog[kind].name.toLowerCase() + ' serves the whole room.';
       cost = catalog[kind].price;
     }
     const error = placementError(s, dest, type === 'buy' ? -1 : cell);
@@ -261,6 +283,7 @@ function finishJob(s, j) {
     case 'sell': {
       const price = Math.floor(catalog[item.kind].price / 2);
       s.items.splice(s.items.indexOf(item), 1);
+      if (item.kind === 'sofa' || desks(s).length < 2) s.invite = null;
       post(s, price, 'Sold ' + catalog[item.kind].name);
       emit(s, '+' + price + 'k', j.cell);
       break;
@@ -287,7 +310,7 @@ function finishJob(s, j) {
       item.cell = j.dest;
       if (g) {
         g.seat = j.dest;
-        if (g.stage !== 'break') {
+        if (!['break', 'lunch', 'lounge'].includes(g.stage)) {
           g.stage = 'seating';
           g.phase = 'idle';
         }
@@ -301,7 +324,7 @@ function finishJob(s, j) {
   s.hero.phase = 'idle';
   s.hero.wait = 3;
 }
-function glide(a, x, y, speed, dt) {
+export function glide(a, x, y, speed, dt) {
   const dx = x - a.x,
     dy = y - a.y,
     d = Math.hypot(dx, dy);
@@ -317,7 +340,7 @@ function glide(a, x, y, speed, dt) {
   a.y += (dy * speed * dt) / d;
   return false;
 }
-function follow(a, dt, speed = 182) {
+export function follow(a, dt, speed = 182) {
   if (!a.route.length) {
     a.walking = false;
     return true;
@@ -443,6 +466,7 @@ export function serveCoffee(s, id, perfect) {
   const g = s.guests.find((a) => a.id === id);
   if (!g || !wantsCoffee(s, g)) return false;
   g.coffee = perfect ? 35 : 15;
+  g.energy = Math.min(100, g.energy + 50);
   g.phase = 'drink';
   g.sip = 2;
   emit(s, perfect ? 'Perfect brew!' : 'Coffee!', g.stage === 'break' ? g.cell : g.seat);
@@ -458,8 +482,12 @@ function leave(s, g) {
 function settle(s, g) {
   const c = comfort(s, g);
   const base = s.visits === 0 ? 50 : Math.max(25, 40 + c.score * 10);
-  const revenue = base + g.coffee;
-  post(s, revenue, g.name + ' · ' + (g.coffee ? 'desk & coffee' : 'day pass'));
+  const revenue = base + g.coffee + (g.meal || 0);
+  post(
+    s,
+    revenue,
+    g.name + ' · ' + (g.coffee ? 'desk & coffee' : 'day pass') + (g.meal ? ' + lunch' : ''),
+  );
   s.visits++;
   s.earned += revenue;
   s.today += revenue;
@@ -488,7 +516,13 @@ function guestStep(s, g, dt) {
           !occupant(s, d.cell) &&
           !s.jobs.some((j) => ['move', 'sell'].includes(j.type) && j.cell === d.cell),
       );
-      free.sort((a, b) => comfort(s, g, b.cell).score - comfort(s, g, a.cell).score);
+      // Preserve scarce window and booth seats when the guest has another
+      // suitable option. A direct assignment by the player always wins.
+      const value = (d) =>
+        comfort(s, g, d.cell).score -
+        (g.name !== 'Linh' && [1, 2].includes(d.cell) ? 1.5 : 0) -
+        (g.name !== 'Max' && d.kind === 'booth' ? 1.5 : 0);
+      free.sort((a, b) => value(b) - value(a));
       if (free.length) {
         assign(s, g, free[0].cell);
         break;
@@ -555,8 +589,13 @@ function guestStep(s, g, dt) {
       }
       break;
     }
+    case 'lounge':
+    case 'lunch':
+      arriveAtAmenity(s, g, dt);
+      break;
     case 'work':
-      g.progress += dt;
+      g.progress += dt * drainNeeds(s, g, dt);
+      if (s.visits && g.progress < 15 && beginBreak(s, g)) break;
       if (
         g.progress > 6 &&
         !g.tookBreak &&
@@ -596,13 +635,18 @@ export function tick(s, dt = STEP) {
   work(s, dt);
   wander(s, s.cat, dt, true);
   for (const g of s.guests) guestStep(s, g, dt);
+  socialStep(s, dt);
+  hostStep(s, dt);
+  powerStep(s, dt);
   s.guests = s.guests.filter((g) => !g.done);
   if (desks(s).length) {
     if (!Number.isFinite(s.nextArrival)) s.nextArrival = s.t + 8;
     if (s.t >= s.nextArrival) {
       const free = names.filter((name) => !s.guests.some((g) => g.name === name));
       if (free.length) {
-        const who = free.includes(names[(s.nextId - 1) % 3]) ? names[(s.nextId - 1) % 3] : free[0];
+        const invited = PROJECTS[s.invite]?.pair.find((n) => free.includes(n));
+        const who =
+          invited ?? (free.includes(names[(s.nextId - 1) % 3]) ? names[(s.nextId - 1) % 3] : free[0]);
         s.guests.push(visitor(s, who));
         s.nextArrival = s.t + 10;
       }

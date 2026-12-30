@@ -1,7 +1,6 @@
 import {
   createWorld,
   resale,
-  GIFT_VISITS,
   STEP,
   clock,
   weather,
@@ -15,15 +14,17 @@ import {
   cancelJobs,
   catalog,
   wet,
-  names,
   profiles,
-  comfort,
   assign,
   occupant,
   wantsCoffee,
   serveCoffee,
   label,
 } from './sim.mjs';
+import { makeBadges, updateBadges, roster, refreshRoster } from './roster.mjs';
+import { planMeeting, demoRoom, resumeRoom, restorePower } from './community.mjs';
+import { hire } from './host.mjs';
+import { mountCircuit } from './circuit.mjs';
 import { drawPerson } from './actors.mjs';
 import { drawProp } from './props.mjs';
 import { paint, loadBay } from './world.mjs';
@@ -50,6 +51,7 @@ const ui = {
   guest: null,
   lite: matchMedia('(prefers-reduced-motion:reduce)').matches,
 };
+let home = null;
 let s,
   store,
   rev,
@@ -235,6 +237,14 @@ function objective() {
     title = 'Your first customer';
     avatar = 'Linh';
     body = 'Linh pays 50k after work. Tap rubble to clear it while you wait.';
+  } else if (s.power) {
+    title = 'Storm outage';
+    avatar = 'Mai';
+    body = 'Work has slowed. Fix the circuit for up to 65k or wait for power to return.';
+  } else if (home && !s.host) {
+    title = 'Meet your barista';
+    avatar = 'An';
+    body = 'Open Guests, then Staff to hire An. Your own room stays paused.';
   } else if (!s.roof) {
     title = 'Stop the leaks';
     body = 'Build a roof patch for 50k or mop puddles by tapping them.';
@@ -252,13 +262,26 @@ function objective() {
     title = 'Coffee break';
     avatar = 'Max';
     body = 'Build a coffee bar for 155k to start serving drinks.';
-  } else if (s.guests.some((g) => wantsCoffee(s, g))) {
+  } else if (!s.items.some((o) => o.kind === 'sofa')) {
+    title = 'Bring people together';
+    avatar = 'Linh';
+    body = 'Build a sofa for 135k. Three chats start a project worth 120k.';
+  } else if (!s.items.some((o) => o.kind === 'snacks')) {
+    title = 'Lunch rush';
+    avatar = 'Mai';
+    body = 'A 95k snack stand lets hungry guests grab lunch and adds 20k to their pass.';
+  } else if (!s.host && s.guests.some((g) => wantsCoffee(s, g))) {
     title = 'Fresh coffee';
-    body = 'Tap the coffee bar and time your pour for a better tip.';
+    body = 'Tap the bar to brew or hire An under Guests / Staff.';
   } else if (!s.items.some((o) => o.kind === 'booth')) {
     title = 'A private call';
     avatar = 'Max';
     body = 'Save 220k for a booth so Max can work in peace.';
+  } else if (s.projects.length < 3) {
+    title = 'Community projects';
+    avatar = 'Linh';
+    body =
+      s.projects.length + ' of 3 launched. Tap the sofa to check friendships or introduce two regulars.';
   } else {
     title = 'A place of their own';
     avatar = 'Miso';
@@ -268,7 +291,7 @@ function objective() {
     title = 'Save changed';
     body = 'Reload to continue.';
   }
-  if (!store.persistent) body = 'Session only · ' + body;
+  if (!home && !store.persistent) body = 'Session only · ' + body;
   html('#objective', title);
   html('#detail', body);
   portrait(avatar);
@@ -294,7 +317,10 @@ function status() {
     $('#sky').innerHTML = sky === 'sun' ? icon('sun') : clouds;
   }
   objective();
-  if (ui.panel === 'people') peopleStatus();
+  updateBadges($('#badges'), s);
+  ctrl('repair').hidden = !s.power;
+  if (s.power) html('[data-action=repair]', 'Fix power · ' + Math.ceil(s.power.left) + 's');
+  if (ui.panel === 'people') refreshRoster(panel, s);
   if (ui.panel === 'build') prices();
   if (
     ui.mode === 'assign' &&
@@ -351,7 +377,10 @@ function choose(mode, source = -1, kind = '') {
 function prices() {
   for (const el of panel.querySelectorAll('[data-item]')) {
     const id = el.dataset.item,
-      owned = id === 'roof' ? s.roof : s.items.some((o) => o.kind === 'coffee') && id === 'coffee';
+      owned =
+        id === 'roof'
+          ? s.roof
+          : ['coffee', 'sofa', 'snacks'].includes(id) && s.items.some((o) => o.kind === id);
     const queued = s.jobs.some((j) => j.kind === id || j.type === id);
     el.disabled = owned || queued || s.cash < catalog[id].price;
     const price = owned ? 'Installed' : queued ? 'Queued' : cash(catalog[id].price);
@@ -383,69 +412,59 @@ function build() {
   }
   prices();
 }
-function peopleStatus() {
-  for (const name of names) {
-    const g = s.guests.find((a) => a.name === name),
-      base = '#g' + name;
-    let state = 'Out of office';
-    if (g) {
-      const issue = comfort(s, g).problem;
-      state = {
-        arrive: 'Walking in',
-        enter: 'Arriving',
-        waiting: 'Waiting for a seat',
-        work: issue || 'Happy',
-        break: 'Coffee break',
-        seating: 'Heading to desk',
-        leaving: 'Heading out',
-        exit: 'Leaving',
-        gone: 'On the street',
-      }[g.stage];
-      if (wantsCoffee(s, g)) state = 'Wants coffee';
-    }
-    html(
-      base,
-      state + ' · ' + s.stamps[name] + (s.stamps[name] === 1 ? ' happy visit' : ' happy visits'),
-    );
-    html(
-      base + 'Gift',
-      profiles[name].gift +
-        (s.stamps[name] >= GIFT_VISITS
-          ? ' · Gift received'
-          : ' · ' + s.stamps[name] + '/' + GIFT_VISITS),
-    );
-    const el = panel.querySelector('[data-person="' + name + '"]');
-    el.disabled = !g || (!wantsCoffee(s, g) && !['waiting', 'seating', 'work'].includes(g.stage));
-    const action = g && wantsCoffee(s, g) ? 'Brew' : 'Seat';
-    if (el.textContent !== action) el.textContent = action;
-  }
+function people(tab = 'Guests', focus = '') {
+  roster(panel, show, tab, focus);
+  refreshRoster(panel, s);
+}
+function inspect(n) {
+  cancel();
+  people(n === 'An' ? 'Staff' : 'Guests', n);
 }
 const row = (a, b) => '<div class="item"><span>' + a + '</span><strong>' + b + '</strong></div>';
-function people() {
-  show(
-    'people',
-    'Guests',
-    names
-      .map(
-        (n) =>
-          '<div class="item"><div><b>' +
-          n +
-          ' · ' +
-          profiles[n].job +
-          '</b><span id="g' +
-          n +
-          '"></span><span>' +
-          profiles[n].tip +
-          '</span><span class="gift" id="g' +
-          n +
-          'Gift"></span></div>' +
-          button('guest:' + n, 'Seat', 'gold', 'data-person="' + n + '"') +
-          '</div>',
-      )
-      .join('') +
-      '<p>Guests pick their own seats. Meet a regular’s needs on three visits and they’ll bring a gift for the room.</p>',
+function repair() {
+  if (!s.power) return;
+  const seed = s.power.seed;
+  cancel();
+  modal(
+    'Restore power',
+    '<div id="circuit"></div><p class="bonus">Earn 45k for a repair or 65k at the target. The clock is paused.</p>',
   );
-  peopleStatus();
+  mountCircuit($('#circuit'), seed, ({ moves, par }) => {
+    const reward = restorePower(s, seed, moves, par);
+    if (!reward) return;
+    tone(true);
+    checkpoint();
+    dialog.querySelector('.bonus').textContent =
+      'Power restored in ' + moves + ' moves. You earned ' + reward + 'k!';
+    dialog.querySelector('.circuit .tools').innerHTML = button('close', 'Back to work');
+    dialog.querySelector('.circuit .tip').textContent = 'Power restored! +' + reward + 'k';
+    dialog.querySelector('.tools button').focus();
+  });
+}
+function toggleDemo(save = true) {
+  cancel();
+  clearTimeout(infoTimer);
+  html('#info', '');
+  ui.catUntil = 0;
+  if (home) {
+    ({ s, paused, speed, pan, zoom, lastSave, accum } = home);
+    home = null;
+    if (location.hash === '#demo') location.hash = '';
+  } else {
+    if (save) checkpoint();
+    home = { s, paused, speed, pan, zoom, lastSave, accum };
+    s = demoRoom();
+    speed = 1;
+    pan = zoom = accum = lastSave = 0;
+    paused = false;
+  }
+  $('#brand').classList.toggle('demo', !!home);
+  ctrl('exitDemo').hidden = !home;
+  previous = 0;
+  layout();
+  controls();
+  status();
+  paint(ctx, s, ui);
 }
 function style() {
   const opts = (values, key) =>
@@ -490,17 +509,27 @@ function menu() {
       : '<div class="row"><a class="light" href="./classic.html">Original chapter</a></div>';
   modal(
     'Room controls',
-    '<p>Tap the door and choose a green tile, or drag it. Tap rubble to salvage it, water to mop it and empty floor to send Alex there.</p>' +
-      '<p>People choose seats and pay automatically. Tap a guest to change seats. Once you have a coffee bar, watch for drink requests.</p>' +
+    '<div class="row">' +
+      (home ? button('demo', 'Return to my room') : button('demo', 'Try a busy room')) +
+      '</div>' +
+      '<p>' +
+      (home
+        ? 'You’re in a temporary demo. Exit to resume your room.'
+        : 'The demo starts with a furnished room. Your own game stays paused.') +
+      '</p>' +
+      '<p>Tap the door and choose a green tile, or drag it. Tap rubble to salvage it, water to mop it and empty floor to send Alex there.</p>' +
+      '<p>Guests choose seats and pay on their own. Tap portraits for food and energy. Low needs slow work. Tap the sofa for projects, or open Guests to hire staff.</p>' +
       '<p>Space pauses. Arrows and Enter select floor tiles. Drag empty floor to pan when zoomed. Esc cancels.</p>' +
       '<p>' +
-      (store.persistent
-        ? 'Saved on this browser. The simulation stops while you’re away.'
-        : 'Temporary session. Browser storage is disabled.') +
+      (home
+        ? 'Demo progress is temporary.'
+        : store.persistent
+          ? 'Saved on this browser. The simulation stops while you’re away.'
+          : 'Temporary session. Browser storage is disabled.') +
       '</p>' +
       '<div class="row">' +
       button('lite', ui.lite ? 'Show rain' : 'Hide rain', 'light') +
-      button('restart', 'New game', 'light') +
+      (home ? '' : button('restart', 'New game', 'light')) +
       '</div>' +
       classic +
       '<div class="row">' +
@@ -511,6 +540,7 @@ function menu() {
 function customer(g) {
   if (!g) return;
   if (wantsCoffee(s, g)) return brew(g);
+  if (['lounge', 'lunch'].includes(g.stage)) return inspect(g.name);
   if (g.stage === 'break') return tell(g.name + ' is enjoying a coffee.');
   if (!['seating', 'work', 'waiting'].includes(g.stage))
     return tell(
@@ -539,7 +569,7 @@ function brew(g) {
 const needle = (now) => 0.5 - 0.49 * Math.cos((now - brewStart) / 320);
 
 async function checkpoint() {
-  if (blocked || !store.persistent) return;
+  if (blocked || !store.persistent || home) return;
   if (saving) {
     pending = true;
     return;
@@ -549,7 +579,7 @@ async function checkpoint() {
     do {
       pending = false;
       const id = 'snapshot-' + rev;
-      ({ revision: rev } = await store.commit(rev, s, id));
+      ({ revision: rev } = await store.commit(rev, home?.s || s, id));
     } while (pending);
   } catch (error) {
     blocked = true;
@@ -600,6 +630,8 @@ function tap(pos, point) {
   }
   if (obj?.kind === 'door') return choose('salvage', pos, 'desk');
   if (obj?.kind === 'rubble') return add('clear', pos);
+  if (obj?.kind === 'sofa') return people('Projects');
+  if (obj?.kind === 'snacks') return people();
   if (obj?.kind === 'coffee')
     return brew(
       s.guests.find((g) => g.stage === 'break' && wantsCoffee(s, g)) ||
@@ -608,6 +640,7 @@ function tap(pos, point) {
   if (wet(s, pos)) return add('mop', pos);
   if (point) {
     const near = (a) => Math.abs(a.x - point.x) < 42 && point.y < a.y + 15 && point.y > a.y - 119;
+    if (s.host && near(s.host)) return inspect('An');
     if (near(s.cat)) {
       ui.catUntil = s.t + 1.8;
       tone();
@@ -629,6 +662,36 @@ function action(id, arg) {
     return;
   }
   switch (id) {
+    case 'demo':
+    case 'exitDemo':
+      toggleDemo();
+      break;
+    case 'repair':
+      repair();
+      break;
+    case 'inspect':
+      inspect(arg);
+      break;
+    case 'tab':
+      people(arg);
+      break;
+    case 'hire': {
+      const error = hire(s);
+      if (error) return tell(error);
+      cancel();
+      tone();
+      checkpoint();
+      break;
+    }
+    case 'intro': {
+      const error = planMeeting(s, Number(arg));
+      if (error) return tell(error);
+      if (!s.chat || s.invite !== null) people('Projects');
+      else cancel();
+      tone();
+      checkpoint();
+      break;
+    }
     case 'pause':
       paused = !paused;
       controls();
@@ -829,7 +892,7 @@ function events() {
 function frame(now) {
   const elapsed = previous ? Math.min((now - previous) / 1000, 0.2) : 0;
   previous = now;
-  if (!paused && !blocked && !document.hidden && !dialog.open) {
+  if (!paused && !blocked && !document.hidden && !dialog.open && ui.panel !== 'coffee') {
     accum += speed * elapsed;
     const balance = s.cash,
       jobs = s.jobs.length;
@@ -864,12 +927,13 @@ async function start() {
   store = await openStore('evil-space-live-room', { snapshot: true });
   const previous = await store.load();
   rev = previous.revision;
-  if (previous.state && previous.state.schema !== 2) throw new Error('Unknown save format');
-  s = previous.state || createWorld();
+  s = resumeRoom(previous.state);
+  makeBadges($('#badges'));
   controls();
   layout();
   events();
   status();
+  if (location.hash === '#demo') toggleDemo(false);
   requestAnimationFrame(frame);
 }
 start().catch((e) => {

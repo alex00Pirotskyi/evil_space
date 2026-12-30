@@ -24,7 +24,10 @@
         ></canvas>
       </div>
       <header>
-        <h1>Evil Space<small>Coworking Tycoon</small></h1>
+        <div id="brand">
+          <h1>Evil Space<small>Coworking Tycoon</small></h1>
+          <button class="gold" data-action="exitDemo" hidden>Exit demo</button>
+        </div>
         <div class="clock dark">
           <span id="sky"></span>
           <div>
@@ -42,6 +45,8 @@
           <button class="dark" data-action="menu" aria-label="Settings and help"></button>
         </nav>
       </header>
+      <nav id="badges" aria-label="In the room"></nav>
+      <button class="gold" data-action="repair" hidden>Fix power</button>
       <div id="info" role="status"></div>
       <div id="zoom" class="dark">
         <button aria-label="Zoom in" data-action="zoomIn">+</button

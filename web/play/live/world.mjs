@@ -1,3 +1,5 @@
+import { PROJECTS } from './community.mjs';
+import { BREW } from './host.mjs';
 import { drawPerson } from './actors.mjs';
 import { drawProp } from './props.mjs';
 import { drawStreet, drawRain, drawLeak } from './weather.mjs';
@@ -237,6 +239,13 @@ function drawItem(c, s, o) {
     }
   } else {
     drawProp(c, o.kind, x, y);
+    if (o.kind === 'sofa') {
+      for (const g of s.guests) {
+        if (g.stage === 'lounge' && g.arrived && g.destination === o.cell) {
+          drawPerson(c, { ...g, phase: 'drink' }, s.t);
+        }
+      }
+    }
     if (o.kind === 'coffee') {
       for (let i = 0; i < 3; i++) {
         const a = (s.t * 0.67 + i / 3) % 1;
@@ -252,7 +261,54 @@ function drawItem(c, s, o) {
     }
   }
 }
+function chatBubble(c, s) {
+  const guests = s.guests.filter((g) => g.stage === 'lounge' && g.arrived);
+  if (!guests.length) return;
+  const { x, y } = center(guests[0].destination);
+  if (!s.chat) {
+    bubble(c, x, y - 60, 'Zzz', mint);
+    return;
+  }
+  if (guests.length === 1) {
+    bubble(c, x, y - 60, 'Over here!', cream, 17);
+    return;
+  }
+  const t = s.chat.seconds;
+  if (t < 3.35) {
+    const turn = t < 1.65 ? 0 : 1;
+    bubble(
+      c,
+      x + (turn ? 28 : -28),
+      y - 66,
+      PROJECTS[s.chat.pair].lines[s.bonds[s.chat.pair]][turn],
+      turn ? '#bfebff' : cream,
+      18,
+    );
+  } else {
+    for (const i of [-2, -1, 0, 1, 2]) {
+      const px = x + 29 * i,
+        py = y - 65 - Math.round(44 * (t - 3.35)) + 9 * Math.sin(t * 5 + 2 * i);
+      for (const [j, line] of [
+        '0110110',
+        '1111111',
+        '1111111',
+        '0111110',
+        '0011100',
+        '0001000',
+      ].entries())
+        for (let k = 0; k < 7; k++)
+          if (line[k] === '1') box(c, px + 3 * k - 9, py + 3 * j, 3, 3, j === 0 ? '#ffb6b3' : '#f55973');
+    }
+  }
+}
 function popups(c, s, ui) {
+  chatBubble(c, s);
+  const h = s.host;
+  if (h) {
+    if (h.phase === 'build') bar(c, h.x, h.y - 101, h.progress / BREW, gold);
+    else if (!['exit', 'gone'].includes(h.stage))
+      bubble(c, h.x, h.y - (h.y > 792 ? 126 : 94), 'An', mint, 17);
+  }
   const door = s.items.find((o) => o.kind === 'door');
   if (door && !s.jobs.some((j) => j.type === 'salvage') && !ui.mode) {
     const { x, y } = center(door.cell);
@@ -270,8 +326,11 @@ function popups(c, s, ui) {
       bar(c, g.x, g.y - 107, g.progress / (s.visits ? 17 : 9), mint);
       const issue = comfort(s, g).problem;
       if (wantsCoffee(s, g)) bubble(c, g.x, g.y - 116, 'Coffee?', gold, 17);
+      else if (g.food < 30) bubble(c, g.x, g.y - 116, 'Hungry', gold, 17);
+      else if (g.energy < 30) bubble(c, g.x, g.y - 116, 'Tired', gold, 17);
       else if (issue) bubble(c, g.x, g.y - 116, issue, '#ffd8af', 17);
     }
+    if (g.stage === 'lunch') bubble(c, g.x, g.y - 95, g.arrived ? 'Yum!' : 'Lunch!', cream, 17);
     if (g.stage === 'break') bubble(c, g.x, g.y - 94, g.coffee ? 'Thanks!' : 'Coffee?', gold, 18);
     if (g.stage === 'waiting') {
       bubble(c, g.x, g.y - 95, door ? 'A desk?' : 'Any seats?', cream, 17);
@@ -347,7 +406,12 @@ export function paint(c, s, ui) {
       box(c, x + 64 * Math.sin(i * 7) * a, y - 95 * a * (1 - a) * 3, 7, 6, i % 2 ? gold : cream);
     }
   }
-  const people = [s.hero, s.cat, ...s.guests.filter((g) => g.stage !== 'work')];
+  const people = [
+    s.hero,
+    s.cat,
+    ...s.guests.filter((g) => g.stage !== 'work' && !(g.stage === 'lounge' && g.arrived)),
+  ];
+  if (s.host) people.push(s.host);
   for (let i = 0; i < walkers.length; i++) {
     const [direction, offset, speed, y] = walkers[i];
     const dx = ((offset + t * speed) % 1696) - 80;
@@ -373,6 +437,19 @@ export function paint(c, s, ui) {
         c.restore();
       }
     }
+  }
+  if (s.power) {
+    // Grid failure leaves the street lit and a little battery light on each laptop.
+    box(c, 274, 193, 986, 553, '#171b4a65');
+    for (const g of s.guests) {
+      if (g.stage !== 'work') continue;
+      const halo = c.createRadialGradient(g.x, g.y - 30, 4, g.x, g.y - 30, 105);
+      halo.addColorStop(0, '#83efffa1');
+      halo.addColorStop(1, '#4ce2ff00');
+      box(c, g.x - 105, g.y - 135, 210, 210, halo);
+    }
+    if (!ui.lite && s.power.left > 44.74)
+      box(c, 0, 0, 1536, 1024, 'rgba(203,230,255,' + (s.power.left - 44.74) + ')');
   }
   if (!ui.lite) drawRain(c, t, rain);
   popups(c, s, ui);

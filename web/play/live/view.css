@@ -739,3 +739,285 @@ dialog {
     width: 55px;
   }
 }
+
+/* Quick selection for the people currently using the room. */
+#badges,
+[data-action='repair'] {
+  position: absolute;
+  top: calc(98px + env(safe-area-inset-top));
+}
+#badges {
+  display: flex;
+  align-items: start;
+  gap: 7px;
+  left: var(--edge);
+}
+#badges button {
+  display: grid;
+  padding: 3px 4px 6px;
+  gap: 3px;
+  min-height: 0;
+}
+.face {
+  display: block;
+  image-rendering: pixelated;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 6px;
+}
+#badges progress {
+  height: 5px;
+}
+progress {
+  width: 100%;
+  height: 8px;
+  display: block;
+  appearance: none;
+  border: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #312b48;
+  --bar: #31c4a2;
+}
+progress::-webkit-progress-bar {
+  background: #312b48;
+}
+progress::-webkit-progress-value {
+  background: var(--bar);
+}
+progress::-moz-progress-bar {
+  background: var(--bar);
+}
+progress[data-low='true'] {
+  --bar: #fa8561;
+}
+[data-action='exitDemo'],
+[data-action='repair'] {
+  font: 16px var(--font);
+  padding: 6px 15px;
+}
+[data-action='repair'] {
+  right: var(--edge);
+  background: #ffac5e;
+  --rim: #ffd483;
+  --sh: #ce673d;
+}
+.crewNav {
+  display: flex;
+  gap: 5px;
+  margin: 4px 0 16px;
+}
+.crewNav button {
+  flex: 1;
+  padding: 4px 6px 7px;
+  font: 14px var(--font);
+}
+.regular {
+  border: 2px solid #c7925b;
+  background: #fff8e5;
+  border-radius: 10px;
+  padding: 11px;
+  margin-top: 8px;
+}
+.regular.selected {
+  border-color: #227966;
+  box-shadow: inset 0 0 0 1px #227966;
+}
+.person,
+.bond,
+.needs {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.person h3 {
+  font: 17px/1.3 var(--font);
+}
+.person h3 small,
+.person span {
+  font:
+    700 14px/1.28 Nunito,
+    sans-serif;
+}
+.person h3 small {
+  color: #714545;
+}
+.person .face {
+  border: 2px solid var(--ink);
+}
+.regular button {
+  font: 14px var(--font);
+  padding: 5px 12px 8px;
+  margin-left: auto;
+}
+.regular .needs {
+  margin-top: 9px;
+}
+.regular label {
+  flex: 1;
+  font: 12px var(--font);
+}
+.regular label progress {
+  margin-top: 4px;
+}
+.regular label:first-child progress:not([data-low='true']) {
+  --bar: #f4b22c;
+}
+#panel .regular p {
+  font-size: 14px;
+  margin: 9px 0 6px;
+}
+.regular .reward {
+  font: 13px/1.3 var(--font);
+  color: #206452;
+  margin-top: 6px;
+}
+.pair,
+.hearts {
+  display: flex;
+  align-items: center;
+}
+.pair .face + .face {
+  margin-left: -8px;
+  margin-top: 10px;
+}
+.hearts {
+  gap: 7px;
+}
+.hearts i {
+  background: #b8a6a6;
+  width: 23px;
+  height: 21px;
+  clip-path: polygon(
+    0 14%,
+    14% 14%,
+    14% 0,
+    42% 0,
+    42% 14%,
+    58% 14%,
+    58% 0,
+    86% 0,
+    86% 14%,
+    100% 14%,
+    100% 55%,
+    86% 55%,
+    86% 70%,
+    71% 70%,
+    71% 85%,
+    57% 85%,
+    57% 100%,
+    43% 100%,
+    43% 85%,
+    29% 85%,
+    29% 70%,
+    14% 70%,
+    14% 55%,
+    0 55%
+  );
+}
+.hearts i.on {
+  background: #e45358;
+}
+.bond {
+  margin-top: 8px;
+}
+.crew progress {
+  margin-top: 12px;
+}
+.crew button {
+  width: 100%;
+  margin: 10px 0 5px;
+}
+dialog .bonus {
+  font-size: 14px;
+  text-align: center;
+  margin: 12px 0 0;
+}
+#stock button {
+  padding: 5px 6px;
+}
+#stock canvas {
+  height: 46px;
+  width: 69px;
+}
+@media (max-width: 1000px) {
+  #badges,
+  [data-action='repair'] {
+    top: calc(80px + env(safe-area-inset-top));
+  }
+  #badges .face {
+    width: 35px;
+    height: 35px;
+  }
+  #badges {
+    gap: 4px;
+  }
+}
+@media (max-width: 800px) and (orientation: portrait), (max-width: 680px) and (min-height: 550px) {
+  #badges,
+  [data-action='repair'] {
+    top: calc(145px + env(safe-area-inset-top));
+  }
+  [data-action='repair'],
+  [data-action='exitDemo'] {
+    font-size: 13px;
+    padding: 5px 9px;
+  }
+  #badges button {
+    padding: 2px 3px 5px;
+  }
+  #badges .face {
+    width: 32px;
+    height: 32px;
+  }
+  #badges {
+    gap: 3px;
+  }
+  .regular {
+    padding: 8px;
+  }
+  .person {
+    gap: 6px;
+  }
+  .person h3 small {
+    display: none;
+  }
+  .regular button,
+  .crewNav button {
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+}
+@media (max-height: 650px), (max-width: 355px) {
+  #badges {
+    display: none;
+  }
+  [data-action='repair'] {
+    top: calc(135px + env(safe-area-inset-top));
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  [data-action='repair'] {
+    top: 63px;
+    font-size: 12px;
+    min-height: 33px;
+  }
+}
+
+#brand {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+@media (max-width: 1040px) {
+  #brand.demo h1 {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .bond button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+}

@@ -12,6 +12,15 @@ node tool/tycoon.cjs
 
 Open [the local game](http://127.0.0.1:8080/play/). Stop the server with Ctrl+C. Pass another port as the last argument if necessary. The preview serves only this game on loopback. Keep the same browser, hostname and port when testing persistence. Opening a separate standalone HTML copy uses a different storage context.
 
+## Try the community update
+
+Start the local preview, then open [a furnished demo room](http://127.0.0.1:8080/play/#demo) or use **Settings → Try a busy room**. The temporary room starts with 280k and two guests who are one conversation away from launching their first project. Tap **Exit demo** to resume your own room. Reloading the demo resets the preview. Demo purchases, projects and earnings never write to your live save.
+
+1. Open **Guests → Staff** to hire An. The one-time 65k wage covers 120 simulated seconds. An arrives from the street and walks to the coffee bar. Five paid 15k cups cover the wage. The manual coffee minigame pauses the room while you pour.
+2. Watch Linh and Mai meet on the sofa. Tap the sofa or open **Guests → Projects** to plan a meetup, change your choice or let guests choose. Desks stay reserved during breaks. Three conversations between the same pair launch a project, with a one-time 120k payout. At most one meetup can be planned ahead.
+3. Tap portraits to inspect food and energy. Either dropping below 30 slows work. A snack stand sells 20k lunches automatically, added to the pass at checkout. Coffee, meals and sofa breaks help guests finish sooner.
+4. After about 24 seconds of demo time the lights dim. Tap **Fix power** to rotate wire tiles between a battery and a router. Every solution earns 45k, or 65k for matching the target. Hint highlights a useful turn. The puzzle pauses time. Closing it returns to the room, and reopening starts the same board over. Ignored outages end after 45 simulated seconds, with no bonus.
+
 ## Live room
 
 The default route at [play](http://127.0.0.1:8080/play/) is a real-time sandbox. Start with zero cash. Drag the teal door under the back window, or tap the door then a highlighted spot. Alex collects and rebuilds the door. Linh walks in, works and pays 50k automatically.
@@ -23,7 +32,7 @@ The default route at [play](http://127.0.0.1:8080/play/) is a real-time sandbox.
 - Use pause to plan and the speed button to cycle 1×, 2× and 4×. A day lasts two minutes at normal speed. The clock stops in hidden tabs, in settings and in the ledger. The room keeps going across days. The speaker enables rain and action sounds.
 - Use arrow keys with the room focused, then Enter to issue orders. Escape cancels a selection. Drag open floor to pan when zoomed in.
 
-The two games save separately in the browser. The live room uses IndexedDB database `evil-space-live-room`. It keeps two snapshots and checks revisions on every write. The original chapter still uses `evil-space-tycoon`. You can open the [original chapter](http://127.0.0.1:8080/play/classic.html) from Settings in the web app.
+The two games save separately in the browser. The community update upgrades earlier live saves in the same slot, retaining the room, work queue, ledger and visits. The live room uses IndexedDB database `evil-space-live-room`. It keeps two snapshots and checks revisions on every write. The original chapter still uses `evil-space-tycoon`. You can open the [original chapter](http://127.0.0.1:8080/play/classic.html) from Settings in the web app.
 
 ## Original chapter
 
@@ -33,7 +42,7 @@ The two games save separately in the browser. The live room uses IndexedDB datab
 4. Pick a guest and then an empty slot. Roads to the desks must stay clear. Try Hint, Undo and Auto-seat. All methods pay the same for an equivalent investment. A happy guest earns one project stamp per day.
 5. Open shifts through day 7. Check guest projects with the day button and finances with the coin button. The end screen keeps your room intact. Start over requires confirmation and replaces this one game slot with a fresh week.
 
-The first week uses seed 1729. Perfect or imperfect seating pays the same base revenue. For a third desk, expect 1,200k on day 7. With the booth expect 1,090k. With cash saved expect 1,050k. A new run changes the forecast. This is a short prototype. Staff, additional floors, translations and a multi-site campaign are future work.
+The first week uses seed 1729. Perfect or imperfect seating pays the same base revenue. For a third desk, expect 1,200k on day 7. With the booth expect 1,090k. With cash saved expect 1,050k. A new run changes the forecast. This is a short prototype. The original chapter remains independent of the live simulation.
 
 ## Tests
 
@@ -65,6 +74,7 @@ PLAY_ROOT=build/web node --test --test-concurrency=1 test/play/browser.cjs test/
 ## Notes for maintainers
 
 - `live/sim.mjs` owns the deterministic 30 Hz simulation, pathfinding, work queue and guest routines. A single serializable state holds the simulation. The rendering code uses a separate seed.
+- `live/community.mjs` manages visit needs, the sofa, projects, saved-state upgrades, demo setup and power failures. `live/host.mjs` handles the barista shift. `live/roster.mjs` renders the community controls. `live/circuit.mjs` generates and solves the power puzzle.
 - `live/main.mjs` handles controls, elapsed time, audio and storage. `live/world.mjs` composes the 1536 × 1024 canvas from two backgrounds and original pixel sprites in `actors.mjs`, `props.mjs` and `weather.mjs`.
 - `core/game.mjs` implements the phase transitions, cash, guest progress and deterministic forecast. A synchronized snapshot also holds the layout, edit history and decoration choices.
 - `core/room.mjs` contains the eight legal anchors and generates shortest hints over legal moves. Each day is a separate seating request. Cosmetic choices, cash, guests and projects persist.
